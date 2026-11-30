@@ -111,7 +111,7 @@ Mango accepts crypto donations:
       <strong>Address:</strong> <code>0xf9cda472f2556671d2504afc4c35340ec5615da1</code>
     </td>
     <td valign="middle">
-      <img width="120" alt="sponsor QR" src="assets/crypto_sponserme_qrcode.png" />
+      <img width="120" alt="sponsor QR" src="https://github.com/mangowm/mango/blob/main/assets/crypto_sponserme_qrcode.png?raw=true" />
     </td>
   </tr>
 </table>
