@@ -983,10 +983,20 @@ void canvas_drop_preview(Client *c) {
 // windows it touches join live or only fully inside with
 // canvas_select_mode=contain dragging a selected window moves them all and a
 // plain click clears it
+// the band lives on the plane in canvas units so a pan or zoom during the drag
+// keeps its press point where it was on the canvas arrange() ends in
+// pointer_process_motion() which redraws it when the camera moves
 static struct {
 	Monitor *m;
-	double x0, y0, x1, y1; // layout screen coordinates
+	double x0, y0, x1, y1; // press point and pointer, canvas units
 } sel;
+
+static void canvas_to_plane(Monitor *m, double x, double y, double *px,
+							double *py) {
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	*px = (x - m->m.x) / z + m->cam_x;
+	*py = (y - m->m.y) / z + m->cam_y;
+}
 
 bool canvas_select_begin(double x, double y) {
 	Monitor *m = monitor_at_point(x, y);
@@ -994,8 +1004,8 @@ bool canvas_select_begin(double x, double y) {
 		m->canvas_overview)
 		return false;
 	sel.m = m;
-	sel.x0 = sel.x1 = x;
-	sel.y0 = sel.y1 = y;
+	canvas_to_plane(m, x, y, &sel.x0, &sel.y0);
+	sel.x1 = sel.x0, sel.y1 = sel.y0;
 	server.cursor_mode = CurCanvasSelect;
 	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
 	return true;
@@ -1005,11 +1015,14 @@ void canvas_select_motion(double x, double y) {
 	Monitor *m = sel.m;
 	if (!m)
 		return;
-	sel.x1 = x, sel.y1 = y;
-	int32_t bx = (int32_t)fmin(sel.x0, sel.x1),
-			by = (int32_t)fmin(sel.y0, sel.y1);
-	int32_t bw = (int32_t)fabs(sel.x1 - sel.x0),
-			bh = (int32_t)fabs(sel.y1 - sel.y0);
+	canvas_to_plane(m, x, y, &sel.x1, &sel.y1);
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	double l = fmin(sel.x0, sel.x1), t = fmin(sel.y0, sel.y1);
+	double r = fmax(sel.x0, sel.x1), b = fmax(sel.y0, sel.y1);
+	int32_t bx = m->m.x + (int32_t)lround((l - m->cam_x) * z);
+	int32_t by = m->m.y + (int32_t)lround((t - m->cam_y) * z);
+	int32_t bw = (int32_t)lround((r - l) * z);
+	int32_t bh = (int32_t)lround((b - t) * z);
 	if (bw < 2 || bh < 2) {
 		canvas_box_hide(&selbox);
 		return;
@@ -1025,16 +1038,17 @@ void canvas_select_motion(double x, double y) {
 	wlr_scene_node_set_enabled(&selbox.tree->node, true);
 
 	// live what is in the band right now is the selection
+	// tested on the plane so windows panned off screen still count
 	Client *c = NULL;
 	wl_list_for_each(c, &server.clients, link) {
 		if (!VISIBLEON(c, m) || !ISFAKETILED(c) || !c->canvas_placed)
 			continue;
-		struct wlr_box g = c->geom;
+		double gx = c->canvas_geom.x, gy = c->canvas_geom.y;
+		double gr = gx + c->canvas_geom.width;
+		double gb = gy + c->canvas_geom.height;
 		bool hit = config.canvas_select_mode == CANVAS_SELECT_CONTAIN
-					   ? g.x >= bx && g.y >= by && g.x + g.width <= bx + bw &&
-							 g.y + g.height <= by + bh
-					   : g.x < bx + bw && bx < g.x + g.width && g.y < by + bh &&
-							 by < g.y + g.height;
+					   ? gx >= l && gy >= t && gr <= r && gb <= b
+					   : gx < r && l < gr && gy < b && t < gb;
 		if (hit != c->canvas_selected) {
 			c->canvas_selected = hit;
 			client_update_border_color(c);
@@ -1046,8 +1060,9 @@ void canvas_select_end(void) {
 	server.cursor_mode = CurNormal;
 	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
 	canvas_box_hide(&selbox);
-	// click without a drag clears the selection
-	if (fabs(sel.x1 - sel.x0) < 2 && fabs(sel.y1 - sel.y0) < 2)
+	// click without a drag clears the selection, judged in screen pixels
+	double z = sel.m && sel.m->zoom > 0.0 ? sel.m->zoom : 1.0;
+	if (fabs(sel.x1 - sel.x0) * z < 2 && fabs(sel.y1 - sel.y0) * z < 2)
 		canvas_select_clear();
 	sel.m = NULL;
 }
