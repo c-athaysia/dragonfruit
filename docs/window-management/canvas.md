@@ -56,6 +56,9 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_drop_shadow` | `0` | Shadow under the box |
 | `canvas_drop_shadow_size` / `_blur` / `_color` / `_position_x` / `_position_y` | the `shadows_*` values | Shadow details, same as for windows |
 | `canvas_drop_blur` | `0` | Blur what's behind the box (global `blur_params_*`) |
+| `canvas_dragspawn_snap` | `1` | Each edge of the `canvas_dragspawn` box snaps to a nearby window: a tiling gap outside it, or in line with its edge on the same side. The reach is `snap_distance` canvas units. This key alone turns it on or off; `enable_floating_snap` does not affect it |
+| `canvas_dragspawn_color` | `drop_color` | Fill of the `canvas_dragspawn` box |
+| `canvas_dragspawn_border_width` / `_border_color` / `_inner_border_color` / `_border_radius` / `_shadow` / `_shadow_size` / `_shadow_blur` / `_shadow_color` / `_shadow_position_x` / `_shadow_position_y` / `_blur` | as `canvas_drop_*` | `canvas_dragspawn` box styling, the same options as the drop box |
 
 ## Snapping
 
@@ -74,6 +77,7 @@ Bind these like any other dispatch.
 |---|---|---|
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
+| `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `mousebind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
 | `canvas_zoom` | `<relative>,<percent>` | `0,50` for an absolute 50%, `1,80` for 80% of current |
 | `canvas_zoom_in` / `canvas_zoom_out` | — | One notch, for an `axisbind` on the scroll wheel |
 | `canvas_center_window` | — | Bring the focused window to the middle |

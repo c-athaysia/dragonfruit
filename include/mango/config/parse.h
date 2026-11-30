@@ -544,8 +544,9 @@ typedef struct {
 	int32_t canvas_follow_new_windows; // pan to new windows, follow focus or not
 	int32_t canvas_focus_dir_from;	   // 0 focused window, 1 centermost window
 	double canvas_zoom_step;
-	// snap preview and select band boxes - styled like a window
-	canvas_box_style canvas_drop, canvas_select;
+	// snap preview, select band and dragspawn boxes - styled like a window
+	canvas_box_style canvas_drop, canvas_select, canvas_dragspawn;
+	int32_t canvas_dragspawn_snap; // dragspawn box edges snap to windows
 	// clusters and what acts on them
 	double canvas_cluster_distance; // canvas_cluster_max_distance
 	bool canvas_cluster_snap;		// snap - only windows at the tiling gap

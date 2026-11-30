@@ -887,6 +887,11 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		(*arg).i2 = atoi(arg_value2); // percent
 	} else if (strcmp(func_name, "canvas_drag") == 0) {
 		func = canvas_drag;
+	} else if (strcmp(func_name, "canvas_dragspawn") == 0) {
+		func = canvas_dragspawn;
+		char *values[] = {arg_value, arg_value2, arg_value3, arg_value4,
+						  arg_value5};
+		(*arg).v = combine_args_until_empty(values, 5);
 	} else if (strcmp(func_name, "canvas_center_window") == 0) {
 		func = canvas_center_window;
 	} else if (strcmp(func_name, "canvas_reset_camera") == 0) {

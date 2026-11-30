@@ -53,6 +53,12 @@ int32_t canvas_pan_action(const Arg *arg);
 int32_t canvas_center_window(const Arg *arg);
 int32_t canvas_reset_camera(const Arg *arg);
 int32_t canvas_drag(const Arg *arg);
+// drag a box and the command opens its window there
+int32_t canvas_dragspawn(const Arg *arg);
+// pointer hooks for it, press and release return true when they took the event
+bool canvas_dragspawn_press(uint32_t button);
+void canvas_dragspawn_motion(double x, double y);
+bool canvas_dragspawn_release(void);
 
 // pan by hand, driven from pointer_process_motion
 // anchors stay double and re-entry is guarded, see canvas.c
