@@ -22,6 +22,7 @@ enum {
 	CurResize,
 	CurCanvasPan,	 /* dragging the canvas itself; no grab_client */
 	CurCanvasSelect, /* rubber-band multi-select; no grab_client */
+	CurCanvasSpawn,	 /* canvas_dragspawn box; no grab_client */
 }; /* cursor */
 
 /* Scroll wheel direction. */

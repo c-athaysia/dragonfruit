@@ -5,21 +5,28 @@
 #include "mango/common/server.h"
 #include "mango/common/types.h"
 #include "mango/common/util.h"
+#include "mango/ext-protocol/xdg-activation.h"
 #include "mango/input/pointer.h"
 #include "mango/layout/arrange.h"
 #include "mango/layout/canvas_pack.h"
 #include "mango/layout/canvas_precompute.h"
 #include "mango/layout/layout.h"
 #include "mango/manage/client.h"
+#include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
+#include <errno.h>
+#include <linux/input-event-codes.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_xcursor_manager.h>
+#include <wordexp.h>
 
 // true while the camera drives the layout
 // windows follow it stiffly with no animation
@@ -169,8 +176,12 @@ static bool canvas_spot_free(Monitor *m, Client *skip, double x, double y,
 	return true;
 }
 
+static bool canvas_dragspawn_take(Client *c, Monitor *m);
+
 void canvas_seed_client(Client *c, Monitor *m) {
 	if (!c || !m)
+		return;
+	if (canvas_dragspawn_take(c, m))
 		return;
 
 	// size for a new window
@@ -1067,6 +1078,248 @@ void canvas_select_release(double x, double y) {
 	if (click.armed && fabs(x - click.x) < 3 && fabs(y - click.y) < 3)
 		canvas_select_clear();
 	click.armed = false;
+}
+
+// canvas_dragspawn
+// drag a box and the command opens its window in it
+// from a mousebind the press that ran it starts the box, from a key it arms
+// and the next left click starts it, any other click or the bind again cancels
+// the window is matched by pid so the command or a child of it has to open it
+// a client that hands the window to a running server like footclient is not
+// matched and opens where canvas_placement puts it
+static struct {
+	char *cmd;		   // set while armed or dragging
+	Monitor *m;		   // set while dragging
+	double ax, ay;	   // press point, canvas units so a pan keeps it in place
+	double x, y, w, h; // the box in canvas units, w 0 while it is only a click
+} dsp;
+static canvas_box spawnbox;
+
+// boxes waiting for their window, canvas_seed_client takes them
+#define DRAGSPAWN_SLOTS 8
+#define DRAGSPAWN_WAIT_MS 30000
+static struct {
+	pid_t pid;
+	Monitor *m;
+	double x, y, w, h;
+	uint32_t ms;
+} dsp_wait[DRAGSPAWN_SLOTS];
+
+static void dragspawn_stop(void) {
+	free(dsp.cmd);
+	dsp.cmd = NULL;
+	dsp.m = NULL;
+	canvas_box_hide(&spawnbox);
+	server.cursor_mode = CurNormal;
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
+	pointer_process_motion(0, NULL, 0, 0, 0, 0);
+}
+
+static bool dragspawn_begin(double x, double y) {
+	Monitor *m = monitor_at_point(x, y);
+	if (!m || !canvas_active(m) || m->canvas_overview ||
+		workspace_overview_is_active())
+		return false;
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	dsp.m = m;
+	dsp.ax = (x - m->m.x) / z + m->cam_x;
+	dsp.ay = (y - m->m.y) / z + m->cam_y;
+	dsp.w = dsp.h = 0.0;
+	server.grab_client = NULL;
+	server.cursor_mode = CurCanvasSpawn;
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
+	return true;
+}
+
+// box edges e = x0 x1 y0 y1 in canvas units each snap to the nearest window
+// edge within snap_distance either a tiling gap outside it or in line with
+// its edge on the same side only windows level with the box on the other axis
+// count like the resize snap
+static void dragspawn_snap(Monitor *m, double e[4]) {
+	double thr = (double)config.snap_distance;
+	if (!config.canvas_dragspawn_snap || thr <= 0.0)
+		return;
+	double gh = canvas_gap_h(m), gv = canvas_gap_v(m);
+	double best[4] = {thr, thr, thr, thr}, to[4] = {e[0], e[1], e[2], e[3]};
+	Client *o = NULL;
+	wl_list_for_each(o, &server.clients, link) {
+		if (o->mon != m || !canvas_on_plane(o) || o->isminimized ||
+			o->iskilling || !VISIBLEON(o, m))
+			continue;
+		double l = o->canvas_geom.x, t = o->canvas_geom.y;
+		double r = l + o->canvas_geom.width, b = t + o->canvas_geom.height;
+		double cand[4][2] = {
+			{r + gh, l}, {l - gh, r}, {b + gv, t}, {t - gv, b}};
+		bool level[2] = {e[2] < b + gv + thr && t < e[3] + gv + thr,
+						 e[0] < r + gh + thr && l < e[1] + gh + thr};
+		for (int i = 0; i < 4; i++) {
+			if (!level[i / 2])
+				continue;
+			for (int j = 0; j < 2; j++) {
+				double d = fabs(e[i] - cand[i][j]);
+				if (d < best[i])
+					best[i] = d, to[i] = cand[i][j];
+			}
+		}
+	}
+	// both edges on one line would leave nothing so that axis stays as drawn
+	double minw = 2.0 * config.borderpx + 32.0;
+	for (int i = 0; i < 4; i += 2)
+		if (to[i + 1] - to[i] >= minw)
+			e[i] = to[i], e[i + 1] = to[i + 1];
+}
+
+void canvas_dragspawn_motion(double x, double y) {
+	Monitor *m = dsp.m;
+	if (!m)
+		return; // armed, nothing to draw before the click
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	double px = (x - m->m.x) / z + m->cam_x, py = (y - m->m.y) / z + m->cam_y;
+	// under 8 pixels either way is a click and opens nothing
+	if (fabs(px - dsp.ax) * z < 8.0 || fabs(py - dsp.ay) * z < 8.0) {
+		dsp.w = dsp.h = 0.0;
+		canvas_box_hide(&spawnbox);
+		return;
+	}
+	double e[4] = {fmin(dsp.ax, px), fmax(dsp.ax, px), fmin(dsp.ay, py),
+				   fmax(dsp.ay, py)};
+	dragspawn_snap(m, e);
+	// smallest window the resize snap allows, grown away from the press point
+	double minw = 2.0 * config.borderpx + 32.0;
+	if (e[1] - e[0] < minw)
+		px < dsp.ax ? (e[0] = e[1] - minw) : (e[1] = e[0] + minw);
+	if (e[3] - e[2] < minw)
+		py < dsp.ay ? (e[2] = e[3] - minw) : (e[3] = e[2] + minw);
+	dsp.x = e[0], dsp.y = e[2], dsp.w = e[1] - e[0], dsp.h = e[3] - e[2];
+
+	// drawn as the frame canvas() will give the window so it lands on the box
+	struct wlr_box b = canvas_rect_to_layout(m, dsp.x, dsp.y, dsp.w, dsp.h);
+	canvas_box_ensure(&spawnbox, server.layers[LyrFloat]);
+	canvas_box_decorate(&spawnbox, &config.canvas_dragspawn,
+						config.canvas_dragspawn.fill_set
+							? config.canvas_dragspawn.fill
+							: config.dropcolor,
+						m->zoom, b.width, b.height);
+	wlr_scene_node_set_position(&spawnbox.tree->node, b.x, b.y);
+	wlr_scene_node_raise_to_top(&spawnbox.tree->node);
+	wlr_scene_node_set_enabled(&spawnbox.tree->node, true);
+}
+
+// runs dsp.cmd like spawn does and remembers the box for its window
+static void dragspawn_launch(void) {
+	const char *activation_token = xdg_activation_v1_export_token();
+	pid_t pid = fork();
+	if (pid == 0) {
+		if (activation_token)
+			setenv("XDG_ACTIVATION_TOKEN", activation_token, 1);
+		dup2(STDERR_FILENO, STDOUT_FILENO);
+		setsid();
+		wordexp_t p;
+		if (wordexp(dsp.cmd, &p, 0) != 0) {
+			mango_error(true, WLR_DEBUG, "mango: wordexp failed for '%s'\n",
+						dsp.cmd);
+			_exit(EXIT_FAILURE);
+		}
+		execvp(p.we_wordv[0], p.we_wordv);
+		mango_error(true, WLR_DEBUG, "mango: execvp '%s' failed: %s\n",
+					p.we_wordv[0], strerror(errno));
+		_exit(EXIT_FAILURE);
+	}
+	if (pid < 0)
+		return;
+	// a free or stale slot, else the oldest
+	uint32_t now = get_now_in_ms();
+	int k = 0;
+	for (int i = 0; i < DRAGSPAWN_SLOTS; i++) {
+		if (!dsp_wait[i].pid || now - dsp_wait[i].ms > DRAGSPAWN_WAIT_MS) {
+			k = i;
+			break;
+		}
+		if (dsp_wait[i].ms < dsp_wait[k].ms)
+			k = i;
+	}
+	dsp_wait[k].pid = pid;
+	dsp_wait[k].m = dsp.m;
+	dsp_wait[k].x = dsp.x, dsp_wait[k].y = dsp.y;
+	dsp_wait[k].w = dsp.w, dsp_wait[k].h = dsp.h;
+	dsp_wait[k].ms = now;
+}
+
+// canvas_seed_client asks this first, true when c got a dragged box
+static bool canvas_dragspawn_take(Client *c, Monitor *m) {
+	uint32_t now = get_now_in_ms();
+	pid_t pid = 0;
+	for (int i = 0; i < DRAGSPAWN_SLOTS; i++) {
+		if (!dsp_wait[i].pid)
+			continue;
+		if (now - dsp_wait[i].ms > DRAGSPAWN_WAIT_MS) {
+			dsp_wait[i].pid = 0;
+			continue;
+		}
+		if (dsp_wait[i].m != m)
+			continue;
+		if (!pid)
+			pid = client_get_pid(c);
+		if (pid <= 0 || !is_descendant_process(dsp_wait[i].pid, pid))
+			continue;
+		c->canvas_geom.x = dsp_wait[i].x;
+		c->canvas_geom.y = dsp_wait[i].y;
+		c->canvas_geom.width = dsp_wait[i].w;
+		c->canvas_geom.height = dsp_wait[i].h;
+		c->canvas_placed = true;
+		c->canvas_seeded_ms = now;
+		c->canvas_resize_pending = true;
+		dsp_wait[i].pid = 0;
+		return true;
+	}
+	return false;
+}
+
+int32_t canvas_dragspawn(const Arg *arg) {
+	if (dsp.cmd) {
+		dragspawn_stop(); // the bind again cancels
+		return 0;
+	}
+	Monitor *m = server.selected_monitor;
+	if (!arg->v || !*arg->v || !m || !canvas_active(m) || m->canvas_overview ||
+		workspace_overview_is_active())
+		return 0;
+	bool pressed = server.cursor_mode == CurPressed;
+	if (!pressed && server.cursor_mode != CurNormal)
+		return 0;
+	dsp.cmd = strdup(arg->v);
+	if (!dsp.cmd)
+		return 0;
+	if (pressed) {
+		if (!dragspawn_begin(server.cursor->x, server.cursor->y))
+			dragspawn_stop();
+		return 0;
+	}
+	// armed, a mode of its own so clients get no motion and cannot change the
+	// cursor until the click
+	server.cursor_mode = CurCanvasSpawn;
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
+	return 0;
+}
+
+bool canvas_dragspawn_press(uint32_t button) {
+	if (!dsp.cmd || dsp.m)
+		return false;
+	if (button != BTN_LEFT ||
+		!dragspawn_begin(server.cursor->x, server.cursor->y))
+		dragspawn_stop();
+	return true;
+}
+
+bool canvas_dragspawn_release(void) {
+	if (server.cursor_mode != CurCanvasSpawn)
+		return false;
+	if (!dsp.m)
+		return true; // armed and still waiting for the click
+	if (dsp.w > 0.0 && dsp.h > 0.0)
+		dragspawn_launch();
+	dragspawn_stop();
+	return true;
 }
 
 // group move

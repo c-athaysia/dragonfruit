@@ -1437,6 +1437,10 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 		canvas_select_motion(server.cursor->x, server.cursor->y);
 		return;
 	}
+	if (server.cursor_mode == CurCanvasSpawn) {
+		canvas_dragspawn_motion(server.cursor->x, server.cursor->y);
+		return;
+	}
 
 	if (server.group_bar_drag_pending) {
 		double ddx = server.cursor->x - server.group_bar_drag_x;
@@ -1940,6 +1944,10 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		if (server.session_locked)
 			break;
 
+		// an armed canvas_dragspawn takes the next click before anything else
+		if (canvas_dragspawn_press(event->button))
+			return true;
+
 		/* Binds in the key_mode of an open view run before all other binds. */
 		if (!wsov_layer_hit && pointer_run_mousebinds(event->button, true))
 			return true;
@@ -2086,6 +2094,8 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 			canvas_select_end();
 			return true;
 		}
+		if (canvas_dragspawn_release())
+			return true;
 		// canvas pan has no grab client so end it before the move resize
 		// teardown that part dereferences server.grab_client
 		if (server.cursor_mode == CurCanvasPan) {
