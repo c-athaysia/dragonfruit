@@ -6,11 +6,12 @@
 #include <scenefx/types/fx/blur_data.h>
 
 // where a new window lands
-// decorated canvas box for the snap preview and the selection band
+// decorated canvas box style - one for every preview box (snap preview,
+// select band, dragspawn box), set by the canvas_preview_* keys
 // -1 or INT32_MIN or *_set false means same as the window option
 typedef struct {
 	float fill[4];
-	bool fill_set; // canvas_select only - drop box fills with dropcolor
+	bool fill_set; // unset fills with drop_color
 	int32_t border_width;
 	float border_color[4];
 	bool border_color_set;
@@ -544,8 +545,8 @@ typedef struct {
 	int32_t canvas_follow_new_windows; // pan to new windows, follow focus or not
 	int32_t canvas_focus_dir_from;	   // 0 focused window, 1 centermost window
 	double canvas_zoom_step;
-	// snap preview, select band and dragspawn boxes - styled like a window
-	canvas_box_style canvas_drop, canvas_select, canvas_dragspawn;
+	// every preview box (snap preview, select band, dragspawn box)
+	canvas_box_style canvas_preview;
 	int32_t canvas_dragspawn_snap; // dragspawn box edges snap to windows
 	// clusters and what acts on them
 	double canvas_cluster_distance; // canvas_cluster_max_distance

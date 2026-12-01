@@ -54,48 +54,23 @@ static bool is_title_message_bar_decorate_key(const char *key,
 	return strcmp(key, candidate) == 0;
 }
 
-// canvas_drop_x canvas_select_x and canvas_dragspawn_x - same window-like keys
-// for all three boxes canvas_select_mode and _enabled and
-// canvas_select_window_color and canvas_dragspawn_snap also live here since
-// they share the prefix
-static bool parse_canvas_box_key(Config *config, const char *key,
-								 const char *value) {
-	bool drop = strncmp(key, "canvas_drop_", 12) == 0;
-	bool spawn = strncmp(key, "canvas_dragspawn_", 17) == 0;
-	const char *k = key + (drop ? 12 : spawn ? 17 : 14);
-	canvas_box_style *st = drop	   ? &config->canvas_drop
-						   : spawn ? &config->canvas_dragspawn
-								   : &config->canvas_select;
+// canvas_preview_x styles every preview box at once - the snap preview, the
+// select band and the dragspawn box all draw with config->canvas_preview
+// canvas_select_window_color and _window_inner_color share the color code
+static bool parse_canvas_preview_key(Config *config, const char *key,
+									 const char *value) {
+	canvas_box_style *st = &config->canvas_preview;
+	const char *k = key + strlen("canvas_preview_");
 	float *color = NULL;
 	bool *color_set = NULL;
 
-	if (spawn && strcmp(k, "snap") == 0) {
-		config->canvas_dragspawn_snap = CLAMP_INT(atoi(value), 0, 1);
-		return true;
-	}
-	bool select = !drop && !spawn;
-
-	if (select && strcmp(k, "mode") == 0) {
-		config->canvas_select_mode = strcmp(value, "contain") == 0
-										 ? CANVAS_SELECT_CONTAIN
-										 : CANVAS_SELECT_INTERSECT;
-		return true;
-	}
-	if (select && strcmp(k, "clear_on_click") == 0) {
-		config->canvas_select_clear_on_click = CLAMP_INT(atoi(value), 0, 1);
-		return true;
-	}
-	if (select && strcmp(k, "enabled") == 0) {
-		config->canvas_select_enabled = CLAMP_INT(atoi(value), 0, 1);
-		return true;
-	}
-	if (select && strcmp(k, "window_color") == 0)
+	if (strcmp(key, "canvas_select_window_color") == 0)
 		color = config->canvas_select_window_color,
 		color_set = &config->canvas_select_window_color_set;
-	else if (select && strcmp(k, "window_inner_color") == 0)
+	else if (strcmp(key, "canvas_select_window_inner_color") == 0)
 		color = config->canvas_select_window_inner_color,
 		color_set = &config->canvas_select_window_inner_color_set;
-	else if (!drop && strcmp(k, "color") == 0)
+	else if (strcmp(k, "color") == 0)
 		color = st->fill, color_set = &st->fill_set;
 	else if (strcmp(k, "border_color") == 0)
 		color = st->border_color, color_set = &st->border_color_set;
@@ -1113,11 +1088,21 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 	} else if (strcmp(key, "canvas_shader") == 0) {
 		snprintf(config->canvas_shader, sizeof(config->canvas_shader), "%s",
 				 value);
-	} else if (strncmp(key, "canvas_drop_", 12) == 0 ||
-			   strncmp(key, "canvas_select_", 14) == 0 ||
-			   strncmp(key, "canvas_dragspawn_", 17) == 0) {
-		if (!parse_canvas_box_key(config, key, value))
+	} else if (strncmp(key, "canvas_preview_", 15) == 0 ||
+			   strcmp(key, "canvas_select_window_color") == 0 ||
+			   strcmp(key, "canvas_select_window_inner_color") == 0) {
+		if (!parse_canvas_preview_key(config, key, value))
 			return false;
+	} else if (strcmp(key, "canvas_select_mode") == 0) {
+		config->canvas_select_mode = strcmp(value, "contain") == 0
+										 ? CANVAS_SELECT_CONTAIN
+										 : CANVAS_SELECT_INTERSECT;
+	} else if (strcmp(key, "canvas_select_clear_on_click") == 0) {
+		config->canvas_select_clear_on_click = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_select_enabled") == 0) {
+		config->canvas_select_enabled = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_dragspawn_snap") == 0) {
+		config->canvas_dragspawn_snap = CLAMP_INT(atoi(value), 0, 1);
 	} else if (strcmp(key, "canvas_resize_snap") == 0) {
 		if (strcmp(value, "edge") == 0)
 			config->canvas_resize_snap = CANVAS_RESIZE_SNAP_EDGE;
@@ -2708,17 +2693,12 @@ void set_value_default() {
 	config.canvas_follow_focus_delay = 0;
 	config.canvas_follow_new_windows = 0;
 	config.canvas_focus_dir_from = 0;
-	canvas_box_style *boxes[] = {&config.canvas_drop, &config.canvas_select,
-								 &config.canvas_dragspawn};
-	for (int b = 0; b < 3; b++) {
-		canvas_box_style *st = boxes[b];
-		memset(st, 0, sizeof(*st));
-		st->radius = -1;
-		st->shadow_size = -1;
-		st->shadow_blur = -1.0f;
-		st->shadow_position_x = INT32_MIN;
-		st->shadow_position_y = INT32_MIN;
-	}
+	memset(&config.canvas_preview, 0, sizeof(config.canvas_preview));
+	config.canvas_preview.radius = -1;
+	config.canvas_preview.shadow_size = -1;
+	config.canvas_preview.shadow_blur = -1.0f;
+	config.canvas_preview.shadow_position_x = INT32_MIN;
+	config.canvas_preview.shadow_position_y = INT32_MIN;
 	config.canvas_cluster_distance = 128.0;
 	config.canvas_cluster_snap = false;
 	config.canvas_cluster_min_size = 3;

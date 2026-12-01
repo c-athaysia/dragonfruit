@@ -59,6 +59,11 @@ int32_t canvas_dragspawn(const Arg *arg);
 bool canvas_dragspawn_press(uint32_t button);
 void canvas_dragspawn_motion(double x, double y);
 bool canvas_dragspawn_release(void);
+// pointer hooks for every canvas grab (select band, pan, dragspawn box)
+// the press one runs before each press, the release one is true for a release
+// that belongs to no grab and is eaten
+void canvas_grab_press(uint32_t button);
+bool canvas_grab_release_other(uint32_t button);
 
 // pan by hand, driven from pointer_process_motion
 // anchors stay double and re-entry is guarded, see canvas.c

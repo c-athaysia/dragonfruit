@@ -694,8 +694,8 @@ static void premultiply(const float in[4], float out[4]) {
 // unset style fields use the window option and border width and radius follow
 // zoom
 static void canvas_box_decorate(canvas_box *b, const canvas_box_style *st,
-								const float fill[4], double zoom, int32_t w,
-								int32_t h) {
+								double zoom, int32_t w, int32_t h) {
+	const float *fill = st->fill_set ? st->fill : config.dropcolor;
 	double z = zoom > 0.0 && zoom < 1.0 ? zoom : 1.0;
 	// border_width is the outer ring like border_px, inner_border_px and
 	// inner_border_gap add a second ring inside it the same as on a window
@@ -906,8 +906,7 @@ static void canvas_drop_show(size_t i, Client *c, Monitor *m,
 	if (!d || !c->scene)
 		return;
 	canvas_box_ensure(d, c->scene->node.parent);
-	canvas_box_decorate(d, &config.canvas_drop, config.dropcolor, m->zoom,
-						b.width, b.height);
+	canvas_box_decorate(d, &config.canvas_preview, m->zoom, b.width, b.height);
 	wlr_scene_node_set_position(&d->tree->node, b.x, b.y);
 	wlr_scene_node_place_above(&d->tree->node, &c->scene->node);
 	wlr_scene_node_set_enabled(&d->tree->node, true);
@@ -921,8 +920,7 @@ void canvas_wsov_drop_show(struct wlr_scene_tree *parent, struct wlr_box b,
 	if (!d)
 		return;
 	canvas_box_ensure(d, parent);
-	canvas_box_decorate(d, &config.canvas_drop, config.dropcolor, z, b.width,
-						b.height);
+	canvas_box_decorate(d, &config.canvas_preview, z, b.width, b.height);
 	wlr_scene_node_set_position(&d->tree->node, b.x, b.y);
 	wlr_scene_node_raise_to_top(&d->tree->node);
 	wlr_scene_node_set_enabled(&d->tree->node, true);
@@ -1028,11 +1026,7 @@ void canvas_select_motion(double x, double y) {
 		return;
 	}
 	canvas_box_ensure(&selbox, server.layers[LyrFloat]);
-	canvas_box_decorate(&selbox, &config.canvas_select,
-						config.canvas_select.fill_set
-							? config.canvas_select.fill
-							: config.dropcolor,
-						m->zoom, bw, bh);
+	canvas_box_decorate(&selbox, &config.canvas_preview, m->zoom, bw, bh);
 	wlr_scene_node_set_position(&selbox.tree->node, bx, by);
 	wlr_scene_node_raise_to_top(&selbox.tree->node);
 	wlr_scene_node_set_enabled(&selbox.tree->node, true);
@@ -1210,11 +1204,8 @@ void canvas_dragspawn_motion(double x, double y) {
 	// drawn as the frame canvas() will give the window so it lands on the box
 	struct wlr_box b = canvas_rect_to_layout(m, dsp.x, dsp.y, dsp.w, dsp.h);
 	canvas_box_ensure(&spawnbox, server.layers[LyrFloat]);
-	canvas_box_decorate(&spawnbox, &config.canvas_dragspawn,
-						config.canvas_dragspawn.fill_set
-							? config.canvas_dragspawn.fill
-							: config.dropcolor,
-						m->zoom, b.width, b.height);
+	canvas_box_decorate(&spawnbox, &config.canvas_preview, m->zoom, b.width,
+						b.height);
 	wlr_scene_node_set_position(&spawnbox.tree->node, b.x, b.y);
 	wlr_scene_node_raise_to_top(&spawnbox.tree->node);
 	wlr_scene_node_set_enabled(&spawnbox.tree->node, true);
@@ -1335,6 +1326,36 @@ bool canvas_dragspawn_release(void) {
 		dragspawn_launch();
 	dragspawn_stop();
 	return true;
+}
+
+// a second button during a canvas grab
+// the press handler sets CurPressed for every press so the grab lost its mode
+// and its release never ran, a select band then stayed on screen
+// end the old grab first, the new press then starts what its bind says and
+// only the release of that button ends the new grab
+static uint32_t grab_button;
+
+static bool canvas_grab_active(void) {
+	return server.cursor_mode == CurCanvasSelect ||
+		   server.cursor_mode == CurCanvasPan ||
+		   (server.cursor_mode == CurCanvasSpawn && dsp.m);
+}
+
+void canvas_grab_press(uint32_t button) {
+	if (server.cursor_mode == CurCanvasSelect) {
+		canvas_select_end();
+	} else if (server.cursor_mode == CurCanvasPan) {
+		canvas_pan_end();
+		server.cursor_mode = CurNormal;
+		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
+	} else if (server.cursor_mode == CurCanvasSpawn && dsp.m) {
+		dragspawn_stop(); // a second button cancels the box
+	}
+	grab_button = button;
+}
+
+bool canvas_grab_release_other(uint32_t button) {
+	return canvas_grab_active() && button != grab_button;
 }
 
 // group move
