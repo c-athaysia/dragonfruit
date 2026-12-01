@@ -8,7 +8,8 @@
 #include <EGL/eglext.h>
 #include <drm_fourcc.h>
 #include <gbm.h>
-#include <GLES2/gl2.h>
+#include <GLES3/gl3.h> // gles 2 calls, plus the gles 3 ones the async readback uses
+#include <math.h>
 #ifndef SHADER_DIR
 #define SHADER_DIR "/usr/share/dragonfruit/shaders"
 #endif
@@ -344,22 +345,48 @@ struct egl_saved {
 	EGLSurface draw, read;
 };
 
+static bool ctx_es3; // the context is gles 3, the async readback needs it
+
+// DRAGONFRUIT_SHADER_ASYNC=0 keeps the gles 2 context and the synchronous
+// readback of the copy path, as it was before the async one
+static bool async_wanted(void) {
+	static int want = -1;
+	if (want < 0) {
+		const char *e = getenv("DRAGONFRUIT_SHADER_ASYNC");
+		want = !(e && *e == '0');
+	}
+	return want;
+}
+
 static bool ctx_create(void) {
 	int fd = wlr_renderer_get_drm_fd(server.renderer);
 	if (fd < 0 || !(gbm = gbm_create_device(fd))) {
 		mango_error(true, WLR_ERROR, "shader_bg: no gbm device for the renderer");
 		return false;
 	}
-	static const EGLint attribs[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+	static const EGLint es3[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+	static const EGLint es2[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
 	egl_dpy = eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR, gbm, NULL);
 	if (egl_dpy == EGL_NO_DISPLAY || !eglInitialize(egl_dpy, NULL, NULL) ||
-		!eglBindAPI(EGL_OPENGL_ES_API) ||
-		(egl_ctx = eglCreateContext(egl_dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT,
-									attribs)) == EGL_NO_CONTEXT) {
+		!eglBindAPI(EGL_OPENGL_ES_API)) {
+		mango_error(true, WLR_ERROR, "shader_bg: egl display failed (0x%x)",
+					eglGetError());
+		return false;
+	}
+	if (async_wanted())
+		egl_ctx = eglCreateContext(egl_dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT,
+								   es3);
+	ctx_es3 = egl_ctx != EGL_NO_CONTEXT;
+	if (!ctx_es3)
+		egl_ctx = eglCreateContext(egl_dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT,
+								   es2);
+	if (egl_ctx == EGL_NO_CONTEXT) {
 		mango_error(true, WLR_ERROR, "shader_bg: egl context failed (0x%x)",
 					eglGetError());
 		return false;
 	}
+	mango_error(true, WLR_INFO, "shader_bg: %s readback",
+				ctx_es3 ? "async" : "synchronous");
 	return true;
 }
 
@@ -520,6 +547,222 @@ static struct wlr_buffer *render_copy(Monitor *m, struct gl_target t,
 	return out ? &out->base : NULL;
 }
 
+// async readback of the screen background on the copy path. The shader is
+// drawn and read into one of these pixel buffers without waiting, and shown
+// once its fence has signalled, usually at the next frame. glReadPixels into
+// client memory waited for the gpu and the pcie copy on every pan frame
+#define RING_LEN 3
+struct ring_slot {
+	GLuint pbo;
+	GLsync fence; // set while the readback is in flight
+	int32_t w, h; // size of the pbo, or of the shown frame
+	double cam_x, cam_y, zoom; // camera it was drawn at
+};
+struct shader_bg_ring {
+	struct ring_slot slot[RING_LEN];
+	int next;			   // slot the next draw uses, the oldest one
+	struct ring_slot shown; // camera and size of the frame on screen
+};
+
+static bool ring_busy(const Monitor *m) {
+	for (int i = 0; m->bg_ring && i < RING_LEN; i++)
+		if (m->bg_ring->slot[i].fence)
+			return true;
+	return false;
+}
+
+// needs the private context current
+static void ring_free(Monitor *m) {
+	struct shader_bg_ring *r = m->bg_ring;
+	for (int i = 0; r && i < RING_LEN; i++) {
+		if (r->slot[i].fence)
+			glDeleteSync(r->slot[i].fence);
+		if (r->slot[i].pbo)
+			glDeleteBuffers(1, &r->slot[i].pbo);
+	}
+	free(r);
+	m->bg_ring = NULL;
+}
+
+// the newest finished readback as a cpu buffer, NULL when none finished yet.
+// older finished ones are only freed. needs the private context current
+static struct wlr_buffer *ring_collect(struct shader_bg_ring *r) {
+	int newest = -1;
+	for (int k = 0; k < RING_LEN; k++) {
+		struct ring_slot *s = &r->slot[(r->next + k) % RING_LEN];
+		if (!s->fence)
+			continue;
+		GLenum st = glClientWaitSync(s->fence, 0, 0);
+		if (st == GL_TIMEOUT_EXPIRED)
+			break; // the ones after it were queued after it
+		glDeleteSync(s->fence);
+		s->fence = NULL;
+		if (st == GL_WAIT_FAILED)
+			mango_error(true, WLR_ERROR, "shader_bg: readback fence failed");
+		else
+			newest = (r->next + k) % RING_LEN;
+	}
+	if (newest < 0)
+		return NULL;
+
+	struct ring_slot *s = &r->slot[newest];
+	size_t len = (size_t)s->w * s->h * 4;
+	struct cpu_buffer *out = calloc(1, sizeof(*out));
+	void *p = NULL;
+	if (out && (out->data = malloc(len))) {
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, s->pbo);
+		p = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)len,
+							 GL_MAP_READ_BIT);
+		if (p) {
+			memcpy(out->data, p, len);
+			glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+		}
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+	}
+	if (!p) {
+		if (out)
+			free(out->data);
+		free(out);
+		return NULL;
+	}
+	wlr_buffer_init(&out->base, &cpu_buffer_impl, s->w, s->h);
+	r->shown = *s;
+	r->shown.pbo = 0;
+	r->shown.fence = NULL;
+	return &out->base;
+}
+
+// draws the screen background and starts its readback into the next slot.
+// false when that slot is still in flight. needs the private context current
+static bool ring_submit(Monitor *m, struct shader_bg_ring *r, int32_t w,
+						int32_t h) {
+	struct ring_slot *s = &r->slot[r->next];
+	if (s->fence || !gl_ensure_target(mon_target(m), w, h))
+		return false;
+	if (!s->pbo)
+		glGenBuffers(1, &s->pbo);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, s->pbo);
+	if (s->w != w || s->h != h) {
+		glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)w * h * 4, NULL,
+					 GL_STREAM_READ);
+		s->w = w;
+		s->h = h;
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, m->bg_fbo);
+	draw(m, w, h);
+	glPixelStorei(GL_PACK_ALIGNMENT, 4);
+	// same rows as the synchronous path, with a pack buffer bound the last
+	// argument is an offset into it
+	glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	s->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+	glFlush(); // start the copy now, not at the first fence check
+	s->cam_x = m->cam_x;
+	s->cam_y = m->cam_y;
+	s->zoom = m->zoom;
+	r->next = (r->next + 1) % RING_LEN;
+	return s->fence != NULL;
+}
+
+static bool ensure_node(Monitor *m) {
+	if (m->bg_node)
+		return true;
+	m->bg_node = wlr_scene_buffer_create(&server.scene->tree, NULL);
+	if (!m->bg_node)
+		return false;
+	// goes above the wallpaper layer and below the rest
+	// these shaders are see through so they have to draw over the wallpaper
+	// under LyrBg swaybg would just cover it
+	// use the wrapper not layers[LyrBg] because place_above needs a sibling
+	// since mango fa9a0877
+	wlr_scene_node_place_above(&m->bg_node->node,
+							   &server.layers_wrap[LyrBg]->node);
+	return true;
+}
+
+// places the shown async frame for the current camera. A frame drawn at an
+// older camera moves by the camera change in whole pixels, so it stays lined
+// up with the windows. The part that would leave the monitor is cropped so it
+// never shows on a neighbour. The strip it uncovers at the leading edge has
+// no shader for that frame.
+static void ring_place(Monitor *m, const struct ring_slot *f, int32_t w,
+					   int32_t h) {
+	int dx = 0, dy = 0;
+	if (f->w == w && f->h == h && f->zoom == m->zoom) {
+		dx = (int)lround((f->cam_x - m->cam_x) * m->zoom);
+		dy = (int)lround((f->cam_y - m->cam_y) * m->zoom);
+		if (abs(dx) >= w || abs(dy) >= h)
+			dx = dy = 0; // a jump this big shows the old frame unmoved once
+	}
+	int x0 = dx < 0 ? -dx : 0, y0 = dy < 0 ? -dy : 0;
+	int cw = w - abs(dx), ch = h - abs(dy);
+	if (dx || dy)
+		wlr_scene_buffer_set_source_box(
+			m->bg_node, &(struct wlr_fbox){x0, y0, cw, ch});
+	else
+		wlr_scene_buffer_set_source_box(m->bg_node, NULL);
+	wlr_scene_buffer_set_dest_size(m->bg_node, cw, ch);
+	wlr_scene_node_set_position(&m->bg_node->node, m->m.x + x0 + dx,
+								m->m.y + y0 + dy);
+}
+
+// the copy path with async readback. Returns -1 when the context has no
+// gles 3, then the synchronous path runs instead
+static int update_async(Monitor *m, int32_t w, int32_t h, bool need) {
+	struct egl_saved sv;
+	if (!ctx_begin(&sv)) {
+		pending_valid = false; // no context, no shader
+		release_buffer(m);
+		m->bg_dirty = false;
+		return false;
+	}
+	if (!ctx_es3) {
+		ctx_end(&sv);
+		return -1;
+	}
+	gl_build_if_pending();
+	if (!gl_ready || !program) {
+		// shader got disabled or failed so drop the old frame
+		ring_free(m);
+		gl_free_target(mon_target(m));
+		gl_free_target(view_target);
+		ctx_end(&sv);
+		release_buffer(m);
+		m->bg_dirty = false;
+		return false;
+	}
+	if (!m->bg_ring)
+		m->bg_ring = calloc(1, sizeof(*m->bg_ring));
+	struct shader_bg_ring *r = m->bg_ring;
+	struct wlr_buffer *out = r ? ring_collect(r) : NULL;
+	bool submitted = r && need && ring_submit(m, r, w, h);
+	bool busy = ring_busy(m);
+	ctx_end(&sv);
+
+	if (out) {
+		if (ensure_node(m)) {
+			wlr_scene_buffer_set_buffer_with_damage(m->bg_node, out, NULL);
+			wlr_scene_node_set_enabled(&m->bg_node->node, true);
+		}
+		wlr_buffer_drop(out); // the scene holds its own lock
+	}
+	if (r && m->bg_node && m->bg_node->buffer && r->shown.w > 0)
+		ring_place(m, &r->shown, w, h);
+	if (submitted) {
+		m->bg_cam_x = m->cam_x;
+		m->bg_cam_y = m->cam_y;
+		m->bg_zoom = m->zoom;
+		m->bg_dirty = false;
+	}
+	// a readback in flight or a draw that found no free slot needs another
+	// frame. Nothing in flight and nothing to draw asks for none, so an idle
+	// canvas stays at zero frames
+	if (busy || (need && !submitted))
+		wlr_output_schedule_frame(m->wlr_output);
+	return out != NULL;
+}
+
 struct wlr_buffer *shader_bg_render_view(Monitor *m, int32_t w, int32_t h,
 										 double cam_x, double cam_y,
 										 double zoom) {
@@ -590,10 +833,16 @@ static bool shader_bg_update_at(Monitor *m) {
 					 m->bg_zoom != m->zoom;
 	bool need = m->bg_dirty || cam_moved || m->bg_w != w || m->bg_h != h ||
 				pending_valid;
+	bool copy = use_copy();
+	if (copy && async_wanted() && (need || ring_busy(m)) &&
+		!(egl_ctx != EGL_NO_CONTEXT && !ctx_es3)) {
+		int r = update_async(m, w, h, need);
+		if (r >= 0)
+			return r;
+	}
 	if (!need)
 		return false;
 
-	bool copy = use_copy();
 	struct wlr_buffer *out = copy ? render_copy(m, mon_target(m), w, h)
 								 : render_direct(m, w, h);
 
@@ -608,20 +857,10 @@ static bool shader_bg_update_at(Monitor *m) {
 	if (!out)
 		return false;
 
-	if (!m->bg_node) {
-		m->bg_node = wlr_scene_buffer_create(&server.scene->tree, NULL);
-		if (!m->bg_node) {
-			if (copy)
-				wlr_buffer_drop(out);
-			return false;
-		}
-		// goes above the wallpaper layer and below the rest
-		// these shaders are see through so they have to draw over the wallpaper
-		// under LyrBg swaybg would just cover it
-		// use the wrapper not layers[LyrBg] because place_above needs a sibling
-		// since mango fa9a0877
-		wlr_scene_node_place_above(&m->bg_node->node,
-								   &server.layers_wrap[LyrBg]->node);
+	if (!ensure_node(m)) {
+		if (copy)
+			wlr_buffer_drop(out);
+		return false;
 	}
 
 	wlr_scene_buffer_set_buffer_with_damage(m->bg_node, out, NULL);
@@ -650,10 +889,14 @@ void shader_bg_finish_monitor(Monitor *m) {
 		m->bg_buf = NULL;
 	}
 	struct egl_saved sv;
-	if (m->bg_fbo && egl_ctx != EGL_NO_CONTEXT && ctx_begin(&sv)) {
+	if ((m->bg_fbo || m->bg_ring) && egl_ctx != EGL_NO_CONTEXT &&
+		ctx_begin(&sv)) {
+		ring_free(m);
 		gl_free_target(mon_target(m));
 		ctx_end(&sv);
 	}
+	free(m->bg_ring); // only left when the context could not be made current
+	m->bg_ring = NULL;
 	m->bg_w = m->bg_h = 0;
 }
 

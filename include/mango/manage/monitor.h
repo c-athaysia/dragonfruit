@@ -15,6 +15,7 @@
 struct TagTabState;
 struct TagRatioState;
 struct wsov_state;
+struct shader_bg_ring;
 
 #define INSIDEMON(A)                                                           \
 	(A->geom.x >= A->mon->m.x && A->geom.y >= A->mon->m.y &&                   \
@@ -106,6 +107,7 @@ struct Monitor {
 	// gl texture+fbo the shader draws into, read back to cpu for the scene
 	unsigned int bg_fbo, bg_tex;
 	int32_t bg_w, bg_h;
+	struct shader_bg_ring *bg_ring; // async readback, see draw/shader_bg.c
 	double bg_cam_x, bg_cam_y;
 	double bg_zoom;
 	bool bg_dirty;
