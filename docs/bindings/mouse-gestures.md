@@ -59,7 +59,7 @@ axisbind=SUPER,DOWN,viewtoright_have_client
 
 ## Gesture Bindings
 
-Enable trackpad swipe gestures for navigation and window management.
+Enable trackpad swipe and pinch gestures for navigation and window management.
 
 ### Syntax
 
@@ -67,10 +67,22 @@ Enable trackpad swipe gestures for navigation and window management.
 gesturebind=MODIFIERS,DIRECTION,FINGERS,COMMAND,PARAMETERS
 ```
 
-- **Direction**: `up`, `down`, `left`, `right`
-- **Fingers**: `3` or `4`
+- **Direction**: `up`, `down`, `left`, `right`, `inward`, `outward`
+- **Fingers**: `3` or `4` for swipes, `2` or more for pinches
 
 > **Info:** Gestures require proper trackpad configuration. See [Input Devices](../configuration/input.md) for trackpad settings like `tap_to_click` and `trackpad_disable_while_typing`.
+
+### Pinch bindings
+
+```ini
+gesture_live=1
+
+# Pinch inward -> open workspace overview
+gesturebind=none,inward,2,enterworkspaceoverview,all
+
+# Pinch outward -> close workspace overview
+gesturebind=none,outward,2,leaveworkspaceoverview
+```
 
 ### Drag previews for bound gestures
 
@@ -87,6 +99,11 @@ gesturebind=none,left,4,viewnext_have_client
 gesturebind=none,up,4,toggleoverview
 # swipe down -> close overview
 gesturebind=none,down,4,toggleoverview
+
+# swipe up -> workspace overview, needs animations=1
+gesturebind=none,up,4,enterworkspaceoverview
+# swipe down -> close workspace overview
+gesturebind=none,down,4,leaveworkspaceoverview
 ```
 
 Set `gesture_live=0` to disable previews and act only on release.

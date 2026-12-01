@@ -2342,6 +2342,7 @@ void init_client_properties(Client *c) {
 	c->image_capture_scene_surface = NULL;
 	c->image_capture_tree = NULL;
 	c->image_capture_source = NULL;
+	c->image_capture_shield = NULL;
 
 	wl_list_init(&c->link);
 	wl_list_init(&c->flink);
@@ -2439,6 +2440,10 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 			&c->image_capture_scene->tree, c->surface.xdg);
 	}
 
+	c->image_capture_shield = wlr_scene_rect_create(
+		&c->image_capture_scene->tree, 0, 0, (float[4]){0, 0, 0, 0xff});
+	wlr_scene_node_set_enabled(&c->image_capture_shield->node, false);
+
 	/* Handle unmanaged clients first so we can return prior create borders
 	 */
 	if (client_init_unmanaged(c))
@@ -2488,11 +2493,6 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 
 	wlr_scene_node_lower_to_bottom(&c->shadow->node);
 	wlr_scene_node_set_enabled(&c->shadow->node, true);
-
-	c->shield =
-		wlr_scene_rect_create(c->scene, 0, 0, (float[4]){0, 0, 0, 0xff});
-	wlr_scene_node_lower_to_bottom(&c->shield->node);
-	wlr_scene_node_set_enabled(&c->shield->node, false);
 
 	client_insert_tiling_order(c);
 
@@ -2664,11 +2664,12 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 	 */
 	Client *c = wl_container_of(listener, c, unmap);
 	Monitor *m = NULL;
+	Monitor *unmapped_mon = c->mon;
 	Client *nextfocus = NULL;
 	/* Capture this before removing c: the generic unmap path keeps using the
 	 * now-empty active tag and can otherwise clear the overview selection. */
 	bool wsov_active_workspace_emptied =
-		c->mon && c->mon->is_ws_overview &&
+		unmapped_mon && unmapped_mon->is_ws_overview &&
 		workspace_overview_active_workspace_will_empty(c);
 	c->iskilling = 1;
 	switcher_remove_client(c);
@@ -2828,6 +2829,10 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 	if (c->image_capture_scene) {
 		wlr_scene_node_destroy(&c->image_capture_scene->tree.node);
 		c->image_capture_scene = NULL;
+		c->image_capture_tree = NULL;
+		c->image_capture_scene_surface = NULL;
+		c->image_capture_source = NULL;
+		c->image_capture_shield = NULL;
 	}
 
 	init_client_properties(c);
@@ -2835,7 +2840,8 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 	wlr_scene_node_destroy(&c->scene->node);
 	/* This must run after client_set_monitor() and the generic focus cleanup.
 	 */
-	workspace_overview_client_unmapped(c, wsov_active_workspace_emptied);
+	workspace_overview_client_unmapped(c, unmapped_mon,
+									   wsov_active_workspace_emptied);
 	printstatus(IPC_WATCH_ARRANGGE);
 	pointer_process_motion(0, NULL, 0, 0, 0, 0);
 }
