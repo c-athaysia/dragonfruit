@@ -6,6 +6,7 @@
 #include "mango/layout/canvas.h"
 #include "mango/layout/dwindle.h"
 #include "mango/layout/layout.h"
+#include "mango/shield/capture_shield.h"
 #include "mango/manage/client.h"
 #include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
@@ -714,49 +715,6 @@ void client_draw_group_bar(Client *c, struct ivec2 offsets) {
 		cur = cur->group_next;
 	}
 }
-void client_draw_shield(Client *c, struct ivec2 clip_box) {
-
-	int32_t shield_x = 0;
-	int32_t shield_y = 0;
-	int32_t shield_width = 0;
-	int32_t shield_height = 0;
-
-	if (server.active_capture_count <= 0 || !c->shield_when_capture) {
-		if (c->shield->node.enabled) {
-			wlr_scene_node_lower_to_bottom(&c->shield->node);
-			wlr_scene_node_set_position(&c->shield->node, 0, 0);
-			wlr_scene_rect_set_size(c->shield, c->animation.current.width,
-									c->animation.current.height);
-			wlr_scene_node_set_enabled(&c->shield->node, false);
-		}
-		return;
-	}
-
-	if (client_is_ignore_output_clip(c)) {
-		shield_x = c->bw;
-		shield_y = c->bw;
-		shield_width = c->animation.current.width - 2 * (int32_t)c->bw;
-		shield_height = c->animation.current.height - 2 * (int32_t)c->bw;
-	} else {
-		shield_x = clip_box.x + (int32_t)c->bw;
-		shield_y = clip_box.y + (int32_t)c->bw;
-		shield_width = c->animation.current.width - 2 * (int32_t)c->bw -
-					   clip_box.width - clip_box.x;
-		shield_height = c->animation.current.height - 2 * (int32_t)c->bw -
-						clip_box.height - clip_box.y;
-	}
-
-	if (shield_width <= 0 || shield_height <= 0) {
-		wlr_scene_node_set_enabled(&c->shield->node, false);
-		return;
-	}
-
-	wlr_scene_node_raise_to_top(&c->shield->node);
-	wlr_scene_node_set_position(&c->shield->node, shield_x, shield_y);
-	wlr_scene_rect_set_size(c->shield, shield_width, shield_height);
-	wlr_scene_node_set_enabled(&c->shield->node, true);
-}
-
 void client_draw_dim(Client *c, struct ivec2 clip_box) {
 	if (!c || !c->dim_node) {
 		return;
@@ -1303,6 +1261,7 @@ static void client_apply_surface_clip(Client *c, const struct wlr_box *clip) {
 void client_set_clip(Client *c, float factor) {
 	if (c->iskilling || !client_surface(c)->mapped)
 		return;
+	client_update_capture_shield(c);
 	workspace_overview_client_frame(c);
 
 	struct ivec2 offsets = compute_edge_offsets(c);
@@ -1331,7 +1290,6 @@ void client_set_clip(Client *c, float factor) {
 		client_draw_group_bar(c, offsets);
 		client_draw_tabbar(c, offsets);
 		client_draw_blur(c, surface_clip_offset);
-		client_draw_shield(c, surface_clip_offset);
 		client_draw_dim(c, surface_clip_offset);
 
 		should_render_client_surface =
@@ -1380,7 +1338,6 @@ void client_set_clip(Client *c, float factor) {
 	client_draw_shadow(c, offsets);
 	client_draw_group_bar(c, offsets);
 	client_draw_tabbar(c, offsets);
-	client_draw_shield(c, surface_clip_offset);
 	client_draw_dim(c, surface_clip_offset);
 	client_draw_blur(c, surface_clip_offset);
 	/*
@@ -1415,21 +1372,21 @@ void client_set_clip(Client *c, float factor) {
 	if (factor == 1.0) {
 		buffer_data.width_scale = 1.0;
 		buffer_data.height_scale = 1.0;
+		buffer_data.should_scale = false;
 	} else {
 		buffer_data.width_scale =
 			(float)clip_box.width / (float)actual_surface_width;
 		buffer_data.height_scale =
 			(float)clip_box.height / (float)actual_surface_height;
+		/*
+		 * Clipping applies to both the animated and committed sizes, so compare
+		 * the integer dimensions directly. This keeps slide and fade animations
+		 * out of the buffer scaling path without a resolution-dependent epsilon.
+		 */
+		buffer_data.should_scale =
+			clip_box.width > actual_surface_width ||
+			clip_box.height > actual_surface_height;
 	}
-
-	/*
-	 * Clipping must not enter the buffer scaling path by itself. Slide and fade
-	 * keep the same window size, so their computed scale is 1 and the
-	 * subsurface tree's clipped source/dest geometry must remain untouched.
-	 */
-	buffer_data.should_scale =
-		buffer_data.width_scale > 1.0f + 1e-4f ||
-		buffer_data.height_scale > 1.0f + 1e-4f;
 
 	buffer_set_effect(c, buffer_data, &clip_box);
 }
@@ -2013,7 +1970,6 @@ void resize(Client *c, struct wlr_box geo, ResizeOpts opts) {
 		client_draw_shadow(c, offsets);
 
 		struct ivec2 surface_clip_offset = clip_to_hide(c, &clip, offsets);
-		client_draw_shield(c, surface_clip_offset);
 		client_draw_dim(c, surface_clip_offset);
 		client_draw_blur(c, surface_clip_offset);
 

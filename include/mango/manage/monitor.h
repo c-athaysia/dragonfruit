@@ -14,6 +14,7 @@
 
 struct TagTabState;
 struct TagRatioState;
+struct wsov_state;
 
 #define INSIDEMON(A)                                                           \
 	(A->geom.x >= A->mon->m.x && A->geom.y >= A->mon->m.y &&                   \
@@ -113,6 +114,7 @@ struct Monitor {
 	double bg_glide_cx, bg_glide_cy, bg_glide_zoom;
 	uint32_t bg_glide_start;
 	bool is_ws_overview;
+	struct wsov_state *workspace_overview;
 	WorkspaceOverviewScope workspace_overview_scope;
 	int32_t is_jump_mode;
 	int32_t is_in_hotarea;
