@@ -97,6 +97,25 @@ Join the dragonfruit discord server [here](https://discord.gg/dsZ6GY4XcG).
   - [sway](https://github.com/swaywm/sway) — protocol reference
 - [vxwm](https://codeberg.org/wh1tepearl/vxwm) — Dragonfruit's inspiration
 
+## Sponsor
+
+If Dragonfruit is a project you'd like to support, the best way to do it is not to donate to me.
+You should donate to upstream Mango.
+
+Mango accepts crypto donations:
+
+<table>
+  <tr>
+    <td valign="middle">
+      <strong>Network:</strong> BEP20 (BSC)<br/>
+      <strong>Address:</strong> <code>0xf9cda472f2556671d2504afc4c35340ec5615da1</code>
+    </td>
+    <td valign="middle">
+      <img width="120" alt="sponsor QR" src="https://github.com/mangowm/mango/blob/main/assets/crypto_sponserme_qrcode.png?raw=true" />
+    </td>
+  </tr>
+</table>
+
 ## LLM Usage Disclosure
 
 This project uses local-run LLMs for planning, commit message writing, code commenting, and feedback when I'm stuck.
