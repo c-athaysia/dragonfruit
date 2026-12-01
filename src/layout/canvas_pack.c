@@ -565,3 +565,59 @@ bool pack_avoid(const pack_rect *moving, int k, const pack_rect *fixed, int f,
 		}
 	return isfinite(best);
 }
+
+bool pack_reframe(const pack_rect *r, int n, double w, double h, double gx,
+				  double gy, double px, double py, double sw, double sh,
+				  pack_view base, double margin, double *spot_x, double *spot_y,
+				  pack_view *out) {
+	enum { MAXC = 4096 };
+	if (n <= 0 || n >= PACK_MAX || base.z <= 0.0 || sw <= 0.0 || sh <= 0.0)
+		return false;
+	static _Thread_local double cx[MAXC], cy[MAXC];
+	int nc = candidates(r, n, w, h, gx, gy, -1, cx, cy, MAXC);
+	if (nc == 0)
+		return false;
+	// the spot whose centre is nearest the window's centre
+	int best = 0;
+	double best_d = INFINITY;
+	for (int c = 0; c < nc; c++) {
+		double dx = cx[c] + w / 2 - px, dy = cy[c] + h / 2 - py;
+		if (dx * dx + dy * dy < best_d)
+			best_d = dx * dx + dy * dy, best = c;
+	}
+	double qx = cx[best], qy = cy[best];
+	*spot_x = qx, *spot_y = qy;
+
+	// margin is a share of the windows' span with the spot, on each side
+	double lox = qx, loy = qy, hix = qx + w, hiy = qy + h;
+	for (int i = 0; i < n; i++) {
+		lox = fmin(lox, r[i].x), loy = fmin(loy, r[i].y);
+		hix = fmax(hix, r[i].x + r[i].w), hiy = fmax(hiy, r[i].y + r[i].h);
+	}
+	double mx = (hix - lox) * margin, my = (hiy - loy) * margin;
+	double s0 = qx - mx, s1 = qx + w + mx, t0 = qy - my, t1 = qy + h + my;
+
+	double x0 = base.x, y0 = base.y;
+	double x1 = base.x + sw / base.z, y1 = base.y + sh / base.z;
+	bool left = s0<x0, right = s1> x1, up = t0<y0, down = t1> y1;
+	*out = base;
+	if (!left && !right && !up && !down)
+		return true; // fits the captured framing
+	// grow toward the spot only, the sides away from it stay put
+	x0 = fmin(x0, s0), x1 = fmax(x1, s1), y0 = fmin(y0, t0), y1 = fmax(y1, t1);
+	double z = fmin(sw / (x1 - x0), sh / (y1 - y0));
+	z = fmax(fmin(z, base.z), 0.02);
+	// the screen's aspect adds room on one axis: toward the spot if that
+	// axis grew one way, else split around the middle
+	double ex = sw / z - (x1 - x0), ey = sh / z - (y1 - y0);
+	if (left && !right)
+		x0 -= ex;
+	else if (!(right && !left))
+		x0 -= ex / 2;
+	if (up && !down)
+		y0 -= ey;
+	else if (!(down && !up))
+		y0 -= ey / 2;
+	*out = (pack_view){x0, y0, z};
+	return true;
+}
