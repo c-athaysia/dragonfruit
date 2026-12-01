@@ -272,40 +272,60 @@ static const struct wlr_buffer_impl cpu_buffer_impl = {
 	.end_data_ptr_access = cpu_buffer_end,
 };
 
+// a gl render target for the copy path: the monitor's own fields, or the
+// scratch one views draw into
+struct gl_target {
+	unsigned int *fbo, *tex;
+	int32_t *w, *h;
+};
+
+static struct gl_target mon_target(Monitor *m) {
+	return (struct gl_target){&m->bg_fbo, &m->bg_tex, &m->bg_w, &m->bg_h};
+}
+
+// workspace overview cells are smaller than the screen and change size while
+// it animates. Drawn into the monitor's target, every cell resized it and the
+// next screen update resized it back, two reallocations and a full screen
+// readback per frame
+static unsigned int view_fbo, view_tex;
+static int32_t view_w, view_h;
+static const struct gl_target view_target = {&view_fbo, &view_tex, &view_w,
+											 &view_h};
+
 // needs the private context current
-static void gl_free_target(Monitor *m) {
-	if (m->bg_fbo)
-		glDeleteFramebuffers(1, &m->bg_fbo);
-	if (m->bg_tex)
-		glDeleteTextures(1, &m->bg_tex);
-	m->bg_fbo = m->bg_tex = 0;
-	m->bg_w = m->bg_h = 0;
+static void gl_free_target(struct gl_target t) {
+	if (*t.fbo)
+		glDeleteFramebuffers(1, t.fbo);
+	if (*t.tex)
+		glDeleteTextures(1, t.tex);
+	*t.fbo = *t.tex = 0;
+	*t.w = *t.h = 0;
 }
 
 // needs the private context current
-static bool gl_ensure_target(Monitor *m, int32_t w, int32_t h) {
-	if (m->bg_fbo && m->bg_w == w && m->bg_h == h)
+static bool gl_ensure_target(struct gl_target t, int32_t w, int32_t h) {
+	if (*t.fbo && *t.w == w && *t.h == h)
 		return true;
-	gl_free_target(m);
-	glGenTextures(1, &m->bg_tex);
-	glBindTexture(GL_TEXTURE_2D, m->bg_tex);
+	gl_free_target(t);
+	mango_error(true, WLR_DEBUG, "shader_bg: copy target %dx%d", w, h);
+	glGenTextures(1, t.tex);
+	glBindTexture(GL_TEXTURE_2D, *t.tex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
 				 NULL);
 	glBindTexture(GL_TEXTURE_2D, 0);
-	glGenFramebuffers(1, &m->bg_fbo);
-	glBindFramebuffer(GL_FRAMEBUFFER, m->bg_fbo);
+	glGenFramebuffers(1, t.fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, *t.fbo);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
-						   m->bg_tex, 0);
+						   *t.tex, 0);
 	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
 		mango_error(true, WLR_ERROR, "shader_bg: %dx%d framebuffer incomplete",
 					w, h);
-		gl_free_target(m);
+		gl_free_target(t);
 		gl_teardown(); // turn the shader off instead of retrying every frame
 		return false;
 	}
-	m->bg_w = w;
-	m->bg_h = h;
-	m->bg_dirty = true;
+	*t.w = w;
+	*t.h = h;
 	return true;
 }
 
@@ -466,7 +486,8 @@ static struct wlr_buffer *render_direct(Monitor *m, int32_t w, int32_t h) {
 }
 
 // returns a new cpu buffer, caller drops it
-static struct wlr_buffer *render_copy(Monitor *m, int32_t w, int32_t h) {
+static struct wlr_buffer *render_copy(Monitor *m, struct gl_target t,
+									  int32_t w, int32_t h) {
 	// all the gl below needs the context including the deferred compile
 	struct egl_saved sv;
 	if (!ctx_begin(&sv)) {
@@ -476,10 +497,10 @@ static struct wlr_buffer *render_copy(Monitor *m, int32_t w, int32_t h) {
 	gl_build_if_pending();
 
 	struct cpu_buffer *out = NULL;
-	if (gl_ready && program && gl_ensure_target(m, w, h) &&
+	if (gl_ready && program && gl_ensure_target(t, w, h) &&
 		(out = calloc(1, sizeof(*out))) &&
 		(out->data = malloc((size_t)w * h * 4))) {
-		glBindFramebuffer(GL_FRAMEBUFFER, m->bg_fbo);
+		glBindFramebuffer(GL_FRAMEBUFFER, *t.fbo);
 		draw(m, w, h);
 		// gl row 0 is the bottom, it was the first row of the direct path
 		// buffer too so orientation matches what the shaders were written for
@@ -491,8 +512,10 @@ static struct wlr_buffer *render_copy(Monitor *m, int32_t w, int32_t h) {
 		free(out);
 		out = NULL;
 	}
-	if (!gl_ready || !program)
-		gl_free_target(m);
+	if (!gl_ready || !program) {
+		gl_free_target(t);
+		gl_free_target(view_target);
+	}
 	ctx_end(&sv);
 	return out ? &out->base : NULL;
 }
@@ -507,9 +530,8 @@ struct wlr_buffer *shader_bg_render_view(Monitor *m, int32_t w, int32_t h,
 	m->cam_x = cam_x, m->cam_y = cam_y, m->zoom = zoom;
 	struct wlr_buffer *out = NULL;
 	if (use_copy()) {
-		// the copy target resizes to fit, the next update sees the size
-		// change and redraws the screen one
-		out = render_copy(m, w, h);
+		// a target of its own, the monitor's one keeps the screen size
+		out = render_copy(m, view_target, w, h);
 	} else {
 		// a buffer of its own the monitors one stays on screen
 		struct wlr_buffer *live = m->bg_buf;
@@ -572,7 +594,8 @@ static bool shader_bg_update_at(Monitor *m) {
 		return false;
 
 	bool copy = use_copy();
-	struct wlr_buffer *out = copy ? render_copy(m, w, h) : render_direct(m, w, h);
+	struct wlr_buffer *out = copy ? render_copy(m, mon_target(m), w, h)
+								 : render_direct(m, w, h);
 
 	if (!gl_ready || !program) {
 		// shader got disabled or failed so drop the old frame
@@ -628,7 +651,7 @@ void shader_bg_finish_monitor(Monitor *m) {
 	}
 	struct egl_saved sv;
 	if (m->bg_fbo && egl_ctx != EGL_NO_CONTEXT && ctx_begin(&sv)) {
-		gl_free_target(m);
+		gl_free_target(mon_target(m));
 		ctx_end(&sv);
 	}
 	m->bg_w = m->bg_h = 0;
@@ -639,6 +662,7 @@ void shader_bg_finish(void) {
 	if (egl_ctx == EGL_NO_CONTEXT)
 		gl_teardown(); // direct path, as before
 	else if (ctx_begin(&sv)) {
+		gl_free_target(view_target);
 		gl_teardown();
 		ctx_end(&sv);
 	}
