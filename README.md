@@ -50,6 +50,7 @@ And here's what Dragonfruit adds:
 - **Canvas layout** the obvious one
 - **Logarithmic app switcher** quick switching between apps
 - **Background GLSL shaders** so you can tell the camera is moving even with no windows open
+- **Configurable Dragspawn** for interactive app launching
 - **Double borders** i wanted them
 
 ## Vision
