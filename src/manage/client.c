@@ -1360,8 +1360,8 @@ float *get_border_color(Client *c) {
 	if (c->canvas_selected)
 		return config.canvas_select_window_color_set
 				   ? config.canvas_select_window_color
-			   : config.canvas_select.border_color_set
-				   ? config.canvas_select.border_color
+			   : config.canvas_preview.border_color_set
+				   ? config.canvas_preview.border_color
 				   : config.urgentcolor;
 
 	if (c->mon != server.selected_monitor) {

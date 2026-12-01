@@ -1925,6 +1925,8 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 
 	switch (event->state) {
 	case WL_POINTER_BUTTON_STATE_PRESSED:
+		// a canvas grab ends before this press overwrites its mode
+		canvas_grab_press(event->button);
 		server.cursor_mode = CurPressed;
 		wsov_layer_hit = pointer_wsov_direct_layer_at(
 			server.cursor->x, server.cursor->y, &wsov_layer_surface,
@@ -2089,6 +2091,9 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		server.group_bar_drag_pending = false;
 		server.drop_to_group = false;
 		server.group_bar_drag_client = NULL;
+		// only the button that started a canvas grab ends it
+		if (canvas_grab_release_other(event->button))
+			return true;
 		canvas_select_release(server.cursor->x, server.cursor->y);
 		if (server.cursor_mode == CurCanvasSelect) {
 			canvas_select_end();
