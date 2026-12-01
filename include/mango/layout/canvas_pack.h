@@ -54,3 +54,21 @@ int pack_clusters(const pack_rect *r, int n, double maxgap, int *label);
 // for diagonals false and 0,0 if nothing clears
 bool pack_avoid(const pack_rect *moving, int k, const pack_rect *fixed, int f,
 				double sep, double *dx, double *dy);
+
+// a camera as its top left and zoom, canvas units
+typedef struct {
+	double x, y, z;
+} pack_view;
+
+// how a preview showing base on a sw x sh screen zooms out for a w x h window
+// dragged with its centre at px,py over the rects r[0..n)
+// every spot auto-compact placement could use (touching the cluster at the
+// gap, overlapping nothing) is a candidate and the one whose centre is nearest
+// px,py is chosen, written to spot; if the window there with margin (a share
+// of the span of the rects and the spot) leaves base, out zooms out just
+// enough with the sides away from the spot pinned, else out is base
+// false if there are no rects or no spot
+bool pack_reframe(const pack_rect *r, int n, double w, double h, double gx,
+				  double gy, double px, double py, double sw, double sh,
+				  pack_view base, double margin, double *spot_x, double *spot_y,
+				  pack_view *out);

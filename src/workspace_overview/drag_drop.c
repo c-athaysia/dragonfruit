@@ -543,17 +543,20 @@ static bool wsov_canvas_drop_pos(struct wsov_cell *cell, double *cx,
 	return true;
 }
 
-/* Tag whose preview is zoomed out for the dragged window, and the edge it
- * made room at (0 none, 1 left, 2 right, 3 top, 4 bottom). */
+/* Tag whose preview is zoomed out for the dragged window, and the spot it
+ * made room for. */
 static uint32_t reframed_tag;
-static int reframed_edge;
+static double reframed_sx, reframed_sy;
 
-/* Edge of the hovered preview the dragged window's centre is closest to.
- * Snapped onto the window furthest out that way, would the dragged window
- * leave the captured framing? Then zoom out with the opposite edge pinned
- * until it fits with canvas_overview_margin around it, else stay on the
- * captured framing. Windows keep their spots, only the camera moves, and only
- * when the closest edge changes. tag 0 puts the zoomed preview back. */
+/* Every spot auto-compact placement could put the dragged window in the
+ * hovered preview (beside a window at the tiling gap, overlapping none) is a
+ * candidate, and the one nearest the window's centre decides. If the window
+ * there would leave the captured framing, the preview zooms out just enough
+ * to show it with canvas_overview_margin, the sides away from the spot pinned
+ * (pack_reframe). Distance to the preview's edges used to decide this, and a
+ * diagonal spot was fought over by two edges. Windows keep their spots, only
+ * the camera moves, and only when the nearest spot changes. tag 0 puts the
+ * zoomed preview back. */
 static void wsov_drag_reframe(uint32_t tag) {
 	if (reframed_tag && reframed_tag != tag) {
 		wsov_canvas_reframe_cell(wsov_cell_for_tag(reframed_tag), false, 0.0,
@@ -565,76 +568,48 @@ static void wsov_drag_reframe(uint32_t tag) {
 	if (!cell || cell->canvas_zoom <= 0.0 || cell->log_base_zoom <= 0.0 || !c)
 		return;
 	Monitor *m = wsov.mon;
-	double W = m->m.width, H = m->m.height;
 	double cw = c->canvas_geom.width, ch = c->canvas_geom.height;
-	// window centre's distance to each edge, in preview px as shown
-	double lx, ly, zs = cell->canvas_zoom;
-	wsov_drag_local_origin(cell, &lx, &ly);
-	double px = lx + cw * zs / 2.0, py = ly + ch * zs / 2.0;
-	double dist[5] = {1e18, px, W - px, py, H - py};
-	int edge = 1;
-	for (int e = 2; e <= 4; e++)
-		if (dist[e] < dist[edge])
-			edge = e;
-	if (reframed_tag == tag && reframed_edge == edge)
-		return;
 
-	// captured framing as camera top left, and the view centre offset
-	double bz = cell->log_base_zoom, bx, by, ox, oy;
-	canvas_cam_at(m, cell->log_base_cx, cell->log_base_cy, bz, &bx, &by);
-	canvas_cam_at(m, 0.0, 0.0, 1.0, &ox, &oy); // -offset at zoom 1
-	double gx = server.enable_gaps ? m->gappih : 0.0;
-	double gy = server.enable_gaps ? m->gappiv : 0.0;
-	// windows' extent on the axis of edge, lo..hi
-	bool horiz = edge == 1 || edge == 2;
-	double lo = 1e18, hi = -1e18;
-	bool any = false;
-	for (int i = 0; i < cell->item_count; i++) {
+	// the other windows where the preview lays them out (overview space)
+	pack_rect r[64];
+	int n = 0;
+	for (int i = 0; i < cell->item_count && n < 63; i++) {
 		struct wsov_item *it = &cell->items[i];
 		Client *o = it->client;
 		if (it->is_snapshot || !o || o == c || !ISFAKETILED(o))
 			continue;
-		any = true;
-		double a = horiz ? it->ov_base_x : it->ov_base_y;
-		lo = fmin(lo, a);
-		hi = fmax(hi,
-				  a + (horiz ? o->canvas_geom.width : o->canvas_geom.height));
+		r[n++] = (pack_rect){it->ov_base_x, it->ov_base_y, o->canvas_geom.width,
+							 o->canvas_geom.height};
 	}
-	// zoom that fits the window snapped past the outermost one with the far
-	// edge pinned, plus half canvas_overview_margin of the windows' span like
-	// the overview fit leaves on each side
-	double z = bz, x0 = bx, y0 = by;
-	if (any) {
-		double pad = config.canvas_overview_margin / 200.0;
-		if (edge == 1) {
-			double need = lo - 2 * gx - cw;
-			z = W / (bx + W / bz - need + (hi - need) * pad);
-		} else if (edge == 2) {
-			double need = hi + 2 * gx + cw;
-			z = W / (need + (need - lo) * pad - bx);
-		} else if (edge == 3) {
-			double need = lo - 2 * gy - ch;
-			z = H / (by + H / bz - need + (hi - need) * pad);
-		} else {
-			double need = hi + 2 * gy + ch;
-			z = H / (need + (need - lo) * pad - by);
-		}
-		z = fmax(fmin(z, bz), 0.02);
+
+	// the dragged window's centre in the same space, from the preview as shown
+	double lx, ly, zs = cell->canvas_zoom;
+	wsov_drag_local_origin(cell, &lx, &ly);
+	double px = cell->canvas_cam_x + lx / zs + cw / 2.0;
+	double py = cell->canvas_cam_y + ly / zs + ch / 2.0;
+
+	double gx = server.enable_gaps ? m->gappih : 0.0;
+	double gy = server.enable_gaps ? m->gappiv : 0.0;
+	pack_view base = {0.0, 0.0, cell->log_base_zoom}, view;
+	canvas_cam_at(m, cell->log_base_cx, cell->log_base_cy, base.z, &base.x,
+				  &base.y);
+	// no spot (nothing to place beside) is the spot at infinity, shown with
+	// the captured framing
+	double sx = INFINITY, sy = INFINITY;
+	if (!pack_reframe(r, n, cw, ch, gx, gy, px, py, m->m.width, m->m.height,
+					  base, config.canvas_overview_margin / 200.0, &sx, &sy,
+					  &view)) {
+		sx = sy = INFINITY;
+		view = base;
 	}
-	if (z < bz * 0.999) {
-		// pinned edge stays, the other axis zooms around the centre
-		if (edge == 1)
-			x0 = bx + W / bz - W / z;
-		if (edge == 1 || edge == 2)
-			y0 = by + H / (2 * bz) - H / (2 * z);
-		if (edge == 3)
-			y0 = by + H / bz - H / z;
-		if (edge == 3 || edge == 4)
-			x0 = bx + W / (2 * bz) - W / (2 * z);
-	}
+	if (reframed_tag == tag && sx == reframed_sx && sy == reframed_sy)
+		return;
 	reframed_tag = tag;
-	reframed_edge = edge;
-	wsov_canvas_reframe_cell(cell, true, x0 - ox / z, y0 - oy / z, z);
+	reframed_sx = sx, reframed_sy = sy;
+	double ox, oy;
+	canvas_cam_at(m, 0.0, 0.0, 1.0, &ox, &oy); // -offset at zoom 1
+	wsov_canvas_reframe_cell(cell, true, view.x - ox / view.z,
+							 view.y - oy / view.z, view.z);
 }
 
 /* Canvas snap preview: shown only where the canvas snap would move it. */
