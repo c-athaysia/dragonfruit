@@ -48,6 +48,13 @@ void canvas_group_follow(Client *c, double dx, double dy, bool glide);
 // pans the camera by a canvas space delta
 void canvas_pan(Monitor *m, double dx, double dy);
 
+// upstream's overview input barrier, on the canvas overview and the
+// workspace overview: clients get no pointer input while one is open or
+// while an overview is being set up (overview_input_blocked)
+bool mango_overview_blocks_client_input_on(const Monitor *m);
+void mango_overview_input_barrier_begin(Monitor *m);
+void mango_overview_input_barrier_end(Monitor *m);
+
 // dispatch actions you can bind in config
 int32_t canvas_pan_action(const Arg *arg);
 int32_t canvas_center_window(const Arg *arg);

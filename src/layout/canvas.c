@@ -7,6 +7,7 @@
 #include "mango/common/util.h"
 #include "mango/ext-protocol/xdg-activation.h"
 #include "mango/input/pointer.h"
+#include "mango/input/seat.h"
 #include "mango/layout/arrange.h"
 #include "mango/layout/canvas_pack.h"
 #include "mango/layout/canvas_precompute.h"
@@ -1087,6 +1088,25 @@ void canvas_select_release(double x, double y) {
 	if (click.armed && fabs(x - click.x) < 3 && fabs(y - click.y) < 3)
 		canvas_select_clear();
 	click.armed = false;
+}
+
+// upstream's overview input barrier, its old overview module is gone here
+bool mango_overview_blocks_client_input_on(const Monitor *m) {
+	return m && (m->overview_input_blocked || m->canvas_overview ||
+				 m->is_ws_overview);
+}
+
+void mango_overview_input_barrier_begin(Monitor *m) {
+	if (!m)
+		return;
+	m->overview_input_blocked = true;
+	pointer_deactivate_constraints_for_monitor(m);
+	mango_seat_pointer_clear_focus(server.seat);
+}
+
+void mango_overview_input_barrier_end(Monitor *m) {
+	if (m)
+		m->overview_input_blocked = false;
 }
 
 // canvas_dragspawn
