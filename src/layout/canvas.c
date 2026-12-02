@@ -2380,6 +2380,26 @@ static void canvas_scale_buffer(struct wlr_scene_buffer *buffer, int32_t sx,
 // c->geom is scaled and the surface isnt or it crops instead of shrinks
 // set_clip() sets dest_size as a side effect so scale dest_size after it not
 // before
+// every buffer under node, hidden ones too, with layout coordinates like
+// wlr_scene_node_for_each_buffer(), which skips disabled nodes: a window
+// scaled while hidden (the workspace overview close arranges the view before
+// it shows the windows) kept its full size buffers and was drawn zoomed in
+// for one frame when shown
+static void canvas_each_buffer(struct wlr_scene_node *node, int lx, int ly,
+							   wlr_scene_buffer_iterator_func_t fn,
+							   void *data) {
+	lx += node->x;
+	ly += node->y;
+	if (node->type == WLR_SCENE_NODE_BUFFER) {
+		fn(wlr_scene_buffer_from_node(node), lx, ly, data);
+	} else if (node->type == WLR_SCENE_NODE_TREE) {
+		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
+		struct wlr_scene_node *child;
+		wl_list_for_each(child, &tree->children, link)
+			canvas_each_buffer(child, lx, ly, fn, data);
+	}
+}
+
 void canvas_apply_zoom_scale(Client *c) {
 	if (!c || !c->mon || !c->scene || !c->scene_surface)
 		return;
@@ -2445,7 +2465,7 @@ void canvas_apply_zoom_scale(Client *c) {
 		.root_w = clip.width,
 		.root_h = clip.height,
 	};
-	wlr_scene_node_for_each_buffer(&c->scene->node, canvas_scale_buffer, &ctx);
+	canvas_each_buffer(&c->scene->node, 0, 0, canvas_scale_buffer, &ctx);
 	canvas_scale_subsurfaces(&c->scene_surface->node, z, clip.x, clip.y);
 }
 
