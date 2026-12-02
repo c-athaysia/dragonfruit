@@ -116,6 +116,7 @@ struct Monitor {
 	double bg_glide_cx, bg_glide_cy, bg_glide_zoom;
 	uint32_t bg_glide_start;
 	bool is_ws_overview;
+	bool overview_input_blocked;
 	struct wsov_state *workspace_overview;
 	WorkspaceOverviewScope workspace_overview_scope;
 	int32_t is_jump_mode;

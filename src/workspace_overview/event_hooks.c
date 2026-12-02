@@ -1,3 +1,4 @@
+#include "mango/input/seat.h"
 #include "mango/workspace_overview/workspace_overview_internal.h"
 
 double wsov_elapsed_ms(const struct timespec *start) {
@@ -141,23 +142,23 @@ void wsov_detach_frame_listener(void) {
 }
 
 void workspace_overview_prepare_output_frame(Monitor *m) {
-	if (!workspace_overview_is_active_on(m))
-		return;
-	struct wsov_state *previous = wsov_enter_state(m);
-	/*
-	 * Live card nodes are shared scene nodes. Any output can commit them, not
-	 * just the monitor showing WSOV, so flush the common clip before every
-	 * output frame. Otherwise an inner scroller commit can be presented on
-	 * another monitor for one frame before the WSOV output refreshes it.
-	 */
-	if (wsov.frame_active && (wsov.closing || wsov.animating ||
-							  wsov.layout_animating || wsov.scroll_animating)) {
-		wsov_process_frame();
-		goto out;
+	/* Refresh shared WSOV nodes for every output to avoid stale animation
+	 * geometry on overlapping monitors. */
+	Monitor *monitor;
+	wl_list_for_each(monitor, &server.monitors, link) {
+		if (!workspace_overview_is_active_on(monitor))
+			continue;
+
+		struct wsov_state *previous = wsov_enter_state(monitor);
+		if (wsov.frame_active &&
+			(wsov.closing || wsov.animating || wsov.layout_animating ||
+			 wsov.scroll_animating)) {
+			wsov_process_frame();
+		} else {
+			wsov_flush_live_layout();
+		}
+		wsov_leave_state(previous);
 	}
-	wsov_flush_live_layout();
-out:
-	wsov_leave_state(previous);
 }
 
 void workspace_overview_client_commit(Client *c) {
@@ -238,8 +239,8 @@ void workspace_overview_client_added(Client *c) {
 		c->wsov_hidden = true;
 		client_update_visibility(c);
 	}
-	wlr_seat_pointer_clear_focus(server.seat);
-	wlr_seat_keyboard_notify_clear_focus(server.seat);
+	mango_seat_pointer_clear_focus(server.seat);
+	mango_seat_keyboard_notify_clear_focus(server.seat);
 	wsov_refresh_workspace_or_rebuild(wsov_client_tags(c));
 	if (workspace_overview_is_active_on(c->mon) && !wsov.closing) {
 		wsov_rebuild_live_projection();

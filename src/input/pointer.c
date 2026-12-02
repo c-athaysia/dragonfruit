@@ -8,6 +8,7 @@
 #include "mango/dispatch/bind.h"
 #include "mango/input/device.h"
 #include "mango/input/keyboard.h"
+#include "mango/input/seat.h"
 #include "mango/input/trackpad.h"
 #include "mango/ipc/ipc.h"
 #include "mango/layout/arrange.h"
@@ -180,8 +181,9 @@ pointer_follow_constraint_hint(struct wlr_pointer_constraint_v1 *constraint,
 	pointer_hint_x = lx;
 	pointer_hint_y = ly;
 	wlr_cursor_warp(server.cursor, NULL, lx, ly);
-	wlr_seat_pointer_warp(constraint->seat, constraint->current.cursor_hint.x,
-						  constraint->current.cursor_hint.y);
+	mango_seat_pointer_warp(constraint->seat,
+							constraint->current.cursor_hint.x,
+							constraint->current.cursor_hint.y);
 }
 
 static bool pointer_cursor_outside_client(Client *c) {
@@ -201,7 +203,8 @@ static bool pointer_node_enabled(struct wlr_scene_node *node) {
 }
 
 static bool pointer_client_visible(Client *c) {
-	return c && c->mon && client_surface(c)->mapped && VISIBLEON(c, c->mon);
+	return c && c->mon && !mango_overview_blocks_client_input_on(c->mon) &&
+		   client_surface(c)->mapped && VISIBLEON(c, c->mon);
 }
 
 static Client *confine_pointer_last = NULL;
@@ -210,18 +213,19 @@ static Client *confine_pointer_last = NULL;
 
 static Client *pointer_confine_rule_client(void) {
 	Client *c = NULL;
+	struct wlr_surface *keyboard_focus =
+		server.seat->keyboard_state.focused_surface;
 
-	if (server.seat->keyboard_state.focused_surface) {
-		toplevel_from_wlr_surface(server.seat->keyboard_state.focused_surface,
-								  &c, NULL);
+	if (keyboard_focus) {
+		toplevel_from_wlr_surface(keyboard_focus, &c, NULL);
 	}
-	if (!c && server.selected_monitor) {
+	if (!keyboard_focus && !c && server.selected_monitor) {
 		c = server.selected_monitor->sel;
 	}
 
 	if (!c || !c->confine_pointer || !client_surface(c)->mapped || !c->mon ||
-		c->isminimized || !VISIBLEON(c, c->mon) ||
-		!pointer_node_enabled(&c->scene->node)) {
+		mango_overview_blocks_client_input_on(c->mon) || c->isminimized ||
+		!VISIBLEON(c, c->mon) || !pointer_node_enabled(&c->scene->node)) {
 		return NULL;
 	}
 	return c;
@@ -282,6 +286,58 @@ static bool pointer_constraint_surface_visible(
 	return false;
 }
 
+static bool pointer_surface_roots_match(struct wlr_surface *a,
+										struct wlr_surface *b) {
+	return a && b &&
+		   wlr_surface_get_root_surface(a) == wlr_surface_get_root_surface(b);
+}
+
+static bool pointer_layer_has_keyboard_focus(void) {
+	struct wlr_surface *focus = server.seat->keyboard_state.focused_surface;
+	LayerSurface *layer = NULL;
+	return focus &&
+		   toplevel_from_wlr_surface(focus, NULL, &layer) == LayerShell &&
+		   layer;
+}
+
+static bool pointer_constraint_activation_allowed(
+	struct wlr_pointer_constraint_v1 *constraint,
+	struct wlr_surface *pointer_surface) {
+	/*
+	 * A constraint belongs to the surface the pointer is actually on, not to
+	 * selected_monitor->sel. Toplevel locks also stop while a layer-shell
+	 * surface owns keyboard focus.
+	 */
+	if (!constraint ||
+		!pointer_surface_roots_match(constraint->surface, pointer_surface) ||
+		!pointer_constraint_surface_visible(constraint))
+		return false;
+
+	Client *c = NULL;
+	toplevel_from_wlr_surface(constraint->surface, &c, NULL);
+	return !(c && pointer_layer_has_keyboard_focus());
+}
+
+static void pointer_deactivate_active_constraint(void) {
+	if (!server.active_constraint)
+		return;
+	wlr_pointer_constraint_v1_send_deactivated(server.active_constraint);
+	server.active_constraint = NULL;
+	pointer_locked_applied = false;
+	pointer_hint_applied = false;
+}
+
+static void pointer_sync_active_constraint_at(double x, double y) {
+	if (!server.active_constraint)
+		return;
+
+	/* Resolve the new target before a locked constraint can consume motion. */
+	struct wlr_surface *surface = NULL;
+	node_at_point(x, y, &surface, NULL, NULL, NULL, NULL, NULL);
+	if (!pointer_constraint_activation_allowed(server.active_constraint, surface))
+		pointer_deactivate_active_constraint();
+}
+
 static void
 pointer_warp_into_constraint(struct wlr_pointer_constraint_v1 *constraint,
 							 Client *c) {
@@ -321,41 +377,18 @@ pointer_confine_client(struct wlr_pointer_constraint_v1 **constraint_out) {
 
 	if (constraint) {
 		toplevel_from_wlr_surface(constraint->surface, &c, NULL);
-		if (c && pointer_constraint_surface_visible(constraint)) {
+		if (pointer_constraint_activation_allowed(
+				constraint, server.seat->pointer_state.focused_surface)) {
 			*constraint_out = constraint;
 			return c;
 		}
 
+		pointer_deactivate_active_constraint();
 		*constraint_out = NULL;
 		return NULL;
 	}
 
 	*constraint_out = NULL;
-	Client *fc = NULL, *candidates[2] = {NULL, NULL};
-	struct wlr_surface *kbd_focus = server.seat->keyboard_state.focused_surface;
-	if (kbd_focus) {
-		toplevel_from_wlr_surface(kbd_focus, &fc, NULL);
-	}
-	candidates[0] = fc;
-	candidates[1] =
-		server.selected_monitor ? server.selected_monitor->sel : NULL;
-
-	for (int i = 0; i < 2; i++) {
-		Client *cc = candidates[i];
-		if (!cc || !pointer_client_visible(cc) ||
-			(i == 1 && cc == candidates[0])) {
-			continue;
-		}
-
-		constraint = wlr_pointer_constraints_v1_constraint_for_surface(
-			server.pointer_constraints, client_surface(cc), server.seat);
-		if (constraint) {
-			pointer_constrain_cursor(constraint);
-			*constraint_out = constraint;
-			return cc;
-		}
-	}
-
 	return NULL;
 }
 
@@ -490,6 +523,7 @@ handle_cursor_axis(struct wl_listener *listener, void *data) {
 	uint32_t mods;
 	uint32_t adir;
 	double target_scroll_factor;
+	bool is_trackpad;
 	// IDLE_NOTIFY_ACTIVITY;
 	pointer_cursor_activity();
 	wlr_idle_notifier_v1_notify_activity(server.idle_notifier, server.seat);
@@ -498,26 +532,27 @@ handle_cursor_axis(struct wl_listener *listener, void *data) {
 		return;
 	}
 
+	is_trackpad = pointer_is_trackpad(event->pointer);
 	mods = keyboard_hard_modifiers();
 	if (event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL)
 		adir = event->delta > 0 ? AxisDown : AxisUp;
 	else
 		adir = event->delta > 0 ? AxisRight : AxisLeft;
 
-	/* Binds in the key_mode of an open view run before all other binds. */
-	if (pointer_run_axisbinds(event, mods, adir, true))
+	/* Binds in the key_mode of an open view run before all other binds.
+	 * A trackpad scroll never runs an axisbind. */
+	if (!is_trackpad && pointer_run_axisbinds(event, mods, adir, true))
 		return;
 	if (CLEANMASK(mods) == 0 && workspace_overview_handle_axis(event)) {
 		return;
 	}
-	if (pointer_run_axisbinds(event, mods, adir, false))
+	if (!is_trackpad && pointer_run_axisbinds(event, mods, adir, false))
 		return;
 
-	target_scroll_factor = pointer_is_trackpad(event->pointer)
-							   ? config.trackpad_scroll_factor
-							   : config.axis_scroll_factor;
+	target_scroll_factor =
+		is_trackpad ? config.trackpad_scroll_factor : config.axis_scroll_factor;
 
-	wlr_seat_pointer_notify_axis(
+	mango_seat_pointer_notify_axis(
 		server.seat, // Forwards the scroll event to the focused client (the
 					 // window).
 		event->time_msec, event->orientation,
@@ -533,8 +568,8 @@ handle_cursor_button(struct wl_listener *listener, void *data) {
 	ipc_notify_device_event(&event->pointer->base);
 
 	if (!pointer_process_button_press(event))
-		wlr_seat_pointer_notify_button(server.seat, event->time_msec,
-									   event->button, event->state);
+		mango_seat_pointer_notify_button(server.seat, event->time_msec,
+										 event->button, event->state);
 }
 
 void handle_last_cursor_surface_destroy(struct wl_listener *listener,
@@ -712,6 +747,15 @@ void handle_pointer_constraint_commit(struct wl_listener *listener,
 
 	pointer_constraint_sync_region(constraint);
 	toplevel_from_wlr_surface(constraint->surface, &c, NULL);
+	if (c && mango_overview_blocks_client_input_on(c->mon)) {
+		pointer_deactivate_constraints_for_monitor(c->mon);
+		return;
+	}
+	if (!pointer_constraint_activation_allowed(
+			constraint, server.seat->pointer_state.focused_surface)) {
+		pointer_deactivate_active_constraint();
+		return;
+	}
 	pointer_warp_into_constraint(constraint, c);
 	if (constraint->type == WLR_POINTER_CONSTRAINT_V1_LOCKED) {
 		pointer_follow_constraint_hint(constraint, c);
@@ -728,27 +772,24 @@ void handle_new_pointer_constraint(struct wl_listener *listener, void *data) {
 	LISTEN(&constraint->surface->events.commit, &pointer_constraint->commit,
 		   handle_pointer_constraint_commit);
 
-	// layer surfaces are never selected_monitor->sel, so match pointer focus
-	// too (e.g. lan-mouse locks the pointer on a 1px layer surface)
 	bool pointer_match =
-		server.seat->pointer_state.focused_surface == constraint->surface;
-
-	Client *c = NULL, *cc = NULL, *sel = NULL;
-	if (server.seat->keyboard_state.focused_surface) {
-		toplevel_from_wlr_surface(server.seat->keyboard_state.focused_surface,
-								  &c, NULL);
-	}
-	sel = server.selected_monitor ? server.selected_monitor->sel : NULL;
-	toplevel_from_wlr_surface(constraint->surface, &cc, NULL);
-
-	bool activate = pointer_match || (cc && (cc == c || cc == sel));
-
-	if (activate) {
+		pointer_surface_roots_match(
+			constraint->surface, server.seat->pointer_state.focused_surface);
+	if (pointer_match &&
+		pointer_constraint_activation_allowed(
+			constraint, server.seat->pointer_state.focused_surface)) {
 		pointer_constrain_cursor(constraint);
 	}
 }
 
 void pointer_constrain_cursor(struct wlr_pointer_constraint_v1 *constraint) {
+	if (constraint &&
+		!pointer_constraint_activation_allowed(
+			constraint, server.seat->pointer_state.focused_surface)) {
+		if (server.active_constraint == constraint)
+			pointer_deactivate_active_constraint();
+		return;
+	}
 	if (server.active_constraint == constraint)
 		return;
 
@@ -784,6 +825,23 @@ void pointer_constrain_cursor(struct wlr_pointer_constraint_v1 *constraint) {
 	}
 }
 
+void pointer_deactivate_constraints_for_monitor(Monitor *m) {
+	if (!m || !server.active_constraint)
+		return;
+
+	Client *c = NULL;
+	LayerSurface *layer = NULL;
+	toplevel_from_wlr_surface(server.active_constraint->surface, &c, &layer);
+	Monitor *constraint_mon = c ? c->mon : layer ? layer->mon : NULL;
+	if (constraint_mon != m)
+		return;
+
+	wlr_pointer_constraint_v1_send_deactivated(server.active_constraint);
+	server.active_constraint = NULL;
+	pointer_locked_applied = false;
+	pointer_hint_applied = false;
+}
+
 void handle_cursor_frame(struct wl_listener *listener, void *data) {
 	/* This event is forwarded by the cursor when a pointer emits an frame
 	 * event. Frame events are sent after regular pointer events to group
@@ -791,7 +849,7 @@ void handle_cursor_frame(struct wl_listener *listener, void *data) {
 	 * the same time, in which case a frame event won't be sent in between.
 	 */
 	/* Notify the client with pointer focus of the frame event. */
-	wlr_seat_pointer_notify_frame(server.seat);
+	mango_seat_pointer_notify_frame(server.seat);
 }
 
 void pointer_warp_to_constraint_hint(void) {
@@ -802,9 +860,10 @@ void pointer_warp_to_constraint_hint(void) {
 	if (pointer_constraint_hint_position(server.active_constraint, c, &lx,
 										 &ly)) {
 		wlr_cursor_warp(server.cursor, NULL, lx, ly);
-		wlr_seat_pointer_warp(server.active_constraint->seat,
-							  server.active_constraint->current.cursor_hint.x,
-							  server.active_constraint->current.cursor_hint.y);
+		mango_seat_pointer_warp(
+			server.active_constraint->seat,
+			server.active_constraint->current.cursor_hint.x,
+			server.active_constraint->current.cursor_hint.y);
 	}
 }
 
@@ -993,7 +1052,7 @@ static void pointer_update_resize_cursor(Client *c,
 		/* Leaving the strip hands the cursor back to the client: drop the
 		 * pointer focus so pointer_focus() re-enters and the client sends
 		 * its own cursor again. No remembered client cursor is replayed. */
-		wlr_seat_pointer_clear_focus(server.seat);
+		mango_seat_pointer_clear_focus(server.seat);
 	}
 }
 
@@ -1176,7 +1235,7 @@ void pointer_end_grab_client(bool follow_pointer) {
 	/* Clear the pointer focus, this way if the cursor is over a surface
 	 * we will send an enter event after which the client will provide
 	 * us a cursor surface */
-	wlr_seat_pointer_clear_focus(server.seat);
+	mango_seat_pointer_clear_focus(server.seat);
 	pointer_process_motion(0, NULL, 0, 0, 0, 0);
 	/* Drop the window off on its new monitor */
 	if (gc == server.selected_monitor->sel) {
@@ -1277,7 +1336,7 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 					   workspace_overview_is_active_on(pointer_mon);
 	if (wsov_active) {
 		if (time) {
-			wlr_relative_pointer_manager_v1_send_relative_motion(
+			mango_relative_pointer_send_relative_motion(
 				server.relative_pointer_manager, server.seat,
 				(uint64_t)time * 1000, dx, dy, dx_unaccel, dy_unaccel);
 			wlr_cursor_move(server.cursor, device, dx, dy);
@@ -1314,7 +1373,8 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 
 	/* time is 0 in internal calls meant to restore pointer focus. */
 	if (time) {
-		wlr_relative_pointer_manager_v1_send_relative_motion(
+		pointer_sync_active_constraint_at(server.cursor->x, server.cursor->y);
+		mango_relative_pointer_send_relative_motion(
 			server.relative_pointer_manager, server.seat, (uint64_t)time * 1000,
 			dx, dy, dx_unaccel, dy_unaccel);
 
@@ -1575,7 +1635,7 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 
 	/* Internal focus rebases need an explicit frame for clients to process. */
 	if (!time) {
-		wlr_seat_pointer_notify_frame(server.seat);
+		mango_seat_pointer_notify_frame(server.seat);
 	}
 }
 
@@ -1620,19 +1680,13 @@ void pointer_focus(Client *c, struct wlr_surface *surface, double sx, double sy,
 		client_focus(c, 0);
 	}
 
-	/* Pointer-driven layer constraints: deactivate as soon as the pointer
-	 * leaves their surface. Toplevel constraints are managed by focusclient
-	 * (keyboard focus driven), so they are left untouched here. */
 	if (server.active_constraint &&
-		surface != server.seat->pointer_state.focused_surface &&
-		toplevel_from_wlr_surface(server.active_constraint->surface, NULL,
-								  NULL) == LayerShell) {
-		pointer_constrain_cursor(NULL);
-	}
+		!pointer_constraint_activation_allowed(server.active_constraint, surface))
+		pointer_deactivate_active_constraint();
 
 	/* If surface is NULL, clear pointer focus */
 	if (!surface) {
-		wlr_seat_pointer_notify_clear_focus(server.seat);
+		mango_seat_pointer_notify_clear_focus(server.seat);
 		return;
 	}
 
@@ -1660,7 +1714,7 @@ void pointer_focus(Client *c, struct wlr_surface *surface, double sx, double sy,
 	}
 
 	struct wlr_surface *old_focus = server.seat->pointer_state.focused_surface;
-	wlr_seat_pointer_notify_enter(server.seat, surface, sx, sy);
+	mango_seat_pointer_notify_enter(server.seat, surface, sx, sy);
 
 	if (surface != old_focus) {
 		struct wlr_pointer_constraint_v1 *constraint;
@@ -1673,7 +1727,7 @@ void pointer_focus(Client *c, struct wlr_surface *surface, double sx, double sy,
 		}
 	}
 
-	wlr_seat_pointer_notify_motion(server.seat, time, sx, sy);
+	mango_seat_pointer_notify_motion(server.seat, time, sx, sy);
 }
 
 void handle_request_start_drag(struct wl_listener *listener, void *data) {
@@ -1971,7 +2025,7 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 				else
 					pending_kill_client(switcher_c);
 			}
-			wlr_seat_pointer_notify_clear_focus(server.seat);
+			mango_seat_pointer_notify_clear_focus(server.seat);
 			return true;
 		}
 
@@ -2008,12 +2062,12 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		}
 		if (toplevel_from_wlr_surface(surface, &c, &l) >= 0) {
 			if (c && c->scene && c->scene->node.enabled &&
-				VISIBLEON(c, c->mon) &&
+				c->mon && !c->mon->canvas_overview && VISIBLEON(c, c->mon) &&
 				(!client_is_unmanaged(c) || client_wants_focus(c)))
 				client_focus(c, 1);
 
 			if (surface != old_pointer_focus_surface) {
-				wlr_seat_pointer_notify_clear_focus(server.seat);
+				mango_seat_pointer_notify_clear_focus(server.seat);
 				pointer_process_motion(0, NULL, 0, 0, 0, 0);
 			}
 
@@ -2130,7 +2184,7 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 					server.drop_client = NULL;
 				}
 				client_group_join(jc, target);
-				wlr_seat_pointer_clear_focus(server.seat);
+				mango_seat_pointer_clear_focus(server.seat);
 				return true;
 			}
 		}

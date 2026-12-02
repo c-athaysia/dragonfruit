@@ -1,4 +1,5 @@
 #include "mango/input/keyboard.h"
+#include "mango/input/seat.h"
 #include "ctype.h"
 #include "mango/common/log.h"
 #include "mango/common/server.h"
@@ -250,10 +251,10 @@ bool keyboard_process_global_keypress(struct wlr_surface *last_surface,
 						(r->id && regex_match(r->id, appid) && r->title &&
 						 regex_match(r->title, title))) {
 						reset = true;
-						wlr_seat_keyboard_enter(server.seat, client_surface(c),
-												keycodes, 0,
-												&keyboard->modifiers);
-						wlr_seat_keyboard_send_key(
+						mango_seat_keyboard_enter(server.seat, client_surface(c),
+												  keycodes, 0,
+												  &keyboard->modifiers);
+						mango_seat_keyboard_send_key(
 							server.seat, event->time_msec, event->keycode,
 							event->state);
 						goto done;
@@ -265,8 +266,8 @@ bool keyboard_process_global_keypress(struct wlr_surface *last_surface,
 
 done:
 	if (reset)
-		wlr_seat_keyboard_enter(server.seat, last_surface, keycodes, 0,
-								&keyboard->modifiers);
+		mango_seat_keyboard_enter(server.seat, last_surface, keycodes, 0,
+								  &keyboard->modifiers);
 	return reset;
 }
 
@@ -940,8 +941,8 @@ void handle_keyboard_key(struct wl_listener *listener, void *data) {
 			group->prev_seat_keyboard = active;
 		wlr_seat_set_keyboard(server.seat, group->keyboard);
 		/* Pass unhandled keycodes along to the client. */
-		wlr_seat_keyboard_notify_key(server.seat, event->time_msec,
-									 event->keycode, event->state);
+		mango_seat_keyboard_notify_key(server.seat, event->time_msec,
+									   event->keycode, event->state);
 	}
 }
 
@@ -969,8 +970,8 @@ void handle_keyboard_modifiers(struct wl_listener *listener, void *data) {
 			group->prev_seat_keyboard = active;
 		wlr_seat_set_keyboard(server.seat, group->keyboard);
 		/* Send modifiers to the client. */
-		wlr_seat_keyboard_notify_modifiers(server.seat,
-										   &group->keyboard->modifiers);
+		mango_seat_keyboard_notify_modifiers(server.seat,
+											 &group->keyboard->modifiers);
 	}
 
 	xkb_layout_index_t current = xkb_state_serialize_layout(
@@ -1049,7 +1050,7 @@ void reset_keyboard_layout(void) {
 
 	// Update seat
 	wlr_seat_set_keyboard(server.seat, keyboard);
-	wlr_seat_keyboard_notify_modifiers(server.seat, &keyboard->modifiers);
+	mango_seat_keyboard_notify_modifiers(server.seat, &keyboard->modifiers);
 
 	InputDevice *id;
 	wl_list_for_each(id, &server.input_devices, link) {
