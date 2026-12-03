@@ -1933,7 +1933,14 @@ void resize(Client *c, struct wlr_box geo, ResizeOpts opts) {
 	// canvas_scale_buffer does the visual size with dest_size
 	// fullscreen or maximized is sized by the monitor not canvas_geom
 	// using canvas_geom would configure the old pre fullscreen size
-	if (canvas_zoomed(c->mon) && !c->isfullscreen && !c->ismaximizescreen) {
+	// between a tag switch and the next canvas() the camera, and so m->zoom,
+	// still belongs to the old tag: leaving a 100% tag for a zoomed one made
+	// canvas_zoomed() false here and the new tag's zoomed frames were sent to
+	// their clients as the size to draw at
+	bool canvas_size = canvas_active(c->mon) &&
+					   (canvas_zoomed(c->mon) ||
+						c->mon->canvas_cam_tag != c->mon->pertag->curtag);
+	if (canvas_size && !c->isfullscreen && !c->ismaximizescreen) {
 		// configure at canvas size not zoomed size so zoom never relayouts
 		// the app explicit resize still gets through skipping it when
 		// zoomed made edge drags do nothing because arrange overwrote geom
