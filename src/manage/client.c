@@ -264,7 +264,19 @@ void client_get_geometry(Client *c, struct wlr_box *geom) {
 		return;
 	}
 #endif
-	*geom = c->surface.xdg->geometry;
+	/* wlroots clips the window geometry to the surface extents only on a
+	 * commit that sets a new geometry. A client that grows and sets its new
+	 * geometry a commit before the bigger buffer keeps the old size there
+	 * until it sets one again, so clip the client's own geometry to the
+	 * extents as they are now. */
+	struct wlr_xdg_surface *xdg = c->surface.xdg;
+	*geom = xdg->geometry;
+	if (!wlr_box_empty(&xdg->current.geometry)) {
+		struct wlr_box extents, clipped;
+		wlr_surface_get_extents(xdg->surface, &extents);
+		if (wlr_box_intersection(&clipped, &extents, &xdg->current.geometry))
+			*geom = clipped;
+	}
 }
 
 Client *client_get_parent(Client *c) {
