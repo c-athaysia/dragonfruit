@@ -135,6 +135,7 @@ struct MangoServer {
 
 	/* Drag / resize */
 	Client *grab_client, *drop_client;
+	uint32_t grab_button; /* pointer button that started the grab */
 	uint32_t resize_edge;
 	uint32_t hover_resize_edge;
 	bool hover_resize_floating;
@@ -235,7 +236,6 @@ struct MangoServer {
 	struct wl_listener last_cursor_surface_destroy_listener;
 
 	/* External image capture */
-	struct wl_listener output_capture_request_listener;
 	struct wlr_ext_foreign_toplevel_image_capture_source_manager_v1
 		*ext_foreign_toplevel_image_capture_source_manager;
 	struct wl_listener new_foreign_toplevel_capture_listener;
