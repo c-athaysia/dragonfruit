@@ -1,5 +1,6 @@
 #include "mango/manage/client.h"
 #include "mango/animation/client.h"
+#include "mango/manage/drag_drop.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
 #include "mango/common/scene_node.h"
@@ -2322,6 +2323,13 @@ void init_client_properties(Client *c) {
 	c->allow_shortcuts_inhibit = SHORTCUTS_INHIBIT_ENABLE;
 	c->idleinhibit_when_focus = 0;
 	c->vrr_only_fullscreen = 0;
+	client_drag_card_cancel(c);
+	c->drag_card_tree = NULL;
+	c->drag_card_effects = NULL;
+	memset(&c->drag_card_geom, 0, sizeof(c->drag_card_geom));
+	memset(&c->drag_card_source_geom, 0,
+		   sizeof(c->drag_card_source_geom));
+	wl_list_init(&c->drag_card_surfaces);
 	c->force_render = 0;
 	c->activation_bypass = 0;
 	c->scroller_proportion_single = 0.0f;
@@ -2355,7 +2363,9 @@ void init_client_properties(Client *c) {
 	c->image_capture_scene_surface = NULL;
 	c->image_capture_tree = NULL;
 	c->image_capture_source = NULL;
-	c->image_capture_shield = NULL;
+	c->shield = NULL;
+	c->drag_card_shield = NULL;
+	c->overview_card_shield = NULL;
 
 	wl_list_init(&c->link);
 	wl_list_init(&c->flink);
@@ -2453,10 +2463,6 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 			&c->image_capture_scene->tree, c->surface.xdg);
 	}
 
-	c->image_capture_shield = wlr_scene_rect_create(
-		&c->image_capture_scene->tree, 0, 0, (float[4]){0, 0, 0, 0xff});
-	wlr_scene_node_set_enabled(&c->image_capture_shield->node, false);
-
 	/* Handle unmanaged clients first so we can return prior create borders
 	 */
 	if (client_init_unmanaged(c))
@@ -2506,6 +2512,13 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 
 	wlr_scene_node_lower_to_bottom(&c->shadow->node);
 	wlr_scene_node_set_enabled(&c->shadow->node, true);
+
+	c->shield = wlr_scene_rect_create(c->scene, 0, 0,
+									  (float[4]){0, 0, 0, 0xff});
+	/* Keep the shield input-active: node_at_point() resolves this rect back to
+	 * the owning client instead of letting hit testing skip to lower nodes. */
+	wlr_scene_node_lower_to_bottom(&c->shield->node);
+	wlr_scene_node_set_enabled(&c->shield->node, false);
 
 	client_insert_tiling_order(c);
 
@@ -2685,6 +2698,7 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 		unmapped_mon && unmapped_mon->is_ws_overview &&
 		workspace_overview_active_workspace_will_empty(c);
 	c->iskilling = 1;
+	client_drag_card_cancel(c);
 	switcher_remove_client(c);
 	struct ScrollerStackNode *target_node =
 		c->mon ? find_scroller_node(
@@ -2727,6 +2741,7 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 		canvas_drop_preview_hide();
 		server.cursor_mode = CurNormal;
 		server.grab_client = NULL;
+		server.grab_button = 0;
 		if (server.drop_client) {
 			server.drop_client->enable_drop_area_draw = false;
 			client_set_drop_area(server.drop_client);
@@ -2845,7 +2860,6 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 		c->image_capture_tree = NULL;
 		c->image_capture_scene_surface = NULL;
 		c->image_capture_source = NULL;
-		c->image_capture_shield = NULL;
 	}
 
 	init_client_properties(c);
@@ -2862,6 +2876,7 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 void handle_client_destroy(struct wl_listener *listener, void *data) {
 	/* Called when the xdg_toplevel is destroyed. */
 	Client *c = wl_container_of(listener, c, destroy);
+	client_drag_card_cancel(c);
 	wl_list_remove(&c->destroy.link);
 	wl_list_remove(&c->set_title.link);
 	wl_list_remove(&c->fullscreen.link);
@@ -4437,6 +4452,9 @@ bool client_should_visible(Client *c) {
 		return false;
 
 	if (c->wsov_hidden)
+		return false;
+
+	if (c->drag_card_tree)
 		return false;
 
 	if (c->snapshot_temp_visible)

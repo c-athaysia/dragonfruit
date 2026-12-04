@@ -58,7 +58,6 @@ struct wsov_item {
 	uint32_t layer;
 	int32_t border_width;
 	bool is_snapshot;
-	bool frame_only; // draw the frame only; content is drawn by the caller
 	struct wlr_box box;
 	struct wlr_box workspace_geom;
 	// canvas overview-space spot shown, gliding from ov_from to ov_to
@@ -99,6 +98,7 @@ struct wsov_live_client {
 	Client *client;
 	struct wlr_scene_tree *tree;
 	struct wsov_live_effects *effects;
+	struct wlr_scene_rect *shield;
 };
 
 struct wsov_bar_rect {
@@ -137,6 +137,7 @@ struct wsov_render_resources {
 
 struct wsov_layer_preview {
 	struct wlr_scene_buffer *node;
+	struct wlr_scene_rect *shield;
 	LayerSurface *layer;
 	int workspace_x;
 	int workspace_y;
@@ -540,7 +541,10 @@ void wsov_update_scroll_animation(void);
 double wsov_scroll_stride(void);
 bool wsov_step_scroll_workspaces(int32_t direction, uint32_t count);
 void wsov_apply_scroll_wheel(double notches, uint32_t time_msec);
-void wsov_update_drag_scroll(double x, double y);
+void wsov_update_drag_scroll(Client *c, double x, double y);
+void wsov_update_drag_scroll_on(struct wsov_state *state, Client *c, double x,
+								double y);
+void wsov_clear_drag_scroll_except(struct wsov_state *keep);
 bool wsov_advance_drag_scroll(void);
 void wsov_scroll_to_target(void);
 void wsov_animate_scroll_to_final_target(void);
@@ -599,6 +603,8 @@ bool wsov_get_drop_target(double x, double y, struct wsov_cell **cell_out,
 void wsov_hide_drop_indicator(void);
 void wsov_update_drop_indicator(double x, double y);
 void wsov_place_floating(Client *c, struct wsov_cell *cell);
+bool wsov_position_drag(double x, double y);
+bool wsov_position_drag_on_scene(double x, double y);
 void wsov_finish_drop(double x, double y);
 void wsov_drag_rescale(double x, double y);
 void wsov_framing_reset(void);
