@@ -2891,8 +2891,9 @@ static bool canvas_overview_fit(Monitor *m) {
 }
 
 // each tag keeps its own camera
-// what gets saved is where the camera is going, not where it is mid flight,
-// and with the overview open the camera to come back to
+// what gets saved is where the camera is going, not where it is mid flight:
+// the zoom or fly-to target, where a coasting pan comes to rest, and with the
+// overview open the camera to come back to
 static void canvas_tag_cam_save(Monitor *m) {
 	uint32_t t = m->canvas_cam_tag;
 	if (t >= PERTAG_SLOTS)
@@ -2909,6 +2910,14 @@ static void canvas_tag_cam_save(Monitor *m) {
 	} else {
 		canvas_view_centre(m, &p->cam_cx[t], &p->cam_cy[t]);
 		p->cam_zoom[t] = m->zoom;
+		// a coasting pan moves v*dt a frame while v decays by
+		// exp(-CAM_FRICTION*dt), so it comes to rest v/CAM_FRICTION further on;
+		// the load zeroes the velocity, so saving the spot as it is now froze a
+		// tag switched away from mid coast short of where it was going
+		if (server.cursor_mode != CurCanvasPan) {
+			p->cam_cx[t] += m->cam_vx / CAM_FRICTION;
+			p->cam_cy[t] += m->cam_vy / CAM_FRICTION;
+		}
 	}
 	p->cam_saved[t] = true;
 }
@@ -3107,8 +3116,10 @@ void canvas_client_tags_changed(Client *c, uint32_t old_tags) {
 	if (!m || !c->canvas_placed)
 		return;
 	uint32_t added = c->tags & ~old_tags & TAGMASK;
+	// a tag never visited counts too: it has no camera of its own yet, and
+	// would take the camera of whichever tag the switch comes from
 	for (uint32_t t = 1; added && t < PERTAG_SLOTS; t++, added >>= 1) {
-		if (!(added & 1) || !m->pertag->cam_saved[t])
+		if (!(added & 1))
 			continue;
 		uint32_t bit = 1u << (t - 1);
 		bool empty = true;
