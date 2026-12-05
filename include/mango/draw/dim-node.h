@@ -6,11 +6,7 @@
 #include <stdint.h>
 #include <wlr/types/wlr_buffer.h>
 
-#if defined(__has_include) && __has_include(<scenefx/types/wlr_scene.h>)
-#include <scenefx/types/wlr_scene.h>
-#else
-#include <wlr/types/wlr_scene.h>
-#endif
+#include "mango/common/scenefx_compat.h"
 
 struct mango_dim_buffer {
 	struct wlr_buffer base;

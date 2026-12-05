@@ -2,8 +2,7 @@
 #define __ANIMATION_COMMON_H__ 1
 
 #include "mango/config/parse.h"
-#include <scenefx/types/fx/clipped_region.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <wayland-server-core.h>

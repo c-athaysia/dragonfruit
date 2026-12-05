@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <scenefx/render/fx_renderer/fx_renderer.h>
+#include "mango/common/scenefx_compat.h"
 #include <wlr/interfaces/wlr_buffer.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/drm_format_set.h>
@@ -237,6 +237,12 @@ static bool use_copy(void) {
 		drmVersion *v = drmGetVersion(wlr_renderer_get_drm_fd(server.renderer));
 		copy = e && *e ? *e == '1' : v && !strcmp(v->name, "nvidia-drm");
 		drmFreeVersion(v);
+#ifndef MANGO_SCENEFX
+		// without scenefx the renderer can be vulkan or pixman, and the
+		// direct path needs gl inside the render pass
+		if (!wlr_renderer_is_gles2(server.renderer))
+			copy = 1;
+#endif
 		mango_error(true, WLR_INFO, "shader_bg: %s path",
 					copy ? "copy (nvidia)" : "direct");
 	}

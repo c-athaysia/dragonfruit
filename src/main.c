@@ -34,10 +34,7 @@
 #include <libinput.h>
 #include <limits.h>
 #include <pthread.h>
-#include <scenefx/render/fx_renderer/fx_renderer.h>
-#include <scenefx/types/fx/blur_data.h>
-#include <scenefx/types/fx/clipped_region.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
