@@ -1,9 +1,9 @@
 #ifndef __CONFIG_PARSE_H__
 #define __CONFIG_PARSE_H__ 1
 
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/types.h"
 #include "mango/dispatch/bind.h"
-#include "mango/common/scenefx_compat.h"
 
 // where a new window lands
 // decorated canvas box style - one for every preview box (snap preview,
@@ -551,8 +551,9 @@ typedef struct {
 	int32_t canvas_placement;
 	int32_t canvas_follow_focus;
 	int32_t canvas_follow_focus_delay;
-	int32_t canvas_follow_new_windows; // pan to new windows, follow focus or not
-	int32_t canvas_focus_dir_from;	   // 0 focused window, 1 centermost window
+	int32_t
+		canvas_follow_new_windows; // pan to new windows, follow focus or not
+	int32_t canvas_focus_dir_from; // 0 focused window, 1 centermost window
 	double canvas_zoom_step;
 	double canvas_spawn_width; // 0 is half the view
 	double canvas_spawn_height;

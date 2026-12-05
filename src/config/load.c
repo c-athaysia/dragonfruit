@@ -13,6 +13,7 @@
 #include "mango/animation/common.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/config/error_nag.h"
@@ -32,7 +33,6 @@
 #include "mango/manage/monitor.h"
 #include "mango/manage/tab.h"
 #include "mango/switcher/switcher.h"
-#include "mango/common/scenefx_compat.h"
 #include <unistd.h>
 #include <wlr/backend/libinput.h>
 #include <wlr/interfaces/wlr_keyboard.h>
@@ -407,10 +407,14 @@ bool parse_config(void) {
 		// first hit wins - mango paths stay on purpose so an existing mango
 		// config works as is
 		const char *fmts[] = {
-			"%s/.config/dragonfruit/config.conf", "%s/.config/dragonfruit/config.toml",
-			"%s/.config/mango/config.conf",		  "%s/.config/mango/config.toml",
-			"%s/dragonfruit/config.conf",		  "%s/dragonfruit/config.toml",
-			"%s/mango/config.conf",				  "%s/mango/config.toml",
+			"%s/.config/dragonfruit/config.conf",
+			"%s/.config/dragonfruit/config.toml",
+			"%s/.config/mango/config.conf",
+			"%s/.config/mango/config.toml",
+			"%s/dragonfruit/config.conf",
+			"%s/dragonfruit/config.toml",
+			"%s/mango/config.conf",
+			"%s/mango/config.toml",
 		};
 		for (size_t i = 0; i < LENGTH(fmts); i++) {
 			snprintf(filename, sizeof(filename), fmts[i],

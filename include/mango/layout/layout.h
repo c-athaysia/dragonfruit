@@ -19,7 +19,6 @@ typedef struct Layout {
 	uint32_t id;
 } Layout;
 
-
 enum {
 	TILE,
 	SCROLLER,

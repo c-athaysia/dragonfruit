@@ -3,6 +3,7 @@
 #include "mango/animation/layer.h"
 #include "mango/common/log.h"
 #include "mango/common/scene_node.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/ext-protocol/text-input.h"
@@ -12,7 +13,6 @@
 #include "mango/manage/client.h"
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
-#include "mango/common/scenefx_compat.h"
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_output.h>
@@ -239,8 +239,8 @@ void handle_layer_surface_map(struct wl_listener *listener, void *data) {
 	}
 
 	// Initializes the shield.
-	l->shield = wlr_scene_rect_create(l->scene, 0, 0,
-									  (float[4]){0, 0, 0, 0xff});
+	l->shield =
+		wlr_scene_rect_create(l->scene, 0, 0, (float[4]){0, 0, 0, 0xff});
 	/* Keep the shield input-active so node_at_point() resolves it to this
 	 * layer surface. */
 	wlr_scene_node_lower_to_bottom(&l->shield->node);

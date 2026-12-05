@@ -1,31 +1,31 @@
 #include "mango/draw/shader_bg.h"
 #include "mango/common/log.h"
 #include "mango/common/server.h"
-#include "mango/manage/monitor.h"
 #include "mango/layout/canvas.h"
+#include "mango/manage/monitor.h"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <GLES3/gl3.h> // gles 2 calls, plus the gles 3 ones the async readback uses
 #include <drm_fourcc.h>
 #include <gbm.h>
-#include <GLES3/gl3.h> // gles 2 calls, plus the gles 3 ones the async readback uses
 #include <math.h>
 #ifndef SHADER_DIR
 #define SHADER_DIR "/usr/share/dragonfruit/shaders"
 #endif
 
+#include "mango/common/scenefx_compat.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "mango/common/scenefx_compat.h"
 #include <wlr/interfaces/wlr_buffer.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/drm_format_set.h>
 #include <wlr/render/pass.h>
-#include <xf86drm.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_scene.h>
+#include <xf86drm.h>
 
 // fullscreen triangle strip in clip space
 // v_coords is made in here so user shaders just declare it
@@ -53,7 +53,8 @@ static GLuint compile_stage(GLenum type, const char *src, const char *label) {
 	if (!ok) {
 		char log[1024] = {0};
 		glGetShaderInfoLog(sh, sizeof(log) - 1, NULL, log);
-		mango_error(true, WLR_ERROR, "shader_bg: %s failed to compile: %s", label, log);
+		mango_error(true, WLR_ERROR, "shader_bg: %s failed to compile: %s",
+					label, log);
 		glDeleteShader(sh);
 		return 0;
 	}
@@ -138,7 +139,8 @@ bool shader_bg_load(const char *path) {
 	long len = ftell(f);
 	fseek(f, 0, SEEK_SET);
 	if (len <= 0 || len > (1 << 20)) {
-		mango_error(true, WLR_ERROR, "shader_bg: %s is empty or implausibly large", real);
+		mango_error(true, WLR_ERROR,
+					"shader_bg: %s is empty or implausibly large", real);
 		fclose(f);
 		free(expanded);
 		return false;
@@ -223,9 +225,7 @@ bool shader_bg_active(void) {
 
 void shader_bg_mark_dirty(void) {
 	Monitor *m = NULL;
-	wl_list_for_each(m, &server.monitors, link) {
-		m->bg_dirty = true;
-	}
+	wl_list_for_each(m, &server.monitors, link) { m->bg_dirty = true; }
 }
 
 // two ways to get the shader output into the scene, picked once per run:
@@ -371,7 +371,8 @@ static bool async_wanted(void) {
 static bool ctx_create(void) {
 	int fd = wlr_renderer_get_drm_fd(server.renderer);
 	if (fd < 0 || !(gbm = gbm_create_device(fd))) {
-		mango_error(true, WLR_ERROR, "shader_bg: no gbm device for the renderer");
+		mango_error(true, WLR_ERROR,
+					"shader_bg: no gbm device for the renderer");
 		return false;
 	}
 	static const EGLint es3[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
@@ -384,12 +385,12 @@ static bool ctx_create(void) {
 		return false;
 	}
 	if (async_wanted())
-		egl_ctx = eglCreateContext(egl_dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT,
-								   es3);
+		egl_ctx =
+			eglCreateContext(egl_dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, es3);
 	ctx_es3 = egl_ctx != EGL_NO_CONTEXT;
 	if (!ctx_es3)
-		egl_ctx = eglCreateContext(egl_dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT,
-								   es2);
+		egl_ctx =
+			eglCreateContext(egl_dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, es2);
 	if (egl_ctx == EGL_NO_CONTEXT) {
 		mango_error(true, WLR_ERROR, "shader_bg: egl context failed (0x%x)",
 					eglGetError());
@@ -457,7 +458,8 @@ static bool ensure_buffer(Monitor *m, int32_t w, int32_t h) {
 
 	m->bg_buf = wlr_allocator_create_buffer(server.allocator, w, h, &fmt);
 	if (!m->bg_buf) {
-		mango_error(true, WLR_ERROR, "shader_bg: could not allocate a %dx%d buffer", w, h);
+		mango_error(true, WLR_ERROR,
+					"shader_bg: could not allocate a %dx%d buffer", w, h);
 		return false;
 	}
 	m->bg_w = w;
@@ -514,8 +516,8 @@ static struct wlr_buffer *render_direct(Monitor *m, int32_t w, int32_t h) {
 		return NULL;
 	gl_build_if_pending();
 	if (gl_ready && program) {
-		glBindFramebuffer(GL_FRAMEBUFFER,
-						  fx_renderer_get_buffer_fbo(server.renderer, m->bg_buf));
+		glBindFramebuffer(GL_FRAMEBUFFER, fx_renderer_get_buffer_fbo(
+											  server.renderer, m->bg_buf));
 		draw(m, w, h);
 	}
 	wlr_render_pass_submit(pass);
@@ -523,8 +525,8 @@ static struct wlr_buffer *render_direct(Monitor *m, int32_t w, int32_t h) {
 }
 
 // returns a new cpu buffer, caller drops it
-static struct wlr_buffer *render_copy(Monitor *m, struct gl_target t,
-									  int32_t w, int32_t h) {
+static struct wlr_buffer *render_copy(Monitor *m, struct gl_target t, int32_t w,
+									  int32_t h) {
 	// all the gl below needs the context including the deferred compile
 	struct egl_saved sv;
 	if (!ctx_begin(&sv)) {
@@ -564,13 +566,13 @@ static struct wlr_buffer *render_copy(Monitor *m, struct gl_target t,
 #define RING_LEN 3
 struct ring_slot {
 	GLuint pbo;
-	GLsync fence; // set while the readback is in flight
-	int32_t w, h; // size of the pbo, or of the shown frame
+	GLsync fence;			   // set while the readback is in flight
+	int32_t w, h;			   // size of the pbo, or of the shown frame
 	double cam_x, cam_y, zoom; // camera it was drawn at
 };
 struct shader_bg_ring {
 	struct ring_slot slot[RING_LEN];
-	int next;			   // slot the next draw uses, the oldest one
+	int next;				// slot the next draw uses, the oldest one
 	struct ring_slot shown; // camera and size of the frame on screen
 };
 
@@ -708,8 +710,8 @@ static void ring_place(Monitor *m, const struct ring_slot *f, int32_t w,
 	int x0 = dx < 0 ? -dx : 0, y0 = dy < 0 ? -dy : 0;
 	int cw = w - abs(dx), ch = h - abs(dy);
 	if (dx || dy)
-		wlr_scene_buffer_set_source_box(
-			m->bg_node, &(struct wlr_fbox){x0, y0, cw, ch});
+		wlr_scene_buffer_set_source_box(m->bg_node,
+										&(struct wlr_fbox){x0, y0, cw, ch});
 	else
 		wlr_scene_buffer_set_source_box(m->bg_node, NULL);
 	wlr_scene_buffer_set_dest_size(m->bg_node, cw, ch);
@@ -809,7 +811,8 @@ struct wlr_buffer *shader_bg_render_view(Monitor *m, int32_t w, int32_t h,
 bool shader_bg_direct(void) { return !use_copy(); }
 
 bool shader_bg_draw_in_pass(Monitor *m, struct wlr_buffer *buffer, int32_t w,
-							int32_t h, double cam_x, double cam_y, double zoom) {
+							int32_t h, double cam_x, double cam_y,
+							double zoom) {
 	if (!m || !buffer || use_copy() || !shader_bg_active())
 		return false;
 	// the pass made the context current and bound this buffer's fbo
@@ -872,8 +875,8 @@ static bool shader_bg_update_at(Monitor *m) {
 	if (!need)
 		return false;
 
-	struct wlr_buffer *out = copy ? render_copy(m, mon_target(m), w, h)
-								 : render_direct(m, w, h);
+	struct wlr_buffer *out =
+		copy ? render_copy(m, mon_target(m), w, h) : render_direct(m, w, h);
 
 	if (!gl_ready || !program) {
 		// shader got disabled or failed so drop the old frame

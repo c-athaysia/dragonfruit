@@ -15,6 +15,7 @@
 #include "mango/animation/common.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/config/error_nag.h"
@@ -37,7 +38,6 @@
 #include "mango/manage/tab.h"
 #include "mango/switcher/switcher.h"
 #include "mango/workspace_overview/workspace_overview.h"
-#include "mango/common/scenefx_compat.h"
 #include <unistd.h>
 #include <wlr/backend/libinput.h>
 #include <wlr/interfaces/wlr_keyboard.h>
@@ -140,8 +140,10 @@ void reapply_property(void) {
 
 			const char *appid = client_get_appid(c);
 			const char *title = client_get_title(c);
-			if (!appid) appid = "broken";
-			if (!title) title = "broken";
+			if (!appid)
+				appid = "broken";
+			if (!title)
+				title = "broken";
 
 			reset_fixed_rule_properties(c);
 			for (int32_t i = 0; i < config.window_rules_count; i++) {

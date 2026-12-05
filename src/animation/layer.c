@@ -656,10 +656,10 @@ void layer_set_pending_state(LayerSurface *l) {
 	}
 	// Background/bottom layers stay still unless a layer_rule asks for an
 	// open animation (e.g. a wallpaper that fades in at login).
-	bool low_layer = l->layer_surface->current.layer ==
-						 ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND ||
-					 l->layer_surface->current.layer ==
-						 ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM;
+	bool low_layer =
+		l->layer_surface->current.layer ==
+			ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND ||
+		l->layer_surface->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM;
 	if (!config.animations || !config.layer_animations || l->no_animation ||
 		(low_layer && (l->animation.action != OPEN ||
 					   l->animation_type_open == ANIM_TYPE_UNSET))) {

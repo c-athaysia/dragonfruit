@@ -1,10 +1,10 @@
 #include "mango/manage/misc.h"
+#include "mango/animation/layer.h"
 #include "mango/common/log.h"
 #include "mango/common/scene_node.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/data/static_keymap.h"
-#include "mango/animation/layer.h"
 #include "mango/input/pointer.h"
 #include "mango/input/seat.h"
 #include "mango/layout/arrange.h"
@@ -14,9 +14,9 @@
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
 
+#include "mango/common/scenefx_compat.h"
 #include <ctype.h>
 #include <drm_fourcc.h>
-#include "mango/common/scenefx_compat.h"
 #include <wlr/backend/session.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
@@ -337,7 +337,6 @@ void node_at_point(double x, double y, struct wlr_surface **psurface,
 		*pl = l;
 	if (bar)
 		*bar = mangobar;
-
 }
 /*
  * Extra protocol: xdg-decoration, session lock, drm lease, image capture,

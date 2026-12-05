@@ -1,15 +1,15 @@
 #include "mango/input/keyboard.h"
-#include "mango/input/seat.h"
 #include "ctype.h"
 #include "mango/common/log.h"
 #include "mango/common/server.h"
-#include "mango/layout/canvas.h"
 #include "mango/common/util.h"
 #include "mango/dispatch/bind.h"
 #include "mango/ext-protocol/text-input.h"
 #include "mango/input/device.h"
 #include "mango/input/pointer.h"
+#include "mango/input/seat.h"
 #include "mango/ipc/ipc.h"
+#include "mango/layout/canvas.h"
 #include "mango/manage/client.h"
 #include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
@@ -251,9 +251,9 @@ bool keyboard_process_global_keypress(struct wlr_surface *last_surface,
 						(r->id && regex_match(r->id, appid) && r->title &&
 						 regex_match(r->title, title))) {
 						reset = true;
-						mango_seat_keyboard_enter(server.seat, client_surface(c),
-												  keycodes, 0,
-												  &keyboard->modifiers);
+						mango_seat_keyboard_enter(server.seat,
+												  client_surface(c), keycodes,
+												  0, &keyboard->modifiers);
 						mango_seat_keyboard_send_key(
 							server.seat, event->time_msec, event->keycode,
 							event->state);
@@ -1045,7 +1045,8 @@ void reset_keyboard_layout(void) {
 
 	wlr_keyboard_set_keymap(keyboard, new_keymap);
 
-	wlr_keyboard_notify_modifiers(keyboard, depressed, latched, locked_mods, current);
+	wlr_keyboard_notify_modifiers(keyboard, depressed, latched, locked_mods,
+								  current);
 	keyboard->modifiers.group = current; // Keep the same layout index
 
 	// Update seat
@@ -1063,7 +1064,8 @@ void reset_keyboard_layout(void) {
 		struct wlr_keyboard *tkb = (struct wlr_keyboard *)id->device_data;
 
 		wlr_keyboard_set_keymap(tkb, keyboard->keymap);
-		wlr_keyboard_notify_modifiers(tkb, depressed, latched, locked_mods, current);
+		wlr_keyboard_notify_modifiers(tkb, depressed, latched, locked_mods,
+									  current);
 		tkb->modifiers.group = current;
 	}
 

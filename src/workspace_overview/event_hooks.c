@@ -58,7 +58,8 @@ void wsov_process_frame(void) {
 
 	bool drag_scrolling =
 		wsov.drag_client && wsov.drag_scroll_direction != 0 && wsov.mon;
-	bool drag_scaling = wsov.pressed && wsov.moved && wsov_drag_scale_animating();
+	bool drag_scaling =
+		wsov.pressed && wsov.moved && wsov_drag_scale_animating();
 	bool reframing = wsov_canvas_framing_tick();
 	if (drag_scaling || (reframing && wsov.pressed && wsov.moved)) {
 		wsov_drag_follow(server.cursor->x, server.cursor->y);

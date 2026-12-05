@@ -3,6 +3,7 @@
 #include "mango/animation/common.h"
 #include "mango/animation/layer.h"
 #include "mango/common/log.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/dispatch/bind.h"
@@ -28,7 +29,6 @@
 #include "mango/manage/xwayland_primary.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <fcntl.h>
-#include "mango/common/scenefx_compat.h"
 #include <unistd.h>
 #include <wlr/backend.h>
 #include <wlr/backend/headless.h>
@@ -1490,7 +1490,8 @@ void handle_output_frame(struct wl_listener *listener, void *data) {
 		monitor_stop_skip_frame_timer(m);
 	}
 
-	/* WSOV nodes are shared scene nodes; every output must refresh before commit. */
+	/* WSOV nodes are shared scene nodes; every output must refresh before
+	 * commit. */
 	if (workspace_overview_is_active())
 		workspace_overview_prepare_output_frame(m);
 

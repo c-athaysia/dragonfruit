@@ -794,13 +794,11 @@ static void wsov_add_ring(struct wlr_render_pass *pass, struct wlr_box b,
 						  int bx, int by, const float *color) {
 	wsov_add_rect(pass, (struct wlr_box){b.x, b.y, b.width, by}, color,
 				  WLR_RENDER_BLEND_MODE_NONE);
-	wsov_add_rect(pass,
-				  (struct wlr_box){b.x, b.y + b.height - by, b.width, by},
+	wsov_add_rect(pass, (struct wlr_box){b.x, b.y + b.height - by, b.width, by},
 				  color, WLR_RENDER_BLEND_MODE_NONE);
 	wsov_add_rect(pass, (struct wlr_box){b.x, b.y, bx, b.height}, color,
 				  WLR_RENDER_BLEND_MODE_NONE);
-	wsov_add_rect(pass,
-				  (struct wlr_box){b.x + b.width - bx, b.y, bx, b.height},
+	wsov_add_rect(pass, (struct wlr_box){b.x + b.width - bx, b.y, bx, b.height},
 				  color, WLR_RENDER_BLEND_MODE_NONE);
 }
 
@@ -841,8 +839,8 @@ void wsov_render_client(struct wlr_render_pass *pass, struct wsov_cell *cell,
 												  render_scale_y))
 					   : 0;
 	bool live = wsov_item_is_live(cell, item);
-	bool shield = server.active_capture_count > 0 && c &&
-				  c->shield_when_capture;
+	bool shield =
+		server.active_capture_count > 0 && c && c->shield_when_capture;
 	struct wlr_box shield_box = {
 		.x = window_box.x + border_x,
 		.y = window_box.y + border_y,
@@ -852,8 +850,8 @@ void wsov_render_client(struct wlr_render_pass *pass, struct wsov_cell *cell,
 	if (!wsov_item_has_effect_border(cell, item)) {
 		// double border: outer ring, gap, inner ring as the real frame has
 		int32_t gap = 0;
-		int32_t iw = border_x > 0 ? inner_ring_width(item->border_width, &gap)
-								  : 0;
+		int32_t iw =
+			border_x > 0 ? inner_ring_width(item->border_width, &gap) : 0;
 		if (iw > 0) {
 			int ox = MANGO_MAX(1, (int)lround((item->border_width - iw - gap) *
 											  render_scale_x));
@@ -865,7 +863,8 @@ void wsov_render_client(struct wlr_render_pass *pass, struct wsov_cell *cell,
 						  (struct wlr_box){window_box.x + ix, window_box.y + iy,
 										   window_box.width - 2 * ix,
 										   window_box.height - 2 * iy},
-						  MANGO_MAX(1, border_x - ix), MANGO_MAX(1, border_y - iy),
+						  MANGO_MAX(1, border_x - ix),
+						  MANGO_MAX(1, border_y - iy),
 						  get_inner_border_color(c));
 			border_x = ox;
 			border_y = oy;
@@ -998,19 +997,19 @@ static void wsov_render_drag_surface(struct wlr_surface *surface, int sx,
 	struct wlr_linux_drm_syncobj_surface_v1_state *syncobj =
 		wlr_linux_drm_syncobj_v1_get_surface_state(surface);
 	wlr_render_pass_add_texture(
-		drag->pass, &(struct wlr_render_texture_options){
-						.texture = texture,
-						.src_box = src,
-						.dst_box = dst_in_content,
-						.alpha = &alpha,
-						.clip = drag->render_clip,
-						.transform = surface->current.transform,
-						.filter_mode = WLR_SCALE_FILTER_BILINEAR,
-						.blend_mode = WLR_RENDER_BLEND_MODE_PREMULTIPLIED,
-						.wait_timeline =
-							syncobj ? syncobj->acquire_timeline : NULL,
-						.wait_point = syncobj ? syncobj->acquire_point : 0,
-					});
+		drag->pass,
+		&(struct wlr_render_texture_options){
+			.texture = texture,
+			.src_box = src,
+			.dst_box = dst_in_content,
+			.alpha = &alpha,
+			.clip = drag->render_clip,
+			.transform = surface->current.transform,
+			.filter_mode = WLR_SCALE_FILTER_BILINEAR,
+			.blend_mode = WLR_RENDER_BLEND_MODE_PREMULTIPLIED,
+			.wait_timeline = syncobj ? syncobj->acquire_timeline : NULL,
+			.wait_point = syncobj ? syncobj->acquire_point : 0,
+		});
 }
 
 void wsov_render_client_unclipped(struct wlr_render_pass *pass,
@@ -1260,8 +1259,8 @@ bool wsov_render_cell_part(struct wsov_cell *cell,
 	// canvas background shader under the windows framed like the cell. the
 	// direct path draws it straight into the cell's pass, the copy path makes
 	// a buffer that gets drawn in as a texture
-	bool shader = first_layer == 0 && cell->canvas_zoom > 0.0 &&
-				  shader_bg_active();
+	bool shader =
+		first_layer == 0 && cell->canvas_zoom > 0.0 && shader_bg_active();
 	bool shader_in_pass = shader && shader_bg_direct();
 	double bg_zoom =
 		cell->canvas_zoom * buffer_w / MANGO_MAX(1, wsov.mon->m.width);
@@ -1356,7 +1355,8 @@ static void wsov_canvas_cell_apply(struct wsov_cell *cell, double e) {
 	e = wsov_canvas_cell_blend(cell, e);
 	{
 		double z = cell->real_zoom * pow(cell->log_zoom / cell->real_zoom, e);
-		canvas_cam_at(wsov.mon, cell->real_cx + (cell->log_cx - cell->real_cx) * e,
+		canvas_cam_at(wsov.mon,
+					  cell->real_cx + (cell->log_cx - cell->real_cx) * e,
 					  cell->real_cy + (cell->log_cy - cell->real_cy) * e, z,
 					  &cell->canvas_cam_x, &cell->canvas_cam_y);
 		cell->canvas_zoom = z;
@@ -1394,8 +1394,10 @@ void wsov_canvas_blend_cells(double e) {
 
 // shows the framing k of the way from log_from to log_to, zoom geometric
 static void wsov_framing_set(struct wsov_cell *cell, double k) {
-	cell->log_cx = cell->log_from_cx + (cell->log_to_cx - cell->log_from_cx) * k;
-	cell->log_cy = cell->log_from_cy + (cell->log_to_cy - cell->log_from_cy) * k;
+	cell->log_cx =
+		cell->log_from_cx + (cell->log_to_cx - cell->log_from_cx) * k;
+	cell->log_cy =
+		cell->log_from_cy + (cell->log_to_cy - cell->log_from_cy) * k;
 	cell->log_zoom =
 		cell->log_from_zoom * pow(cell->log_to_zoom / cell->log_from_zoom, k);
 	if (cell->tag < PERTAG_SLOTS) {
@@ -1424,11 +1426,15 @@ static void wsov_framing_start(struct wsov_cell *cell) {
 	double z = cell->log_to_zoom;
 	bool moves = fabs(cell->log_from_zoom - z) > 1e-4 * z ||
 				 hypot(cell->log_from_cx - cell->log_to_cx,
-					   cell->log_from_cy - cell->log_to_cy) * z > 0.5;
+					   cell->log_from_cy - cell->log_to_cy) *
+						 z >
+					 0.5;
 	for (int i = 0; i < cell->item_count && !moves; i++) {
 		struct wsov_item *it = &cell->items[i];
-		moves = hypot(it->ov_from_x - it->ov_to_x, it->ov_from_y - it->ov_to_y) *
-					z > 0.5;
+		moves =
+			hypot(it->ov_from_x - it->ov_to_x, it->ov_from_y - it->ov_to_y) *
+				z >
+			0.5;
 	}
 	cell->log_anim = moves && config.animations;
 	clock_gettime(CLOCK_MONOTONIC, &cell->log_anim_start);
@@ -1442,8 +1448,9 @@ static void wsov_framing_start(struct wsov_cell *cell) {
 bool wsov_canvas_framing_tick(void) {
 	bool any = false;
 	const AnimationCurve *curve = &config.animation_curve_wsov_move;
-	double dur = MANGO_MAX(1.0, (double)animation_curve_duration_ms(
-									curve, config.animation_duration_wsov_move));
+	double dur =
+		MANGO_MAX(1.0, (double)animation_curve_duration_ms(
+						   curve, config.animation_duration_wsov_move));
 	for (int i = 0; i < wsov.cell_count; i++) {
 		struct wsov_cell *cell = &wsov.cells[i];
 		if (!cell->log_anim)
@@ -1453,7 +1460,8 @@ bool wsov_canvas_framing_tick(void) {
 			cell->log_anim = false;
 		else
 			any = true;
-		wsov_framing_set(cell, t >= 1.0 ? 1.0 : animation_curve_ease(curve, fmax(0.0, t)));
+		wsov_framing_set(
+			cell, t >= 1.0 ? 1.0 : animation_curve_ease(curve, fmax(0.0, t)));
 	}
 	return any;
 }

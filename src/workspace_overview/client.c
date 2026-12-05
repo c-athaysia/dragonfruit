@@ -705,10 +705,10 @@ static void wsov_hide_live_surface(struct wsov_live_surface *entry,
 	wsov_live_effects_update(entry->effects, NULL, NULL, effect_scale);
 }
 
-static void wsov_layout_live_client_shield(struct wsov_cell *cell,
-										   Client *client,
-										   const struct wlr_box *content_clip,
-										   const struct wlr_box *overflow_clip) {
+static void
+wsov_layout_live_client_shield(struct wsov_cell *cell, Client *client,
+							   const struct wlr_box *content_clip,
+							   const struct wlr_box *overflow_clip) {
 	if (!cell || !client || !content_clip || !overflow_clip)
 		return;
 

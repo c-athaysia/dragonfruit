@@ -4,13 +4,14 @@
 #include "mango/animation/common.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
-#include "mango/draw/shader_bg.h"
 #include "mango/common/util.h"
 #include "mango/config/error_nag.h"
 #include "mango/config/parse.h"
 #include "mango/config/watcher.h"
 #include "mango/dispatch/bind.h"
+#include "mango/draw/shader_bg.h"
 #include "mango/draw/text-node.h"
 #include "mango/ext-protocol/ext-workspace.h"
 #include "mango/ext-protocol/foreign-toplevel.h"
@@ -34,7 +35,6 @@
 #include <libinput.h>
 #include <limits.h>
 #include <pthread.h>
-#include "mango/common/scenefx_compat.h"
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>

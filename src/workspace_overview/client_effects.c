@@ -3,11 +3,11 @@
 #ifdef MANGO_WORKSPACE_OVERVIEW_SCENEFX
 
 #include "mango/animation/client.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/util.h"
 #include "mango/config/parse.h"
 #include "mango/manage/client.h"
 #include <math.h>
-#include "mango/common/scenefx_compat.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -75,8 +75,7 @@ static bool wsov_live_effects_layout_unchanged(
 
 	return wlr_box_equal(&effects->window_box, window_box) &&
 		   wlr_box_equal(&effects->monitor_clip, monitor_clip) &&
-		   effects->scale == scale &&
-		   effects->border_width == effects->bw &&
+		   effects->scale == scale && effects->border_width == effects->bw &&
 		   effects->has_shadow == has_shadow && effects->has_blur == has_blur &&
 		   wsov_corners_equal(effects->corners, corners) &&
 		   memcmp(effects->color, color, sizeof(effects->color)) == 0;
@@ -184,12 +183,11 @@ static void wsov_live_inner_update(struct wsov_live_effects *effects,
 		wlr_scene_rect_set_size(effects->inner, box.width, box.height);
 		wlr_scene_rect_set_corner_radii(effects->inner, corners);
 		wlr_scene_rect_set_clipped_region(
-			effects->inner,
-			(struct clipped_region){
-				.area = {clip.x - box.x, clip.y - box.y, clip.width,
-						 clip.height},
-				.corners = corners,
-			});
+			effects->inner, (struct clipped_region){
+								.area = {clip.x - box.x, clip.y - box.y,
+										 clip.width, clip.height},
+								.corners = corners,
+							});
 		wlr_scene_rect_set_color(effects->inner,
 								 get_inner_border_color(client));
 	}
@@ -300,8 +298,8 @@ static void wsov_live_effects_update_impl(struct wsov_live_effects *effects,
 			int32_t gap = 0;
 			int32_t iw = inner_ring_width((int32_t)effects->bw, &gap);
 			if (iw > 0)
-				border_width = MANGO_MAX(
-					1, (int)lround((effects->bw - iw - gap) * scale));
+				border_width =
+					MANGO_MAX(1, (int)lround((effects->bw - iw - gap) * scale));
 			struct wlr_box window_inner = {
 				.x = window_box->x + border_width,
 				.y = window_box->y + border_width,
