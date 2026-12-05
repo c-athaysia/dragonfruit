@@ -1,5 +1,5 @@
 <div align="center">
-  <img alt="Dragonfruit Logo" src="/assets/dragonfruit.png" width="128" />
+  <img alt="Dragonfruit Logo by @hakupoet on Discord" src="/assets/dragonfruit.png" width="128" />
 
   <h1>Dragonfruit Wayland Compositor</h1>
 
@@ -97,7 +97,7 @@ Join the dragonfruit discord server [here](https://discord.gg/dsZ6GY4XcG).
   - [owl](https://github.com/dqrk0jeste/owl) — animation groundwork
   - [sway](https://github.com/swaywm/sway) — protocol reference
 - [vxwm](https://codeberg.org/wh1tepearl/vxwm) — Dragonfruit's inspiration
-
+- [@hakupoet](https://discord.com/users/1306303638481797142) — Dragonfruit logo artist
 ## Sponsor
 
 If Dragonfruit is a project you'd like to support, the best way to do it is not to donate to me.
@@ -119,4 +119,4 @@ Mango accepts crypto donations:
 
 ## LLM Usage Disclosure
 
-This project uses local-run LLMs for planning, commit message writing, code commenting, and feedback when I'm stuck.
+This project uses local-run LLMs for planning, occasionally commit messages, code commenting, and feedback when I'm stuck.
