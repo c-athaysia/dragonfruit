@@ -26,8 +26,7 @@
 #include <limits.h>
 #include <linux/input-event-codes.h>
 #include <math.h>
-#include <scenefx/render/fx_renderer/fx_renderer.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>

@@ -3,7 +3,7 @@
 
 #include "mango/common/types.h"
 #include "mango/dispatch/bind.h"
-#include <scenefx/types/fx/blur_data.h>
+#include "mango/common/scenefx_compat.h"
 
 // where a new window lands
 // decorated canvas box style - one for every preview box (snap preview,

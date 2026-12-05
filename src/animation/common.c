@@ -336,8 +336,10 @@ bool scene_node_snapshot(struct wlr_scene_node *node, int32_t lx, int32_t ly,
 
 		// Effects
 		wlr_scene_buffer_set_opacity(snapshot_buffer, scene_buffer->opacity);
+#ifdef MANGO_SCENEFX
 		wlr_scene_buffer_set_corner_radii(snapshot_buffer,
 										  scene_buffer->corners);
+#endif
 
 		if (scene_surface != NULL && scene_surface->surface->buffer != NULL) {
 			wlr_scene_buffer_set_buffer(snapshot_buffer,
@@ -347,6 +349,7 @@ bool scene_node_snapshot(struct wlr_scene_node *node, int32_t lx, int32_t ly,
 		}
 		break;
 	}
+#ifdef MANGO_SCENEFX
 	case WLR_SCENE_NODE_SHADOW: {
 		struct wlr_scene_shadow *scene_shadow =
 			wlr_scene_shadow_from_node(node);
@@ -371,6 +374,7 @@ bool scene_node_snapshot(struct wlr_scene_node *node, int32_t lx, int32_t ly,
 		break;
 	case WLR_SCENE_NODE_OPTIMIZED_BLUR:
 		return true;
+#endif
 	}
 
 	if (snapshot_node != NULL) {

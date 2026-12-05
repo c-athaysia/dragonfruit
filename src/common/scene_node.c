@@ -1,5 +1,5 @@
 #include "mango/common/scene_node.h"
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <stdlib.h>
 #include <wlr/util/box.h>
 #include <wlr/util/transform.h>
@@ -104,6 +104,7 @@ static bool scene_node_accepts_input(struct wlr_scene_node *node, double *rx,
 			   buffer->point_accepts_input(buffer, rx, ry);
 	}
 	case WLR_SCENE_NODE_RECT: {
+#ifdef MANGO_SCENEFX
 		struct wlr_scene_rect *rect = wlr_scene_rect_from_node(node);
 		if (!rect->accepts_input) {
 			return false;
@@ -112,6 +113,14 @@ static bool scene_node_accepts_input(struct wlr_scene_node *node, double *rx,
 			wlr_box_contains_point(&rect->clipped_region.area, *rx, *ry)) {
 			return false;
 		}
+#else
+		/* The transparent rect of a ring (see scenefx_compat.c) lets the hole
+		 * through, like scenefx's clipped region. */
+		if (scenefx_compat_rect_hole_contains(wlr_scene_rect_from_node(node),
+											  *rx, *ry)) {
+			return false;
+		}
+#endif
 		return true;
 	}
 	default:

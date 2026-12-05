@@ -7,7 +7,7 @@
 #include "mango/config/parse.h"
 #include "mango/manage/client.h"
 #include <math.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <stdlib.h>
 #include <string.h>
 

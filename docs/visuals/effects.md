@@ -3,6 +3,10 @@ title: Window Effects
 description: Add visual polish with blur, shadows, and opacity.
 ---
 
+Blur, shadows and rounded corners come from scenefx. A build with
+`-Dscenefx=disabled` has none of them: the keys on this page still parse and
+do nothing, except opacity, which works on both builds.
+
 ## Blur
 
 Blur creates a frosted glass effect for transparent windows.

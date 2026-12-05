@@ -28,10 +28,7 @@
 #include "mango/switcher/switcher.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <fcntl.h>
-#include <scenefx/render/fx_renderer/fx_renderer.h>
-#include <scenefx/types/fx/blur_data.h>
-#include <scenefx/types/fx/clipped_region.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <unistd.h>
 #include <wlr/types/wlr_alpha_modifier_v1.h>
 #include <wlr/types/wlr_buffer.h>

@@ -14,7 +14,7 @@
 #include "mango/manage/tab.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <math.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <stdint.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>

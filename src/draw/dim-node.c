@@ -5,8 +5,8 @@
 #include <string.h>
 #include <wlr/interfaces/wlr_buffer.h>
 
-#if defined(__has_include) && __has_include(<scenefx/types/fx/clipped_region.h>)
-#include <scenefx/types/fx/clipped_region.h>
+#include "mango/common/scenefx_compat.h"
+#ifdef MANGO_SCENEFX
 #define DIM_NODE_CORNER_RADIUS 1
 #else
 #define DIM_NODE_CORNER_RADIUS 0

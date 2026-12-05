@@ -22,6 +22,9 @@ owns the files, the dependencies and the uninstall.
 > ABI-versioned, so Dragonfruit won't build against wlroots 0.19 or scenefx 0.4,
 > and it won't build against wlroots 0.21 when that shows up. Everything else
 > in the list you almost certainly have.
+>
+> scenefx is optional: `meson setup build -Dscenefx=disabled` builds on plain
+> wlroots. See [Building without scenefx](#building-without-scenefx).
 
 ---
 
@@ -314,7 +317,7 @@ distribution's package names:
 | pkg-config | Minimum | Usually provided by |
 |---|---|---|
 | `wlroots-0.20` | 0.20.0 | wlroots (an ABI-versioned package) |
-| `scenefx-0.5` | 0.5.0 | scenefx (likewise) |
+| `scenefx-0.5` | 0.5.0 | scenefx (likewise; not needed with `-Dscenefx=disabled`) |
 | `wayland-server` | 1.23.1 | wayland |
 | `wayland-client` | n/a | wayland |
 | `libinput` | 1.27.1 | libinput |
@@ -340,6 +343,22 @@ meson setup wlroots/build wlroots --prefix=/usr && sudo ninja -C wlroots/build i
 git clone -b 0.5 https://github.com/wlrfx/scenefx.git
 meson setup scenefx/build scenefx --prefix=/usr && sudo ninja -C scenefx/build install
 ```
+
+### Building without scenefx
+
+```bash
+meson setup build --prefix=/usr -Dscenefx=disabled
+```
+
+This build needs only wlroots. It has no blur, no shadows and no rounded
+corners: borders and preview boxes draw square. Opacity, animations, the
+background shader and everything on the canvas work the same. The `blur*`,
+`shadow*` and `*_radius` config keys still parse and do nothing, so the same
+config loads on both builds.
+
+The renderer is the one wlroots picks (`WLR_RENDERER` chooses). The
+background shader works on the GLES2 and Vulkan renderers (on Vulkan it takes
+the copy path). The pixman renderer has no GPU, so the shader stays off.
 
 ### Build
 

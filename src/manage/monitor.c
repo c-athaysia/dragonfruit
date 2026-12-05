@@ -28,8 +28,7 @@
 #include "mango/manage/xwayland_primary.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <fcntl.h>
-#include <scenefx/render/fx_renderer/fx_renderer.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <unistd.h>
 #include <wlr/backend.h>
 #include <wlr/backend/headless.h>

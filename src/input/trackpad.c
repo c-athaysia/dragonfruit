@@ -23,7 +23,7 @@
 #include "mango/switcher/switcher.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <math.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <wlr/backend/libinput.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_device.h>

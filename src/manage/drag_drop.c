@@ -18,7 +18,7 @@
 #include "mango/workspace_overview/workspace_overview.h"
 #include <limits.h>
 #include <math.h>
-#include <scenefx/types/wlr_scene.h>
+#include "mango/common/scenefx_compat.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <wlr/types/wlr_compositor.h>
