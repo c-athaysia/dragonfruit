@@ -120,7 +120,7 @@ Bind these like any other dispatch.
 | `canvas_focus_dir` | `<dx>,<dy>` | Focus the nearest window in that direction, flying to it if it's off-screen |
 | `canvas_overview` | — | Toggle the compressed overview, then click a window to go to it |
 | `canvas_jump` | — | The same overview with a letter on each window. Press a letter or click a window to go to it, `Escape` to leave. `togglejump` does the same on the canvas |
-| `canvas_cascade` | — | Tidy everything on the current tag into a grid. Windows of the same size trade places so that, together, they travel the shortest distance |
+| `canvas_cascade` | — | Tidy everything on the current tag into a grid. Windows of the same size trade places so that, together, they travel the shortest distance. The packed shape may also be mirrored, left to right or top to bottom, if that means less travel |
 
 ## Moving, resizing and selecting by bind
 
