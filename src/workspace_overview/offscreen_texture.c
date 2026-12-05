@@ -1207,6 +1207,18 @@ bool wsov_cell_has_layer_range(const struct wsov_cell *cell,
 	return false;
 }
 
+// any part of the cell's preview on the monitor at this camera view
+static bool wsov_cell_on_screen(struct wsov_cell *cell,
+								const struct wsov_camera_view *view) {
+	struct wlr_box b = wsov_cell_layout_box(cell);
+	struct wlr_box visible;
+	return wsov_intersect_monitor(
+		(int)lround((b.x - view->x) * view->scale_x),
+		(int)lround((b.y - view->y) * view->scale_y),
+		MANGO_MAX(1, (int)lround(b.width * view->scale_x)),
+		MANGO_MAX(1, (int)lround(b.height * view->scale_y)), &visible);
+}
+
 bool wsov_render_cell_part(struct wsov_cell *cell,
 						   struct wlr_scene_buffer *target,
 						   uint32_t first_layer, uint32_t end_layer,
@@ -1216,9 +1228,15 @@ bool wsov_render_cell_part(struct wsov_cell *cell,
 	// opening and closing stretch a preview up to the whole screen, so draw it
 	// at the size it shows at: drawn at overview size, the shader's pixel-wide
 	// strokes and its zoom fade jumped the moment the overview opened and
-	// again when it closed (worse with more tags, smaller cells)
+	// again when it closed (worse with more tags, smaller cells). only with a
+	// shader: the size changes every frame, so each frame makes new buffers
+	// and the driver keeps the freed ones (about 30 MiB after one open and
+	// close), and windows alone look the same at overview size. a preview off
+	// the screen stays at overview size, nobody sees it
 	struct wsov_camera_view view;
-	if (wsov.mon && wsov_get_camera_view(wsov.progress, &view))
+	if (cell->canvas_zoom > 0.0 && shader_bg_active() && wsov.mon &&
+		wsov_get_camera_view(wsov.progress, &view) &&
+		wsov_cell_on_screen(cell, &view))
 		buffer_scale *= fmax(1.0, view.scale_x);
 	int buffer_w = MANGO_MAX(1, (int)lround(cell->buffer_w * buffer_scale));
 	int buffer_h = MANGO_MAX(1, (int)lround(cell->buffer_h * buffer_scale));
@@ -1239,14 +1257,21 @@ bool wsov_render_cell_part(struct wsov_cell *cell,
 		wlr_output_schedule_frame(wsov.mon->wlr_output);
 		return false;
 	}
-	// canvas background shader under the windows framed like the cell
+	// canvas background shader under the windows framed like the cell. the
+	// direct path draws it straight into the cell's pass, the copy path makes
+	// a buffer that gets drawn in as a texture
+	bool shader = first_layer == 0 && cell->canvas_zoom > 0.0 &&
+				  shader_bg_active();
+	bool shader_in_pass = shader && shader_bg_direct();
+	double bg_zoom =
+		cell->canvas_zoom * buffer_w / MANGO_MAX(1, wsov.mon->m.width);
 	struct wlr_buffer *bg = NULL;
-	if (first_layer == 0 && cell->canvas_zoom > 0.0)
-		bg = shader_bg_render_view(
-			wsov.mon, buffer_w, buffer_h, cell->canvas_cam_x,
-			cell->canvas_cam_y,
-			cell->canvas_zoom * buffer_w / MANGO_MAX(1, wsov.mon->m.width));
-	if (!bg && !wsov_cell_has_layer_range(cell, first_layer, end_layer)) {
+	if (shader && !shader_in_pass)
+		bg = shader_bg_render_view(wsov.mon, buffer_w, buffer_h,
+								   cell->canvas_cam_x, cell->canvas_cam_y,
+								   bg_zoom);
+	if (!bg && !shader_in_pass &&
+		!wsov_cell_has_layer_range(cell, first_layer, end_layer)) {
 		wlr_scene_buffer_set_buffer(target, NULL);
 		return true;
 	}
@@ -1267,6 +1292,9 @@ bool wsov_render_cell_part(struct wsov_cell *cell,
 	resources.target = buffer;
 	wsov_add_rect(pass, (struct wlr_box){0, 0, buffer_w, buffer_h}, background,
 				  WLR_RENDER_BLEND_MODE_NONE);
+	if (shader_in_pass)
+		shader_bg_draw_in_pass(wsov.mon, buffer, buffer_w, buffer_h,
+							   cell->canvas_cam_x, cell->canvas_cam_y, bg_zoom);
 	struct wlr_texture *bg_tex =
 		bg ? wlr_texture_from_buffer(server.renderer, bg) : NULL;
 	if (bg_tex)
