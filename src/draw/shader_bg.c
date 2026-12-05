@@ -217,6 +217,10 @@ static void gl_build_if_pending(void) {
 	mango_error(true, WLR_INFO, "shader_bg: background shader ready");
 }
 
+bool shader_bg_active(void) {
+	return (pending_valid && pending_src) || (gl_ready && program);
+}
+
 void shader_bg_mark_dirty(void) {
 	Monitor *m = NULL;
 	wl_list_for_each(m, &server.monitors, link) {
@@ -800,6 +804,25 @@ struct wlr_buffer *shader_bg_render_view(Monitor *m, int32_t w, int32_t h,
 		out = NULL;
 	}
 	return out;
+}
+
+bool shader_bg_direct(void) { return !use_copy(); }
+
+bool shader_bg_draw_in_pass(Monitor *m, struct wlr_buffer *buffer, int32_t w,
+							int32_t h, double cam_x, double cam_y, double zoom) {
+	if (!m || !buffer || use_copy() || !shader_bg_active())
+		return false;
+	// the pass made the context current and bound this buffer's fbo
+	gl_build_if_pending();
+	GLuint fbo = fx_renderer_get_buffer_fbo(server.renderer, buffer);
+	if (!gl_ready || !program || !fbo)
+		return false;
+	double sx = m->cam_x, sy = m->cam_y, sz = m->zoom;
+	m->cam_x = cam_x, m->cam_y = cam_y, m->zoom = zoom;
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	draw(m, w, h);
+	m->cam_x = sx, m->cam_y = sy, m->zoom = sz;
+	return true;
 }
 
 static bool shader_bg_update_at(Monitor *m);
