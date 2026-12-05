@@ -10,7 +10,7 @@ owns the files, the dependencies and the uninstall.
 
 | Distribution | Recipe | Dependencies |
 |---|---|---|
-| [Gentoo](#gentoo) | `packaging/gentoo` overlay | ::gentoo + ::guru |
+| [Gentoo](#gentoo) | the dragonfruit-gentoo overlay | ::gentoo + ::guru |
 | [Arch](#arch-linux) | `packaging/arch/dragonfruit{,-git}/PKGBUILD` | extra + AUR |
 | [Artix](#artix) | the same PKGBUILD | world/system + AUR |
 | [NixOS / Nix](#nixos--nix) | the flake in `packaging/nix` | flake inputs |
@@ -31,8 +31,8 @@ owns the files, the dependencies and the uninstall.
 ## Gentoo
 
 wlroots 0.20 is in ::gentoo and stable on amd64. scenefx is in ::guru. The
-Dragonfruit ebuild ships in this repo as a complete overlay, so you point
-Portage at your clone and `emerge` from it.
+Dragonfruit ebuilds live in their own overlay repo, `dragonfruit-gentoo`, so you
+clone that, point Portage at the clone and `emerge` from it.
 
 **1. Enable ::guru** (for `gui-libs/scenefx`)
 
@@ -42,16 +42,16 @@ eselect repository enable guru
 emerge --sync guru
 ```
 
-**2. Clone Dragonfruit and register its overlay**
+**2. Clone the overlay and register it**
 
 ```bash
-git clone https://codeberg.org/central-lambda-group/dragonfruit.git ~/dragonfruit
+git clone <dragonfruit-gentoo repo URL> ~/dragonfruit-gentoo
 ```
 
 ```bash
 # /etc/portage/repos.conf/dragonfruit.conf
 [dragonfruit]
-location = /home/YOURUSER/dragonfruit/packaging/gentoo
+location = /home/YOURUSER/dragonfruit-gentoo
 auto-sync = no
 ```
 
