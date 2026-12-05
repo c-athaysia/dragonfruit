@@ -3,10 +3,9 @@
 #
 # CI then, on the tip of the dragonfruit branch:
 #   bumps meson.build to the version and the Arch PKGBUILD's pkgver,
-#   writes packaging/gentoo/gui-wm/dragonfruit/dragonfruit-<version>.ebuild
-#   (a copy of 9999, which builds the tag when PV is not 9999),
 #   commits "release <version>", tags it, pushes both,
-#   and makes the Codeberg release with the tarball, PKGBUILD and ebuild.
+#   and makes the Codeberg release with the tarball and PKGBUILD.
+# The Gentoo ebuild lives in its own overlay repo (dragonfruit-gentoo), not here.
 # Nix and Guix read the version from the tagged meson.build, so they need
 # nothing more; the release notes point them at the tag.
 #
@@ -51,8 +50,6 @@ jobs:
           V=$(cat ../version)
           sed -i "s/^  version : '[^']*',/  version : '$V',/" meson.build
           sed -i -e "s/^pkgver=.*/pkgver=$V/" -e "s/^pkgrel=.*/pkgrel=1/" packaging/arch/dragonfruit/PKGBUILD
-          e=packaging/gentoo/gui-wm/dragonfruit
-          cp "$e/dragonfruit-9999.ebuild" "$e/dragonfruit-$V.ebuild"
           grep -q "^  version : '$V'," meson.build
           export GIT_AUTHOR_NAME="$GITHUB_ACTOR" GIT_COMMITTER_NAME="$GITHUB_ACTOR"
           export GIT_AUTHOR_EMAIL="$GITHUB_ACTOR@noreply.codeberg.org" GIT_COMMITTER_EMAIL="$GITHUB_ACTOR@noreply.codeberg.org"
@@ -68,7 +65,6 @@ jobs:
           mkdir ../out
           git archive --prefix="dragonfruit-$v/" -o "../out/dragonfruit-$v.tar.gz" HEAD
           cp packaging/arch/dragonfruit/PKGBUILD ../out/PKGBUILD
-          cp "packaging/gentoo/gui-wm/dragonfruit/dragonfruit-$v.ebuild" ../out/
           cd ../out && sha256sum * > SHA256SUMS
 
       - name: Make the release
@@ -80,7 +76,7 @@ jobs:
           body="Install from the packaging recipes for $v:
 
           - Arch: download PKGBUILD, then makepkg -si
-          - Gentoo: emerge =gui-wm/dragonfruit-$v from the overlay in packaging/gentoo
+          - Gentoo: copy dragonfruit-9999.ebuild to dragonfruit-$v.ebuild in the dragonfruit-gentoo overlay, then emerge =gui-wm/dragonfruit-$v
           - Nix: nix build git+$GITHUB_SERVER_URL/$GITHUB_REPOSITORY?ref=$v&dir=packaging/nix
           - Guix: git checkout $v, then guix build -f packaging/guix/dragonfruit.scm"
           id=$(jq -n --arg t "$v" --arg b "$body" '{tag_name:$t, name:$t, body:$b}' |
