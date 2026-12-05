@@ -192,6 +192,9 @@ static void gl_build_if_pending(void) {
 	glLinkProgram(program);
 	glDeleteShader(vs);
 	glDeleteShader(fs);
+	// the glsl compiler keeps its built-in function library while this context
+	// holds it, about 0.8 MiB. the next compile (a reload) takes it again
+	glReleaseShaderCompiler();
 
 	GLint ok = GL_FALSE;
 	glGetProgramiv(program, GL_LINK_STATUS, &ok);
