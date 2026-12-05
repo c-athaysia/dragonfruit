@@ -158,7 +158,7 @@ bool client_drag_begin(Client *c, double x, double y) {
 	 * receives a configure when it is placed after release.
 	 */
 	struct wlr_box card_geometry = c->geom;
-	if (c->drag_to_tile && config.drag_tile_to_tile && config.drag_tile_small) {
+	if (c->drag_to_tile && config.drag_tile_to_tile) {
 		int32_t source_width = MANGO_MAX(1, card_geometry.width);
 		int32_t source_height = MANGO_MAX(1, card_geometry.height);
 		int32_t max_width = MANGO_MAX(1, c->mon->m.width / 2);
@@ -287,6 +287,10 @@ void client_drag_card_layout(Client *c) {
 		};
 		struct wlr_fbox source;
 		client_surface_get_source_box(entry->surface, &surface_box, &source);
+		if (!client_buffer_clamp_source_box(buffer, &source)) {
+			wlr_scene_node_set_enabled(&buffer->node, false);
+			continue;
+		}
 
 		wlr_scene_node_set_enabled(&buffer->node, true);
 		wlr_scene_node_set_position(&buffer->node, visible.x, visible.y);
