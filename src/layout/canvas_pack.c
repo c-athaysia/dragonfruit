@@ -373,6 +373,78 @@ void pack_min_perimeter(pack_rect *r, int n, double gx, double gy) {
 	}
 }
 
+// hungarian method, owner[slot] is the 1 based row that gets that slot
+static void assign_min(int k, double cost[PACK_MAX][PACK_MAX], int *owner) {
+	double u[PACK_MAX + 1] = {0}, v[PACK_MAX + 1] = {0};
+	int way[PACK_MAX + 1] = {0};
+	memset(owner, 0, sizeof(int) * (PACK_MAX + 1));
+	for (int i = 1; i <= k; i++) {
+		double low[PACK_MAX + 1];
+		bool used[PACK_MAX + 1] = {false};
+		for (int j = 0; j <= k; j++)
+			low[j] = INFINITY;
+		owner[0] = i;
+		int j0 = 0;
+		do {
+			used[j0] = true;
+			int i0 = owner[j0], j1 = 0;
+			double delta = INFINITY;
+			for (int j = 1; j <= k; j++) {
+				if (used[j])
+					continue;
+				double cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
+				if (cur < low[j])
+					low[j] = cur, way[j] = j0;
+				if (low[j] < delta)
+					delta = low[j], j1 = j;
+			}
+			for (int j = 0; j <= k; j++) {
+				if (used[j])
+					u[owner[j]] += delta, v[j] -= delta;
+				else
+					low[j] -= delta;
+			}
+			j0 = j1;
+		} while (owner[j0] != 0);
+		do {
+			int j1 = way[j0];
+			owner[j0] = owner[j1];
+			j0 = j1;
+		} while (j0);
+	}
+}
+
+void pack_match_shortest(pack_rect *r, const pack_rect *from, int n) {
+	if (n > PACK_MAX)
+		n = PACK_MAX;
+	bool done[PACK_MAX] = {false};
+	for (int a = 0; a < n; a++) {
+		if (done[a])
+			continue;
+		int group[PACK_MAX], k = 0;
+		for (int b = a; b < n; b++)
+			if (!done[b] && fabs(r[b].w - r[a].w) < 0.5 &&
+				fabs(r[b].h - r[a].h) < 0.5)
+				group[k++] = b, done[b] = true;
+		if (k < 2)
+			continue;
+		double cost[PACK_MAX][PACK_MAX];
+		pack_rect slot[PACK_MAX];
+		for (int i = 0; i < k; i++) {
+			slot[i] = r[group[i]];
+			for (int j = 0; j < k; j++)
+				cost[i][j] = hypot(r[group[j]].x - from[group[i]].x,
+								   r[group[j]].y - from[group[i]].y);
+		}
+		int owner[PACK_MAX + 1];
+		assign_min(k, cost, owner);
+		for (int j = 1; j <= k; j++) {
+			r[group[owner[j] - 1]].x = slot[j - 1].x;
+			r[group[owner[j] - 1]].y = slot[j - 1].y;
+		}
+	}
+}
+
 bool pack_place_adjacent(const pack_rect *r, int n, int anchor, double w,
 						 double h, double gx, double gy, double *ox,
 						 double *oy) {
