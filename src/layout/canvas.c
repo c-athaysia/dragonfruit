@@ -1717,6 +1717,11 @@ static Monitor *pan_monitor(void) {
 	return NULL;
 }
 
+// a swipe holds the plane without CurCanvasPan, its anchors are finger travel
+// and pointer motion must not feed them cursor coordinates
+static bool gesture_panning;
+void canvas_gesture_pan(bool held) { gesture_panning = held; }
+
 void canvas_pan_begin(double cx, double cy) {
 	pan_anchor_x = cx;
 	pan_anchor_y = cy;
@@ -1822,7 +1827,7 @@ bool canvas_camera_tick(Monitor *m) {
 	// translation
 	// runs always even during a zoom because the two are separate and have to
 	// compose
-	bool dragging = (server.cursor_mode == CurCanvasPan);
+	bool dragging = server.cursor_mode == CurCanvasPan || gesture_panning;
 	double fx, fy, fspeed;
 	bool forced = pan_held_force(&fx, &fy, &fspeed);
 	double z = m->zoom > 0.0 ? m->zoom : 1.0;
@@ -2640,6 +2645,42 @@ static void canvas_zoom_by(Monitor *m, double pct) {
 	m->zoom_animating = true;
 	m->cam_last_tick_ms = get_now_in_ms();
 	wlr_output_schedule_frame(m->wlr_output);
+}
+
+// a pinch follows the fingers with no easing, scale about the view centre and
+// pan by how far the fingers travelled
+void canvas_pinch(Monitor *m, double factor, double dx, double dy) {
+	if (!m || !canvas_active(m) || !(factor > 0.0) || !(m->zoom > 0.0))
+		return;
+	double cx, cy;
+	canvas_view_centre(m, &cx, &cy);
+	cx -= dx / m->zoom;
+	cy -= dy / m->zoom;
+	double z = m->zoom * factor;
+	if (z < CANVAS_ZOOM_MIN)
+		z = CANVAS_ZOOM_MIN;
+	if (z > CANVAS_ZOOM_MAX)
+		z = CANVAS_ZOOM_MAX;
+
+	m->zoom = m->zoom_target = z;
+	m->zoom_animating = false;
+	m->cam_vx = m->cam_vy = 0.0;
+	m->zoom_anchor_cx = cx;
+	m->zoom_anchor_cy = cy;
+	canvas_cam_for_centre(m, cx, cy, z);
+
+	pan_in_progress = true;
+	camera_rigid = true;
+	arrange(m, false, false);
+	camera_rigid = false;
+	pan_in_progress = false;
+	wlr_output_schedule_frame(m->wlr_output);
+}
+
+// only does something bound to a pinch, trackpad.c drives it
+int32_t canvas_pinch_zoom(const Arg *arg) {
+	(void)arg;
+	return 0;
 }
 
 // overview

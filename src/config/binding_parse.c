@@ -887,6 +887,8 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		(*arg).i2 = atoi(arg_value2); // percent
 	} else if (strcmp(func_name, "canvas_drag") == 0) {
 		func = canvas_drag;
+	} else if (strcmp(func_name, "canvas_pinch_zoom") == 0) {
+		func = canvas_pinch_zoom;
 	} else if (strcmp(func_name, "canvas_dragspawn") == 0) {
 		func = canvas_dragspawn;
 		char *values[] = {arg_value, arg_value2, arg_value3, arg_value4,

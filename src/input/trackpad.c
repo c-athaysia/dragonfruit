@@ -12,6 +12,7 @@
 #include "mango/input/seat.h"
 #include "mango/ipc/ipc.h"
 #include "mango/layout/arrange.h"
+#include "mango/layout/canvas.h"
 #include "mango/layout/dwindle.h"
 #include "mango/layout/layout.h"
 #include "mango/layout/scroll.h"
@@ -82,7 +83,7 @@ static bool fire_gesture_motion(uint32_t motion, uint32_t fingers) {
 			break;
 		const GestureBinding *g = &config.gesture_bindings[ji % n];
 		if (gesture_binding_matches(g, motion, fingers, ji < n)) {
-			if (g->func == move_resize)
+			if (g->func == move_resize || g->func == canvas_drag)
 				continue;
 			g->func(&g->arg);
 			handled = true;
@@ -99,7 +100,7 @@ static bool pinch_find_binding(uint32_t motion, uint32_t fingers,
 	/* First pass: binds in the key_mode of an open view. */
 	for (int32_t i = 0; i < 2 * n; i++) {
 		const GestureBinding *g = &config.gesture_bindings[i % n];
-		if (g->func == move_resize)
+		if (g->func == move_resize || g->func == canvas_drag)
 			continue;
 		if (gesture_binding_matches(g, motion, fingers, i < n)) {
 			if (out)
@@ -136,6 +137,7 @@ struct SwipeDrive {
 	bool consumed;
 	bool pan;
 	bool drag;
+	bool canvas_pan;
 	Monitor *mon;
 	uint32_t fingers;
 	Client *start_sel;
@@ -166,6 +168,7 @@ struct PinchGesture {
 	bool active;
 	bool consumed;
 	bool action_executed;
+	bool zoom;
 	uint32_t fingers;
 	double scale;
 };
@@ -242,6 +245,9 @@ static bool swipe_func_drivable(FuncType func, const Arg *arg, uint32_t motion,
 								Monitor *m) {
 	if (func == move_resize)
 		return true;
+
+	if (func == canvas_drag)
+		return canvas_active(m) && !gesture_workspace_overview_active(m);
 
 	if (swipe_func_is_view(func))
 		return true;
@@ -653,7 +659,7 @@ static bool swipe_drive_begin(uint32_t fingers) {
 	Arg exec_arg = binding->arg;
 
 	bool drag = exec_func == move_resize;
-	if (!config.gesture_live && !drag)
+	if (!config.gesture_live && !drag && exec_func != canvas_drag)
 		return false;
 
 	swipe_drive.consumed = true;
@@ -670,8 +676,31 @@ static bool swipe_drive_begin(uint32_t fingers) {
 	swipe_drive.drag = false;
 	swipe_drive.start_sel = sel_before;
 
+	if (exec_func == canvas_drag) {
+		if (server.cursor_mode != CurNormal &&
+			server.cursor_mode != CurPressed) {
+			swipe_drive.consumed = false;
+			return false;
+		}
+		// anchored at zero travel so the lock distance is not lost
+		canvas_pan_begin(0.0, 0.0);
+		canvas_gesture_pan(true);
+		swipe_drive.canvas_pan = true;
+		swipe_drive.active = true;
+		canvas_pan_motion(server.swipe_dx, server.swipe_dy);
+		return true;
+	}
+
 	if (drag) {
 		Client *target = m->sel;
+		if (canvas_active(m)) {
+			// the window under the pointer, like a mouse bind
+			Client *under = NULL;
+			node_at_point(server.cursor->x, server.cursor->y, NULL, &under,
+						  NULL, NULL, NULL, NULL);
+			if (under)
+				target = under;
+		}
 
 		if (!pointer_begin_move_resize(target, exec_arg.ui, server.cursor->x,
 									   server.cursor->y, 0)) {
@@ -683,8 +712,9 @@ static bool swipe_drive_begin(uint32_t fingers) {
 
 		swipe_drive.drag = true;
 		swipe_drive.active = true;
-		swipe_drive.drag_prev_dx = server.swipe_dx;
-		swipe_drive.drag_prev_dy = server.swipe_dy;
+		// on the canvas the next update moves by the lock distance too
+		swipe_drive.drag_prev_dx = canvas_active(m) ? 0.0 : server.swipe_dx;
+		swipe_drive.drag_prev_dy = canvas_active(m) ? 0.0 : server.swipe_dy;
 		swipe_drive_log_state(m, "dragging window", false, sel_before);
 		return true;
 	}
@@ -800,8 +830,9 @@ static void swipe_drive_apply_drag(Monitor *m, uint32_t time) {
 	if (!server.grab_client || !m || distance <= 0)
 		return;
 
-	scale_x = (double)m->w.width / distance;
-	scale_y = (double)m->w.height / distance;
+	// on the canvas the window follows the fingers like it follows the mouse
+	scale_x = canvas_active(m) ? 1.0 : (double)m->w.width / distance;
+	scale_y = canvas_active(m) ? 1.0 : (double)m->w.height / distance;
 
 	dx = (server.swipe_dx - swipe_drive.drag_prev_dx) * scale_x;
 	dy = (server.swipe_dy - swipe_drive.drag_prev_dy) * scale_y;
@@ -851,6 +882,13 @@ static bool swipe_drive_update(uint32_t fingers, uint32_t time) {
 
 	Monitor *m = swipe_drive.mon;
 
+	if (swipe_drive.canvas_pan) {
+		// a mouse grab started mid swipe owns the pan anchors now
+		if (server.cursor_mode == CurNormal || server.cursor_mode == CurPressed)
+			canvas_pan_motion(server.swipe_dx, server.swipe_dy);
+		return true;
+	}
+
 	if (swipe_drive.drag) {
 		swipe_drive_apply_drag(m, time);
 		return true;
@@ -896,6 +934,21 @@ static bool swipe_drive_update(uint32_t fingers, uint32_t time) {
 
 static void swipe_drive_end(void) {
 	Monitor *m = swipe_drive.mon;
+
+	if (swipe_drive.canvas_pan) {
+		canvas_gesture_pan(false);
+		// leave a mouse grab that started mid swipe its anchors
+		if (server.cursor_mode != CurCanvasPan)
+			canvas_pan_end();
+		if (m)
+			request_fresh_all_monitors();
+		swipe_drive.canvas_pan = false;
+		swipe_drive.active = false;
+		swipe_drive.consumed = false;
+		swipe_drive.speed_points = 0;
+		swipe_drive.avg_speed = 0;
+		return;
+	}
 
 	if (swipe_drive.drag) {
 		pointer_end_grab_client(false);
@@ -1115,6 +1168,11 @@ void handle_cursor_pinch_begin(struct wl_listener *listener, void *data) {
 	pinch_gesture.fingers = event->fingers;
 	pinch_gesture.scale = 1.0;
 	pinch_gesture.consumed = pinch_has_binding(event->fingers);
+	const GestureBinding *g = NULL;
+	pinch_gesture.zoom =
+		pinch_find_binding(PINCH_INWARD, event->fingers, &g) &&
+		g->func == canvas_pinch_zoom &&
+		!gesture_workspace_overview_active(server.selected_monitor);
 
 	if (pinch_gesture.consumed)
 		return;
@@ -1128,6 +1186,14 @@ void handle_cursor_pinch_update(struct wl_listener *listener, void *data) {
 	struct wlr_pointer_pinch_update_event *event = data;
 
 	if (!trackpad_enabled()) {
+		return;
+	}
+
+	if (pinch_gesture.active && pinch_gesture.zoom) {
+		canvas_pinch(server.selected_monitor,
+					 event->scale / pinch_gesture.scale, event->dx, event->dy);
+		pinch_gesture.scale = event->scale;
+		pinch_gesture.action_executed = true;
 		return;
 	}
 
