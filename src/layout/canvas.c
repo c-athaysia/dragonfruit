@@ -821,8 +821,38 @@ static void canvas_box_decorate(canvas_box *b, const canvas_box_style *st,
 // rest a tiling gap away same reach and overlap rule as a move and the window
 // never gets too small call it after canvas_commit_box() since it works on
 // canvas_geom false means no snap
-static bool canvas_resize_snap_target(Client *c, double *rx, double *ry,
-									  double *rw, double *rh) {
+// has c a neighbour in snap reach on both of two facing sides, so that its
+// between them and a resize there is never meant as a move
+static bool canvas_wedged(Client *c, double thr) {
+	Monitor *m = c->mon;
+	double gh = canvas_gap_h(m), gv = canvas_gap_v(m);
+	double x0 = c->canvas_geom.x, y0 = c->canvas_geom.y;
+	double x1 = x0 + c->canvas_geom.width, y1 = y0 + c->canvas_geom.height;
+	bool l = false, r = false, t = false, b = false;
+	Client *o = NULL;
+	wl_list_for_each(o, &server.clients, link) {
+		if (o == c || o->mon != m || !canvas_on_plane(o) || o->isminimized ||
+			o->iskilling || !VISIBLEON(o, m))
+			continue;
+		double ox0 = o->canvas_geom.x, oy0 = o->canvas_geom.y;
+		double ox1 = ox0 + o->canvas_geom.width;
+		double oy1 = oy0 + o->canvas_geom.height;
+		// side by side with it, not only at a corner
+		bool row = y0 < oy1 && oy0 < y1, col = x0 < ox1 && ox0 < x1;
+		double dl = x0 - ox1, dr = ox0 - x1, dt = y0 - oy1, db = oy0 - y1;
+		l |= row && ox0 < x0 && dl > -thr && dl < gh + thr;
+		r |= row && ox1 > x1 && dr > -thr && dr < gh + thr;
+		t |= col && oy0 < y0 && dt > -thr && dt < gv + thr;
+		b |= col && oy1 > y1 && db > -thr && db < gv + thr;
+	}
+	return (l && r) || (t && b);
+}
+
+// where the dragged edges snap to. held_only keeps just the axes where a move
+// cant fit the window: the opposite side has a neighbour in reach too, or the
+// window is wedged
+static bool canvas_resize_snap_target(Client *c, bool held_only, double *rx,
+									  double *ry, double *rw, double *rh) {
 	if (!c || !c->mon || !canvas_active(c->mon) || c->mon->canvas_overview ||
 		!config.enable_floating_snap || config.snap_distance <= 0)
 		return false;
@@ -837,6 +867,7 @@ static bool canvas_resize_snap_target(Client *c, double *rx, double *ry,
 	bool hx = e & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT);
 	bool vy = e & (WLR_EDGE_TOP | WLR_EDGE_BOTTOM);
 	double bx = INFINITY, by = INFINITY, ex = 0, ey = 0;
+	bool held_x = false, held_y = false;
 
 	Client *o = NULL;
 	wl_list_for_each(o, &server.clients, link) {
@@ -850,6 +881,9 @@ static bool canvas_resize_snap_target(Client *c, double *rx, double *ry,
 		if (hx && y0 < oy1 + gv + thr && oy0 < y1 + gv + thr) {
 			double d = right ? ox0 - x1 : x0 - ox1;
 			bool ahead = right ? ox0 > x0 : ox1 < x1;
+			double back = right ? x0 - ox1 : ox0 - x1;
+			held_x |=
+				back > -thr && back < gh + thr && (right ? ox0 < x0 : ox1 > x1);
 			if (ahead && d > -thr && d < gh + thr && fabs(d - gh) < bx)
 				bx = fabs(d - gh), ex = right ? ox0 - gh : ox1 + gh;
 		}
@@ -857,10 +891,18 @@ static bool canvas_resize_snap_target(Client *c, double *rx, double *ry,
 		if (vy && x0 < ox1 + gh + thr && ox0 < x1 + gh + thr) {
 			double d = bottom ? oy0 - y1 : y0 - oy1;
 			bool ahead = bottom ? oy0 > y0 : oy1 < y1;
+			double back = bottom ? y0 - oy1 : oy0 - y1;
+			held_y |= back > -thr && back < gv + thr &&
+					  (bottom ? oy0 < y0 : oy1 > y1);
 			if (ahead && d > -thr && d < gv + thr && fabs(d - gv) < by)
 				by = fabs(d - gv), ey = bottom ? oy0 - gv : oy1 + gv;
 		}
 	}
+	bool wedged = held_only && canvas_wedged(c, thr);
+	if (held_only && !held_x && !wedged)
+		bx = INFINITY;
+	if (held_only && !held_y && !wedged)
+		by = INFINITY;
 	if (!isfinite(bx) && !isfinite(by))
 		return false;
 	if (isfinite(bx)) {
@@ -911,9 +953,9 @@ static struct wlr_box canvas_rect_to_layout(Monitor *m, double x, double y,
 // release of a resize with canvas_resize_snap=edge
 // applies the edge snap to canvas_geom exact and float_geom for the animation
 // false if nothing snaps
-bool canvas_resize_snap_apply(Client *c) {
+bool canvas_resize_snap_apply(Client *c, bool held_only) {
 	double x, y, w, h;
-	if (!canvas_resize_snap_target(c, &x, &y, &w, &h))
+	if (!canvas_resize_snap_target(c, held_only, &x, &y, &w, &h))
 		return false;
 	c->canvas_geom.x = x, c->canvas_geom.y = y;
 	c->canvas_geom.width = w, c->canvas_geom.height = h;
@@ -967,20 +1009,30 @@ void canvas_drop_preview(Client *c) {
 		return;
 	} else if (resizing &&
 			   config.canvas_resize_snap == CANVAS_RESIZE_SNAP_EDGE) {
-		if (!canvas_resize_snap_target(c, &nx, &ny, &nw, &nh)) {
+		if (!canvas_resize_snap_target(c, false, &nx, &ny, &nw, &nh)) {
 			canvas_drop_preview_hide();
 			return;
 		}
 		b = canvas_rect_to_layout(m, nx, ny, nw, nh);
 	} else {
-		if (!canvas_snap_target(c, c->float_geom, &nx, &ny)) {
+		// a resize first snaps the edges a move couldnt, like the release does
+		__typeof__(c->canvas_geom) geom = c->canvas_geom;
+		struct wlr_box frame = c->float_geom;
+		bool edged = resizing && canvas_resize_snap_apply(c, true);
+		bool moved = canvas_snap_target(c, c->float_geom, &nx, &ny);
+		if (!moved)
+			nx = c->canvas_geom.x, ny = c->canvas_geom.y;
+		struct wlr_box rest = c->float_geom;
+		c->canvas_geom = geom;
+		c->float_geom = frame;
+		if (!edged && !moved) {
 			canvas_drop_preview_hide();
 			return;
 		}
 		double z = m->zoom > 0.0 ? m->zoom : 1.0;
 		b = (struct wlr_box){m->m.x + (int32_t)lround((nx - m->cam_x) * z),
 							 m->m.y + (int32_t)lround((ny - m->cam_y) * z),
-							 c->float_geom.width, c->float_geom.height};
+							 rest.width, rest.height};
 		// the rest of a multi select lands shifted the same as c
 		double dx = nx - c->canvas_geom.x, dy = ny - c->canvas_geom.y;
 		Client *g = NULL;

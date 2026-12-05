@@ -34,7 +34,7 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_spawn_height` | *(half the view)* | The same for height |
 | `canvas_zoom_step` | `112` | Percent per zoom notch |
 | `canvas_snap_no_overlap` | `0` | Refuse a snap that would land on top of another window |
-| `canvas_resize_snap` | `move` | What releasing a resize near a neighbour does: `move` the window to rest beside it, snap only the dragged `edge`s, or `off`. The highlight box previews it |
+| `canvas_resize_snap` | `move` | What releasing a resize near a neighbour does: `move` the window to rest beside it (a window with a neighbour on the other side too, or between two neighbours, is not moved: the dragged edges snap), snap only the dragged `edge`s, or `off`. The highlight box previews it |
 | `canvas_precompute` | `1` | Keep the finished cascade positions and the auto-placement spots computed in the background, so `canvas_cascade` and new windows apply them instantly |
 | `canvas_cluster_max_distance` | `128` | Largest empty gap (canvas units) that still connects two windows into one cluster. `snap` means only windows resting at the tiling gap |
 | `canvas_cluster_min_size` | `3` | Fewest windows that make a cluster (minimum 1). Smaller groups are loose |

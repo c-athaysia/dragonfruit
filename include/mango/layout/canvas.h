@@ -34,7 +34,8 @@ void canvas_commit_box(Client *c, struct wlr_box layout_geom);
 // give it the box that goes to resize() not just the stored canvas position
 void canvas_snap_layout(Client *c, struct wlr_box *box);
 void canvas_drop_preview(Client *c);
-bool canvas_resize_snap_apply(Client *c);
+// snaps the dragged edges, held_only just where a move couldnt fit the window
+bool canvas_resize_snap_apply(Client *c, bool held_only);
 void canvas_drop_preview_hide(void);
 int canvas_cluster(Monitor *m, Client *exclude, Client **ids, pack_rect *r);
 void canvas_note_focus(Client *c);

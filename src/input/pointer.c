@@ -1250,9 +1250,13 @@ void pointer_end_grab_client(bool follow_pointer) {
 		int mode =
 			resizing ? config.canvas_resize_snap : CANVAS_RESIZE_SNAP_MOVE;
 		if (mode == CANVAS_RESIZE_SNAP_EDGE)
-			canvas_resize_snap_apply(gc);
-		else if (mode == CANVAS_RESIZE_SNAP_MOVE)
+			canvas_resize_snap_apply(gc, false);
+		else if (mode == CANVAS_RESIZE_SNAP_MOVE) {
+			// between two neighbours a move cant fit it, snap those edges
+			if (resizing)
+				canvas_resize_snap_apply(gc, true);
 			canvas_snap_layout(gc, &gc->float_geom);
+		}
 		resize(gc, gc->float_geom, (ResizeOpts){.interact = 0});
 		// selection follows the snap and glides too
 		if (mode == CANVAS_RESIZE_SNAP_MOVE)
