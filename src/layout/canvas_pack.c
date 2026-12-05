@@ -445,6 +445,51 @@ void pack_match_shortest(pack_rect *r, const pack_rect *from, int n) {
 	}
 }
 
+void pack_cascade(pack_rect *r, const pack_rect *from, int n, double cx,
+				  double cy, const pack_rect *fixed, int f, double sep) {
+	if (n <= 0)
+		return;
+	if (n > PACK_MAX)
+		n = PACK_MAX;
+	pack_rect packed[PACK_MAX], t[PACK_MAX];
+	double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+	for (int i = 0; i < n; i++) {
+		packed[i] = r[i];
+		x0 = fmin(x0, r[i].x), y0 = fmin(y0, r[i].y);
+		x1 = fmax(x1, r[i].x + r[i].w), y1 = fmax(y1, r[i].y + r[i].h);
+	}
+	double dx = cx - (x0 + x1) / 2, dy = cy - (y0 + y1) / 2;
+
+	// the packing mirrored left to right, top to bottom or both is just as
+	// tight so take whichever moves the windows least, as packed wins a tie
+	double best = INFINITY;
+	for (int mirror = 0; mirror < 4; mirror++) {
+		for (int i = 0; i < n; i++) {
+			t[i] = packed[i];
+			if (mirror & 1)
+				t[i].x = x0 + x1 - t[i].x - t[i].w;
+			if (mirror & 2)
+				t[i].y = y0 + y1 - t[i].y - t[i].h;
+			t[i].x += dx, t[i].y += dy;
+		}
+		// a repacked cluster can change shape and hit a neighbour so move it
+		// the smallest amount that keeps every other window sep away
+		double ax, ay;
+		if (f > 0 && pack_avoid(t, n, fixed, f, sep, &ax, &ay))
+			for (int i = 0; i < n; i++)
+				t[i].x += ax, t[i].y += ay;
+		// windows of one size are interchangeable
+		pack_match_shortest(t, from, n);
+		double travel = 0.0;
+		for (int i = 0; i < n; i++)
+			travel += hypot(t[i].x - from[i].x, t[i].y - from[i].y);
+		if (travel < best - 1e-6) {
+			best = travel;
+			memcpy(r, t, sizeof(pack_rect) * n);
+		}
+	}
+}
+
 bool pack_place_adjacent(const pack_rect *r, int n, int anchor, double w,
 						 double h, double gx, double gy, double *ox,
 						 double *oy) {

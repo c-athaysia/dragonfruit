@@ -355,78 +355,48 @@ int32_t canvas_cascade(const Arg *arg) {
 		if (everything || lab[i] == lab[focus])
 			list[n] = all[i], r[n++] = ra[i];
 
-	// where the cluster is now so it can stay there with anchor=cluster
-	double ox0 = 1e18, oy0 = 1e18, ox1 = -1e18, oy1 = -1e18;
-	for (int i = 0; i < n; i++) {
-		ox0 = fmin(ox0, r[i].x), oy0 = fmin(oy0, r[i].y);
-		ox1 = fmax(ox1, r[i].x + r[i].w), oy1 = fmax(oy1, r[i].y + r[i].h);
-	}
-
-	bool cached = canvas_precompute_packed(m, list, n, r, everything);
-	if (!cached)
-		pack_min_perimeter(r, n, canvas_gap_h(m), canvas_gap_v(m));
-	mango_error(true, WLR_DEBUG, "canvas: cascade of %d (%s) from %s", n,
-				everything ? "everything" : "one cluster",
-				cached ? "precompute" : "a live search");
-
-	// center the result on the old cluster center or the viewport
-	double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
-	for (int i = 0; i < n; i++) {
-		x0 = fmin(x0, r[i].x), y0 = fmin(y0, r[i].y);
-		x1 = fmax(x1, r[i].x + r[i].w), y1 = fmax(y1, r[i].y + r[i].h);
-	}
-	double ccx = (ox0 + ox1) / 2, ccy = (oy0 + oy1) / 2;
-	if (config.canvas_cascade_anchor == CANVAS_ANCHOR_VIEWPORT)
-		ccx = vcx, ccy = vcy;
-	double dx = ccx - (x0 + x1) / 2, dy = ccy - (y0 + y1) / 2;
-
-	// every other window, to keep clear of
-	pack_rect fixed[64];
-	int f = 0;
-	if (!everything)
-		for (int i = 0; i < na; i++)
-			if (lab[i] != lab[focus])
-				fixed[f++] = ra[i];
-
 	// travel is measured from where each window is drawn now
-	pack_rect from[64], packed[64];
+	pack_rect from[64];
 	for (int i = 0; i < n; i++) {
-		packed[i] = from[i] = r[i];
+		from[i] = r[i];
 		canvas_layout_pos(m, list[i], &from[i].x, &from[i].y);
 	}
 
-	// the packing mirrored left to right, top to bottom or both is just as
-	// tight so take whichever moves the windows least, as packed wins a tie
-	double best = INFINITY;
-	for (int mirror = 0; mirror < 4; mirror++) {
-		pack_rect t[64];
+	// the precompute has the final positions ready for a resting layout, mid
+	// glide the windows arent where it saw them
+	const char *src = "precomputed positions";
+	if (m->canvas_layout_animating ||
+		!canvas_precompute_cascade(m, list, n, r, everything)) {
+		// where the cluster is now so it can stay there with anchor=cluster
+		double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
 		for (int i = 0; i < n; i++) {
-			t[i] = packed[i];
-			if (mirror & 1)
-				t[i].x = x0 + x1 - t[i].x - t[i].w;
-			if (mirror & 2)
-				t[i].y = y0 + y1 - t[i].y - t[i].h;
-			t[i].x += dx, t[i].y += dy;
+			x0 = fmin(x0, r[i].x), y0 = fmin(y0, r[i].y);
+			x1 = fmax(x1, r[i].x + r[i].w), y1 = fmax(y1, r[i].y + r[i].h);
 		}
-		// a repacked cluster can change shape and hit a neighbour
-		// keep every other window a cluster distance away
-		// move the repacked one the smallest amount that does it
-		double ax, ay;
-		if (!everything &&
-			pack_avoid(t, n, fixed, f, canvas_cluster_reach(m) + 1.0, &ax, &ay))
-			for (int i = 0; i < n; i++)
-				t[i].x += ax, t[i].y += ay;
-		// windows of one size are interchangeable so each goes to the nearest
-		// of their slots overall
-		pack_match_shortest(t, from, n);
-		double travel = 0.0;
-		for (int i = 0; i < n; i++)
-			travel += hypot(t[i].x - from[i].x, t[i].y - from[i].y);
-		if (travel < best - 1e-6) {
-			best = travel;
-			memcpy(r, t, sizeof(pack_rect) * n);
+		double ccx = (x0 + x1) / 2, ccy = (y0 + y1) / 2;
+		if (config.canvas_cascade_anchor == CANVAS_ANCHOR_VIEWPORT)
+			ccx = vcx, ccy = vcy;
+
+		// every other window, to keep clear of
+		pack_rect fixed[64];
+		int f = 0;
+		if (!everything)
+			for (int i = 0; i < na; i++)
+				if (lab[i] != lab[focus])
+					fixed[f++] = ra[i];
+
+		// the packing search is the slow part and only depends on sizes so
+		// its often ready when the positions arent
+		src = "a cached packing";
+		if (!canvas_precompute_packed(m, list, n, r, everything)) {
+			pack_min_perimeter(r, n, canvas_gap_h(m), canvas_gap_v(m));
+			src = "a live search";
 		}
+		pack_cascade(r, from, n, ccx, ccy, fixed, f,
+					 canvas_cluster_reach(m) + 1.0);
 	}
+	mango_error(true, WLR_DEBUG, "canvas: cascade of %d (%s) from %s", n,
+				everything ? "everything" : "one cluster", src);
 
 	for (int i = 0; i < n; i++) {
 		// glide from wherever its drawn now even mid glide
@@ -1969,8 +1939,13 @@ bool canvas_camera_tick(Monitor *m) {
 	}
 
 	m->cam_last_tick_ms = now;
-	if (!busy)
+	if (!busy) {
+		// the arranges while the camera moved skipped the snapshot, and with
+		// canvas_cascade_anchor=viewport the result depends on where it stopped
+		if (m->canvas_precompute_stale)
+			canvas_precompute_note(m);
 		return false;
+	}
 
 	// rigid is right for a plain camera move
 	// wrong while a layout change eases in because no per window animation
