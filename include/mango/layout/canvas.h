@@ -69,6 +69,8 @@ void canvas_select_clear(void);
 void canvas_select_press(bool on_empty_canvas, double x, double y);
 void canvas_select_release(double x, double y);
 void canvas_group_follow(Client *c, double dx, double dy, bool glide);
+// the other selected windows follow c to its new tags and by dx dy
+void canvas_group_retag(Client *c, uint32_t old_tags, double dx, double dy);
 
 // pans the camera by a canvas space delta
 void canvas_pan(Monitor *m, double dx, double dy);

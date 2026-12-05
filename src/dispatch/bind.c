@@ -1511,6 +1511,8 @@ int32_t tag_silent(const Arg *arg) {
 	target_client->tags =
 		(arg->ui & TAG0_MASK) ? TAG0_MASK : (arg->ui & TAGMASK);
 	canvas_client_tags_changed(target_client, old_tags);
+	if (target_client->tags != old_tags)
+		canvas_group_retag(target_client, old_tags, 0.0, 0.0);
 	client_reparent_group(target_client);
 	wl_list_for_each(fc, &server.clients, link) {
 		if (fc && fc != target_client && target_client->tags & fc->tags &&

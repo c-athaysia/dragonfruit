@@ -356,6 +356,9 @@ void wsov_cancel_drag(void) {
 	if (wsov.mon)
 		wsov_drag_reframe(0);
 	wsov_hide_drop_indicator();
+	if (wsov.selecting)
+		canvas_drop_preview_hide();
+	wsov.selecting = false;
 	wsov_restore_drag_floating();
 	wsov_destroy_drag_live();
 	if (restore_layout && wsov.mon)
@@ -1377,10 +1380,13 @@ void wsov_finish_drop(double x, double y) {
 		c->wsov_ov_y = ov_y;
 		c->wsov_ov_shown = true;
 		reframed_tag = 0; // the recapture frames it for real
+		double moved_x = canvas_x - c->canvas_geom.x;
+		double moved_y = canvas_y - c->canvas_geom.y;
 		c->canvas_geom.x = canvas_x;
 		c->canvas_geom.y = canvas_y;
 		c->canvas_placed = true;
 		canvas_client_tags_changed(c, old_tags);
+		canvas_group_retag(c, old_tags, moved_x, moved_y);
 	} else if (over_client) {
 		client_drag_place_tile_on(c, over_client);
 	}

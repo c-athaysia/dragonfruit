@@ -137,6 +137,17 @@ These keep a window on the canvas, where Mango's `movewin` makes it float. A
 floating window takes the same numbers as screen pixels. Nothing happens while
 an overview is open.
 
+## Selections across tags
+
+The selectbox bind (`canvas_select`, or the move bind off a window) also works
+in the workspace overview, on the preview it starts in. A click without a drag
+clears the selection. A `canvas_select` in `key_mode=workspace_overview` starts
+even on top of a window.
+
+When a selected window changes tag, by `tag`, `tagsilent`, a drag in the
+workspace overview or a tag switch during a drag, the other selected windows of
+its tag go with it and keep their places relative to it.
+
 ## Where a bind works
 
 `canvas_bind_on` limits the binds after it, until the next `canvas_bind_on`:

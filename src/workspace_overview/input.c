@@ -118,9 +118,94 @@ void wsov_sloppy_focus_at(double x, double y) {
 		wsov.scroller_focus_lock = true;
 }
 
+/* The canvas selectbox over one workspace preview. */
+static void wsov_redraw_selection(struct wsov_cell *cell) {
+	wsov_render_cell(cell, wsov_output_scale());
+	wsov_layout_live_projection();
+	wlr_output_schedule_frame(wsov.mon->wlr_output);
+}
+
+static void wsov_selectbox_motion(double x, double y) {
+	struct wsov_cell *cell = wsov_cell_for_tag(wsov.source_tag);
+	if (!cell)
+		return;
+	if (fabs(x - wsov.drag_start_x) >= 2 || fabs(y - wsov.drag_start_y) >= 2)
+		wsov.moved = true;
+	if (!wsov.moved)
+		return;
+	struct wlr_box band = {
+		.x = (int)lround(fmin(x, wsov.drag_start_x)) - wsov.mon->m.x,
+		.y = (int)lround(fmin(y, wsov.drag_start_y)) - wsov.mon->m.y,
+		.width = (int)lround(fabs(x - wsov.drag_start_x)),
+		.height = (int)lround(fabs(y - wsov.drag_start_y)),
+	};
+	struct wlr_box global = band;
+	global.x += wsov.mon->m.x;
+	global.y += wsov.mon->m.y;
+	if (band.width >= 2 && band.height >= 2)
+		canvas_wsov_drop_show(server.layers[LyrSpecialOverlay], global,
+							  cell->canvas_zoom);
+
+	bool changed = false;
+	for (int i = 0; i < cell->item_count; i++) {
+		struct wsov_item *item = &cell->items[i];
+		Client *c = item->client;
+		if (item->is_snapshot || !c || !ISFAKETILED(c) || !c->canvas_placed)
+			continue;
+		struct wlr_box b = wsov_item_display_box(cell, item), common;
+		bool hit = config.canvas_select_mode == CANVAS_SELECT_CONTAIN
+					   ? b.x >= band.x && b.y >= band.y &&
+							 b.x + b.width <= band.x + band.width &&
+							 b.y + b.height <= band.y + band.height
+					   : wlr_box_intersection(&common, &b, &band);
+		if (hit != c->canvas_selected) {
+			c->canvas_selected = hit;
+			client_update_border_color(c);
+			changed = true;
+		}
+	}
+	if (changed)
+		wsov_redraw_selection(cell);
+}
+
+static void wsov_selectbox_end(void) {
+	canvas_drop_preview_hide();
+	wsov.selecting = false;
+	wsov.pressed = false;
+	/* A click without a drag clears the selection, as on the canvas. */
+	if (!wsov.moved) {
+		canvas_select_clear();
+		for (int i = 0; i < wsov.cell_count; i++)
+			wsov_redraw_selection(&wsov.cells[i]);
+	}
+	wsov.moved = false;
+}
+
+static bool wsov_selectbox_start(uint32_t button) {
+	struct wsov_cell *cell =
+		wsov_hit_cell_at(server.cursor->x, server.cursor->y);
+	if (!cell)
+		return false;
+	wsov.selecting = true;
+	wsov.pressed = true;
+	wsov.moved = false;
+	wsov.has_drag_client = false;
+	wsov.drag_client = NULL;
+	wsov.press_button = button;
+	wsov.source_tag = cell->tag;
+	wsov.drag_start_x = (int)lround(server.cursor->x);
+	wsov.drag_start_y = (int)lround(server.cursor->y);
+	return true;
+}
+
 static void wsov_handle_motion_impl(double x, double y) {
 	if (!workspace_overview_is_active_on(wsov.mon) || wsov.closing)
 		return;
+
+	if (wsov.selecting && wsov.pressed) {
+		wsov_selectbox_motion(x, y);
+		return;
+	}
 
 	if (wsov_set_target_from_point(x, y)) {
 		wsov_refresh_target_selection();
@@ -162,6 +247,7 @@ static void wsov_begin_press(uint32_t button,
 	struct wsov_item *item =
 		wsov_item_at(cell, server.cursor->x, server.cursor->y);
 
+	wsov.selecting = false;
 	wsov.press_button = button;
 	wsov.drop_mode = drop_mode;
 	wsov_hide_drop_indicator();
@@ -234,6 +320,15 @@ wsov_handle_button_impl(const struct wlr_pointer_button_event *event) {
 		if (ran || input_modal_has_binds(MODAL_BIND_MOUSE))
 			return true;
 
+		/* The canvas selectbox bind draws it here too. */
+		struct wsov_cell *cell =
+			wsov_hit_cell_at(server.cursor->x, server.cursor->y);
+		if (pointer_selectbox_bound(
+				event->button,
+				wsov_item_at(cell, server.cursor->x, server.cursor->y)) &&
+			wsov_selectbox_start(event->button))
+			return true;
+
 		if (event->button == BTN_RIGHT)
 			wsov_kill_at_pointer();
 		else if (event->button == BTN_LEFT)
@@ -242,6 +337,13 @@ wsov_handle_button_impl(const struct wlr_pointer_button_event *event) {
 	}
 
 	if (event->state == WL_POINTER_BUTTON_STATE_RELEASED) {
+		if (wsov.selecting && wsov.pressed) {
+			if (event->button == wsov.press_button)
+				wsov_selectbox_end();
+			server.cursor_mode = CurNormal;
+			return true;
+		}
+
 		bool ends_press =
 			wsov.pressed
 				? !wsov.press_button || event->button == wsov.press_button
@@ -371,6 +473,16 @@ int32_t workspace_overview_kill(const Arg *arg) {
 		wsov_kill_at_pointer();
 	wsov_leave_state(previous);
 	return 0;
+}
+
+/* canvas_select from a key_mode=workspace_overview mousebind. */
+void workspace_overview_selectbox_begin(void) {
+	struct wsov_state *previous;
+	if (wsov_dispatch_enter(
+			monitor_at_point(server.cursor->x, server.cursor->y), &previous) &&
+		wsov.event_button)
+		wsov_selectbox_start(wsov.event_button);
+	wsov_leave_state(previous);
 }
 
 /* From a mousebind, the release of that button ends the press. */

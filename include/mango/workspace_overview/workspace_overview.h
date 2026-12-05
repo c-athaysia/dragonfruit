@@ -18,6 +18,8 @@ void workspace_overview_gesture_set_progress(Monitor *m, double progress);
 void workspace_overview_gesture_finish(Monitor *m, bool closing);
 void workspace_overview_gesture_cancel(Monitor *m, bool closing);
 
+// canvas_select run by a mousebind inside the overview
+void workspace_overview_selectbox_begin(void);
 bool workspace_overview_handle_button(
 	const struct wlr_pointer_button_event *event);
 bool workspace_overview_handle_axis(const struct wlr_pointer_axis_event *event);
