@@ -1113,11 +1113,13 @@ void mango_overview_input_barrier_end(Monitor *m) {
 // drag a box and the command opens its window in it
 // from a mousebind the press that ran it starts the box, from a key it arms
 // and the next left click starts it, any other click or the bind again cancels
+// canvas_dragspawn_on picks the button and always arms, for launchers and IPC
 // the window is matched by pid so the command or a child of it has to open it
 // a client that hands the window to a running server like footclient is not
 // matched and opens where canvas_placement puts it
 static struct {
 	char *cmd;		   // set while armed or dragging
+	uint32_t button;   // the button that draws the box
 	Monitor *m;		   // set while dragging
 	double ax, ay;	   // press point, canvas units so a pan keeps it in place
 	double x, y, w, h; // the box in canvas units, w 0 while it is only a click
@@ -1302,9 +1304,12 @@ static bool canvas_dragspawn_take(Client *c, Monitor *m) {
 }
 
 int32_t canvas_dragspawn(const Arg *arg) {
+	// canvas_dragspawn_on names its button and always waits for the next press
+	bool named = arg->ui != 0;
 	if (dsp.cmd) {
 		dragspawn_stop(); // the bind again cancels
-		return 0;
+		if (!named)
+			return 0; // a named call replaces what was pending
 	}
 	Monitor *m = server.selected_monitor;
 	if (!arg->v || !*arg->v || !m || !canvas_active(m) || m->canvas_overview ||
@@ -1316,7 +1321,8 @@ int32_t canvas_dragspawn(const Arg *arg) {
 	dsp.cmd = strdup(arg->v);
 	if (!dsp.cmd)
 		return 0;
-	if (pressed) {
+	dsp.button = named ? arg->ui : BTN_LEFT;
+	if (pressed && !named) {
 		if (!dragspawn_begin(server.cursor->x, server.cursor->y))
 			dragspawn_stop();
 		return 0;
@@ -1331,7 +1337,7 @@ int32_t canvas_dragspawn(const Arg *arg) {
 bool canvas_dragspawn_press(uint32_t button) {
 	if (!dsp.cmd || dsp.m)
 		return false;
-	if (button != BTN_LEFT ||
+	if (button != dsp.button ||
 		!dragspawn_begin(server.cursor->x, server.cursor->y))
 		dragspawn_stop();
 	return true;

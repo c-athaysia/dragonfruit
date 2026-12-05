@@ -83,6 +83,7 @@ Bind these like any other dispatch.
 | Dispatch | Arguments | |
 |---|---|---|
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
+| `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it always waits for the next press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...), even when a button is held. Another button cancels. A second call replaces the pending command. For launchers and `dfmsg` |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
 | `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `mousebind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
 | `canvas_pinch_zoom` | — | For a `gesturebind` on a pinch with direction `alldir`: zoom follows the fingers, and moving them while pinching pans |
@@ -94,6 +95,30 @@ Bind these like any other dispatch.
 | `canvas_overview` | — | Toggle the compressed overview, then click a window to go to it |
 | `canvas_jump` | — | The same overview with a letter on each window. Press a letter or click a window to go to it, `Escape` to leave. `togglejump` does the same on the canvas |
 | `canvas_cascade` | — | Tidy everything on the current tag into a grid |
+
+## Dragspawn from a launcher
+
+`fuzzel` can hand the app you pick to `canvas_dragspawn_on`, so you then draw
+where it opens. Save this as `~/.config/fuzzel/dragspawn-launch` and make it
+executable:
+
+```sh
+#!/bin/sh
+# quote every argument for the compositor's word splitting
+cmd=
+for a; do
+	cmd="$cmd '$(printf %s "$a" | sed "s/'/'\\\\''/g")'"
+done
+exec dfmsg dispatch "canvas_dragspawn_on,${DRAGSPAWN_BUTTON:-btn_left},$cmd"
+```
+
+Then point a fuzzel config at it, and bind `fuzzel --config` with that file:
+
+```ini
+include=~/.config/fuzzel/fuzzel.ini
+[main]
+launch-prefix=/home/you/.config/fuzzel/dragspawn-launch
+```
 
 ## Trackpad gestures
 

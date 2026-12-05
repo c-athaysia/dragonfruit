@@ -894,6 +894,14 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		char *values[] = {arg_value, arg_value2, arg_value3, arg_value4,
 						  arg_value5};
 		(*arg).v = combine_args_until_empty(values, 5);
+	} else if (strcmp(func_name, "canvas_dragspawn_on") == 0) {
+		uint32_t button = parse_button(arg_value);
+		if (button != 0 && button != UINT32_MAX) {
+			func = canvas_dragspawn;
+			(*arg).ui = button;
+			char *values[] = {arg_value2, arg_value3, arg_value4, arg_value5};
+			(*arg).v = combine_args_until_empty(values, 4);
+		}
 	} else if (strcmp(func_name, "canvas_center_window") == 0) {
 		func = canvas_center_window;
 	} else if (strcmp(func_name, "canvas_reset_camera") == 0) {
