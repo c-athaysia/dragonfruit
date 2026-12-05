@@ -523,10 +523,16 @@ bool pack_place_cluster(const pack_rect *r, int n, double w, double h,
 	enum { MAXC = 4096 };
 	if (n <= 0 || n >= PACK_MAX)
 		return false;
-	static _Thread_local double cx[MAXC], cy[MAXC];
-	int nc = candidates(r, n, w, h, gx, gy, -1, cx, cy, MAXC);
-	if (nc == 0)
+	// scratch is per call: a _Thread_local array put its size in the TLS of
+	// every thread, the gpu driver's too
+	double *cx = malloc(sizeof(double) * 2 * MAXC), *cy = cx + MAXC;
+	if (!cx)
 		return false;
+	int nc = candidates(r, n, w, h, gx, gy, -1, cx, cy, MAXC);
+	if (nc == 0) {
+		free(cx);
+		return false;
+	}
 	pack_rect t[PACK_MAX];
 	memcpy(t, r, sizeof(pack_rect) * n);
 	double best = INFINITY, best_d = INFINITY;
@@ -542,6 +548,7 @@ bool pack_place_cluster(const pack_rect *r, int n, double w, double h,
 			*oy = cy[c];
 		}
 	}
+	free(cx);
 	return true;
 }
 
@@ -551,10 +558,15 @@ bool pack_place_compact(const pack_rect *r, int n, double w, double h,
 	enum { MAXC = 4096 };
 	if (n <= 0 || n + 1 >= PACK_MAX)
 		return false;
-	static _Thread_local double cx[MAXC], cy[MAXC], nx[MAXC], ny[MAXC];
-	int nc = candidates(r, n, w, h, gx, gy, -1, cx, cy, MAXC);
-	if (nc == 0)
+	double *cx = malloc(sizeof(double) * 4 * MAXC), *cy = cx + MAXC,
+		   *nx = cx + 2 * MAXC, *ny = cx + 3 * MAXC;
+	if (!cx)
 		return false;
+	int nc = candidates(r, n, w, h, gx, gy, -1, cx, cy, MAXC);
+	if (nc == 0) {
+		free(cx);
+		return false;
+	}
 	pack_rect t[PACK_MAX];
 	memcpy(t, r, sizeof(pack_rect) * n);
 	double best2 = INFINITY, best1 = INFINITY, best_d = INFINITY;
@@ -583,6 +595,7 @@ bool pack_place_compact(const pack_rect *r, int n, double w, double h,
 			*oy = cy[c];
 		}
 	}
+	free(cx);
 	return true;
 }
 
@@ -648,7 +661,9 @@ bool pack_avoid(const pack_rect *moving, int k, const pack_rect *fixed, int f,
 	if (clears(moving, k, fixed, f, sep, 0, 0))
 		return true;
 	enum { MAXS = 2 * PACK_MAX * PACK_MAX };
-	static _Thread_local double xs[MAXS], ys[MAXS];
+	double *xs = malloc(sizeof(double) * 2 * MAXS), *ys = xs + MAXS;
+	if (!xs)
+		return false;
 	int nx = 0, ny = 0;
 	for (int i = 0; i < k && i < PACK_MAX; i++)
 		for (int j = 0; j < f && j < PACK_MAX; j++) {
@@ -680,6 +695,7 @@ bool pack_avoid(const pack_rect *moving, int k, const pack_rect *fixed, int f,
 			if (d < best && clears(moving, k, fixed, f, sep, xs[i], ys[j]))
 				best = d, *dx = xs[i], *dy = ys[j];
 		}
+	free(xs);
 	return isfinite(best);
 }
 
@@ -690,10 +706,14 @@ bool pack_reframe(const pack_rect *r, int n, double w, double h, double gx,
 	enum { MAXC = 4096 };
 	if (n <= 0 || n >= PACK_MAX || base.z <= 0.0 || sw <= 0.0 || sh <= 0.0)
 		return false;
-	static _Thread_local double cx[MAXC], cy[MAXC];
-	int nc = candidates(r, n, w, h, gx, gy, -1, cx, cy, MAXC);
-	if (nc == 0)
+	double *cx = malloc(sizeof(double) * 2 * MAXC), *cy = cx + MAXC;
+	if (!cx)
 		return false;
+	int nc = candidates(r, n, w, h, gx, gy, -1, cx, cy, MAXC);
+	if (nc == 0) {
+		free(cx);
+		return false;
+	}
 	// the spot whose centre is nearest the window's centre
 	int best = 0;
 	double best_d = INFINITY;
@@ -704,6 +724,7 @@ bool pack_reframe(const pack_rect *r, int n, double w, double h, double gx,
 	}
 	double qx = cx[best], qy = cy[best];
 	*spot_x = qx, *spot_y = qy;
+	free(cx);
 
 	// margin is a share of the windows' span with the spot, on each side
 	double lox = qx, loy = qy, hix = qx + w, hiy = qy + h;
