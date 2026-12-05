@@ -181,6 +181,28 @@ static bool canvas_spot_free(Monitor *m, Client *skip, double x, double y,
 }
 
 static bool canvas_dragspawn_take(Client *c, Monitor *m);
+static void canvas_clamp_size(Client *c, double *w, double *h);
+
+// above 1 is canvas units, up to 1 is a share of the usable screen at 100%.
+// unset is half of what is in view, which grows as you zoom out
+static double canvas_spawn_axis(double set, double screen, double z) {
+	double v = set > 1.0 ? set : set > 0.0 ? set * screen : screen / z / 2.0;
+	return fmax((double)(int32_t)v, 1.0);
+}
+
+void canvas_spawn_size(Client *c, Monitor *m, double *w, double *h) {
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	// a window_rule beats the global keys, each axis on its own
+	double sw = c && c->canvas_rule_width > 0.0f ? c->canvas_rule_width
+												 : config.canvas_spawn_width;
+	double sh = c && c->canvas_rule_height > 0.0f ? c->canvas_rule_height
+												  : config.canvas_spawn_height;
+	*w = canvas_spawn_axis(sw, m->w.width, z);
+	*h = canvas_spawn_axis(sh, m->w.height, z);
+	// a chosen size the app refuses would leave canvas_resize_pending waiting
+	if (c && (sw > 0.0 || sh > 0.0))
+		canvas_clamp_size(c, w, h);
+}
 
 void canvas_seed_client(Client *c, Monitor *m) {
 	if (!c || !m)
@@ -189,15 +211,11 @@ void canvas_seed_client(Client *c, Monitor *m) {
 		return;
 
 	// size for a new window
-	// placeholder c->geom is the whole screen so use half the viewport instead
+	// placeholder c->geom is the whole screen so it cant come from there
 	// clients that need their own size float and arent laid out here
-	double z = m->zoom > 0.0 ? m->zoom : 1.0;
-	int32_t w = (int32_t)((double)m->w.width / z / 2.0);
-	int32_t h = (int32_t)((double)m->w.height / z / 2.0);
-	if (w < 1)
-		w = 1;
-	if (h < 1)
-		h = 1;
+	double dw, dh;
+	canvas_spawn_size(c, m, &dw, &dh);
+	int32_t w = (int32_t)dw, h = (int32_t)dh;
 	// client still has the old size so canvas() must not learn from it until it
 	// catches up
 	c->canvas_resize_pending = true;

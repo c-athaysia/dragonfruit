@@ -55,23 +55,13 @@ static uint64_t mix(uint64_t h, double v) {
 	return h;
 }
 
-static void seed_size(Monitor *m, double *w, double *h) {
-	// has to match canvas_seed_client, half the viewport in canvas units
-	double z = m->zoom > 0.0 ? m->zoom : 1.0;
-	*w = (double)(int32_t)((double)m->w.width / z / 2.0);
-	*h = (double)(int32_t)((double)m->w.height / z / 2.0);
-	if (*w < 1)
-		*w = 1;
-	if (*h < 1)
-		*h = 1;
-}
-
 static void snapshot(Monitor *m, Client *exclude, pc_snapshot *s) {
 	s->mon = m;
 	s->n = canvas_cluster(m, exclude, s->ids, s->r);
 	s->gx = server.enable_gaps ? m->gappih : 0;
 	s->gy = server.enable_gaps ? m->gappiv : 0;
-	seed_size(m, &s->seed_w, &s->seed_h);
+	// the usual size, a window with its own rule size misses and searches live
+	canvas_spawn_size(NULL, m, &s->seed_w, &s->seed_h);
 	s->mode = config.canvas_placement;
 	s->scope = config.canvas_cascade_scope;
 	if (s->scope == CANVAS_SCOPE_CLUSTER)

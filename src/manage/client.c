@@ -1833,6 +1833,11 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 			c->iscustom_scroller_proportion_single = 1;
 		}
 
+		if (r->canvas_width > 0)
+			c->canvas_rule_width = r->canvas_width;
+		if (r->canvas_height > 0)
+			c->canvas_rule_height = r->canvas_height;
+
 		// set geometry of floating client
 
 		if (r->width > 1)
@@ -2335,6 +2340,8 @@ void init_client_properties(Client *c) {
 	c->scroller_proportion_single = 0.0f;
 	c->float_geom.width = 0;
 	c->float_geom.height = 0;
+	c->canvas_rule_width = 0;
+	c->canvas_rule_height = 0;
 	c->float_geom.x = 0;
 	c->float_geom.y = 0;
 	c->scroller_stack_proportion = 0.0f;

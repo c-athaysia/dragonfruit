@@ -18,6 +18,9 @@ void canvas(Monitor *m);
 // is this monitors current tag on the canvas layout
 bool canvas_active(Monitor *m);
 
+// size a new window gets, c is NULL for the usual size with no window_rule
+void canvas_spawn_size(Client *c, Monitor *m, double *w, double *h);
+
 // gives a client its first canvas spot, centred in the viewport
 void canvas_seed_client(Client *c, Monitor *m);
 

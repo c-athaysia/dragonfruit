@@ -82,6 +82,8 @@ struct Client {
 	// learning stops and the stored size gets pushed instead until the client
 	// matches again
 	bool canvas_resize_pending;
+	// window_rule canvas_width and canvas_height, 0 if the rules set none
+	float canvas_rule_width, canvas_rule_height;
 	struct wlr_box canvas_wsov_geom; // real geom while wsov previews zoom it
 	// overview-space spot a wsov preview last drew it at, reframes glide from it
 	double wsov_ov_x, wsov_ov_y;
