@@ -42,6 +42,11 @@ eselect repository enable guru
 emerge --sync guru
 ```
 
+The `scenefx` USE flag is on by default. To build without scenefx, set
+`USE=-scenefx` for `gui-wm/dragonfruit`, then you can skip ::guru. The flag is
+only in the live ebuild and in releases made after it. Older release ebuilds
+always need scenefx.
+
 **2. Add the overlay and sync it**
 
 ```bash
