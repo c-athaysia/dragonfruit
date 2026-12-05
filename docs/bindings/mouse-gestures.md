@@ -68,7 +68,12 @@ gesturebind=MODIFIERS,DIRECTION,FINGERS,COMMAND,PARAMETERS
 ```
 
 - **Direction**: `up`, `down`, `left`, `right`, `inward`, `outward`, or `alldir` for any
-- **Fingers**: `3` or `4` for swipes, `2` or more for pinches
+- **Fingers**: `2`, `3` or `4` for swipes, `2` or more for pinches. A
+  two-finger swipe is the trackpad's scroll: it runs a `gesturebind` when one
+  matches and scrolls the client otherwise
+
+> **Info:** Use `gesturebind` for all finger gestures. Do not use `axisbind`
+> for trackpad gestures.
 
 > **Info:** Gestures require proper trackpad configuration. See [Input Devices](../configuration/input.md) for trackpad settings like `tap_to_click` and `trackpad_disable_while_typing`.
 
@@ -111,6 +116,10 @@ Set `gesture_live=0` to disable previews and act only on release.
 ### Examples
 
 ```ini
+# 2-finger: Window focus while holding the modifier
+gesturebind=SUPER,left,2,focusdir,left
+gesturebind=SUPER,right,2,focusdir,right
+
 # 3-finger: Window focus
 gesturebind=none,left,3,focusdir,left
 gesturebind=none,right,3,focusdir,right

@@ -539,13 +539,16 @@ handle_cursor_axis(struct wl_listener *listener, void *data) {
 		adir = event->delta > 0 ? AxisRight : AxisLeft;
 
 	/* Binds in the key_mode of an open view run before all other binds.
-	 * A trackpad scroll never runs an axisbind. */
+	 * A trackpad scroll never runs an axisbind, it can run a two-finger
+	 * gesturebind instead. */
 	if (!is_trackpad && pointer_run_axisbinds(event, mods, adir, true))
 		return;
 	if (CLEANMASK(mods) == 0 && workspace_overview_handle_axis(event)) {
 		return;
 	}
 	if (!is_trackpad && pointer_run_axisbinds(event, mods, adir, false))
+		return;
+	if (is_trackpad && pointer_process_trackpad_axis(event))
 		return;
 
 	target_scroll_factor =
