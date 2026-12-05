@@ -219,6 +219,11 @@ void canvas_precompute_note(Monitor *m) {
 	m->canvas_precompute_stale = false;
 	pc_snapshot s;
 	snapshot(m, NULL, &s);
+	// one window or none has one layout and a live search for the next spot
+	// is instant. every lookup checks the signature and searches live on a
+	// miss. at startup this also keeps the worker thread from being made
+	if (s.n <= 1)
+		return;
 	if (s.mon == pc_last_sent.mon && s.place_sig == pc_last_sent.place_sig)
 		return;
 	pc_last_sent = s;
