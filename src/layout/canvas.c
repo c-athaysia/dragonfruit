@@ -379,31 +379,54 @@ int32_t canvas_cascade(const Arg *arg) {
 	if (config.canvas_cascade_anchor == CANVAS_ANCHOR_VIEWPORT)
 		ccx = vcx, ccy = vcy;
 	double dx = ccx - (x0 + x1) / 2, dy = ccy - (y0 + y1) / 2;
-	for (int i = 0; i < n; i++)
-		r[i].x += dx, r[i].y += dy;
 
-	// a repacked cluster can change shape and hit a neighbour
-	// keep every other window a cluster distance away
-	// move the repacked one the smallest amount that does it
-	if (!everything) {
-		pack_rect fixed[64];
-		int f = 0;
+	// every other window, to keep clear of
+	pack_rect fixed[64];
+	int f = 0;
+	if (!everything)
 		for (int i = 0; i < na; i++)
 			if (lab[i] != lab[focus])
 				fixed[f++] = ra[i];
-		double ax, ay;
-		if (pack_avoid(r, n, fixed, f, canvas_cluster_reach(m) + 1.0, &ax, &ay))
-			for (int i = 0; i < n; i++)
-				r[i].x += ax, r[i].y += ay;
-	}
-	// windows of one size are interchangeable so each goes to the nearest of
-	// their slots overall, measured from where they are drawn now
-	pack_rect from[64];
+
+	// travel is measured from where each window is drawn now
+	pack_rect from[64], packed[64];
 	for (int i = 0; i < n; i++) {
-		from[i] = r[i];
+		packed[i] = from[i] = r[i];
 		canvas_layout_pos(m, list[i], &from[i].x, &from[i].y);
 	}
-	pack_match_shortest(r, from, n);
+
+	// the packing mirrored left to right, top to bottom or both is just as
+	// tight so take whichever moves the windows least, as packed wins a tie
+	double best = INFINITY;
+	for (int mirror = 0; mirror < 4; mirror++) {
+		pack_rect t[64];
+		for (int i = 0; i < n; i++) {
+			t[i] = packed[i];
+			if (mirror & 1)
+				t[i].x = x0 + x1 - t[i].x - t[i].w;
+			if (mirror & 2)
+				t[i].y = y0 + y1 - t[i].y - t[i].h;
+			t[i].x += dx, t[i].y += dy;
+		}
+		// a repacked cluster can change shape and hit a neighbour
+		// keep every other window a cluster distance away
+		// move the repacked one the smallest amount that does it
+		double ax, ay;
+		if (!everything &&
+			pack_avoid(t, n, fixed, f, canvas_cluster_reach(m) + 1.0, &ax, &ay))
+			for (int i = 0; i < n; i++)
+				t[i].x += ax, t[i].y += ay;
+		// windows of one size are interchangeable so each goes to the nearest
+		// of their slots overall
+		pack_match_shortest(t, from, n);
+		double travel = 0.0;
+		for (int i = 0; i < n; i++)
+			travel += hypot(t[i].x - from[i].x, t[i].y - from[i].y);
+		if (travel < best - 1e-6) {
+			best = travel;
+			memcpy(r, t, sizeof(pack_rect) * n);
+		}
+	}
 
 	for (int i = 0; i < n; i++) {
 		// glide from wherever its drawn now even mid glide
