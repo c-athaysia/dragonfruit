@@ -678,7 +678,7 @@ static int32_t keyboard_run_keybindings(uint32_t state, bool is_locked,
 			  (keycode == k->keysymcode.keycode.keycode1 ||
 			   keycode == k->keysymcode.keycode.keycode2 ||
 			   keycode == k->keysymcode.keycode.keycode3))) &&
-			k->func) {
+			k->func && canvas_bind_on_matches(k->canvas_on)) {
 			*matched = true;
 
 			/* A "n" binding fires once per press: ignore key repeat events.

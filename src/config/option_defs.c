@@ -199,7 +199,21 @@ static void set_bezier_curve(AnimationCurve *curve, double x1, double y1,
 }
 
 bool parse_option(Config *config, char *key, char *value, int line_number) {
-	if (strcmp(key, "key_mode") == 0) {
+	if (strcmp(key, "canvas_bind_on") == 0) {
+		if (strcmp(value, "everywhere") == 0) {
+			config->canvas_bind_on = CANVAS_BIND_EVERYWHERE;
+		} else if (strcmp(value, "canvas") == 0) {
+			config->canvas_bind_on = CANVAS_BIND_CANVAS;
+		} else if (strcmp(value, "window") == 0) {
+			config->canvas_bind_on = CANVAS_BIND_WINDOW;
+		} else {
+			mango_error(false, WLR_ERROR,
+						"Invalid canvas_bind_on, want canvas, window or "
+						"everywhere: \033[1m\033[31m%s\033[0m\n",
+						value);
+			return false;
+		}
+	} else if (strcmp(key, "key_mode") == 0) {
 		snprintf(config->keymode, sizeof(config->keymode), "%.27s", value);
 	} else if (strcmp(key, "animations") == 0) {
 		config->animations = atoi(value);
@@ -2244,6 +2258,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 
 		KeyBinding *binding = &config->key_bindings[config->key_bindings_count];
 		memset(binding, 0, sizeof(KeyBinding));
+		binding->canvas_on = config->canvas_bind_on;
 		binding->line_number = line_number;
 		binding->file_index = config_current_file_index();
 
@@ -2341,6 +2356,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		MouseBinding *binding =
 			&config->mouse_bindings[config->mouse_bindings_count];
 		memset(binding, 0, sizeof(MouseBinding));
+		binding->canvas_on = config->canvas_bind_on;
 		set_binding_keymode(config, binding->mode, &binding->iscommonmode,
 							&binding->isdefaultmode);
 		binding->line_number = line_number;
@@ -2427,6 +2443,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		AxisBinding *binding =
 			&config->axis_bindings[config->axis_bindings_count];
 		memset(binding, 0, sizeof(AxisBinding));
+		binding->canvas_on = config->canvas_bind_on;
 		set_binding_keymode(config, binding->mode, &binding->iscommonmode,
 							&binding->isdefaultmode);
 		binding->line_number = line_number;
@@ -2584,6 +2601,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		GestureBinding *binding =
 			&config->gesture_bindings[config->gesture_bindings_count];
 		memset(binding, 0, sizeof(GestureBinding));
+		binding->canvas_on = config->canvas_bind_on;
 		set_binding_keymode(config, binding->mode, &binding->iscommonmode,
 							&binding->isdefaultmode);
 		binding->line_number = line_number;

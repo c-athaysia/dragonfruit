@@ -13,6 +13,7 @@
 #include "mango/layout/canvas_precompute.h"
 #include "mango/layout/layout.h"
 #include "mango/manage/client.h"
+#include "mango/manage/layer.h"
 #include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
@@ -24,6 +25,7 @@
 #include <unistd.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_xcursor_manager.h>
@@ -999,8 +1001,7 @@ static void canvas_to_plane(Monitor *m, double x, double y, double *px,
 
 bool canvas_select_begin(double x, double y) {
 	Monitor *m = monitor_at_point(x, y);
-	if (!config.canvas_select_enabled || !m || !canvas_active(m) ||
-		m->canvas_overview)
+	if (!m || !canvas_active(m) || m->canvas_overview)
 		return false;
 	sel.m = m;
 	canvas_to_plane(m, x, y, &sel.x0, &sel.y0);
@@ -1088,6 +1089,34 @@ void canvas_select_release(double x, double y) {
 	if (click.armed && fabs(x - click.x) < 3 && fabs(y - click.y) < 3)
 		canvas_select_clear();
 	click.armed = false;
+}
+
+// a bound selectbox, drawn by the button that ran it, so only from a press
+int32_t canvas_select(const Arg *arg) {
+	(void)arg;
+	if (server.cursor_mode == CurPressed)
+		canvas_select_begin(server.cursor->x, server.cursor->y);
+	return 0;
+}
+
+// empty canvas is nothing under the pointer or only the wallpaper, a bar or
+// panel is neither canvas nor window
+bool canvas_bind_on_matches(uint8_t on) {
+	if (on == CANVAS_BIND_EVERYWHERE)
+		return true;
+	struct wlr_surface *surface = NULL;
+	Client *c = NULL, *hc = NULL;
+	LayerSurface *hl = NULL;
+	MangoBarDecoration *bar = NULL;
+	node_at_point(server.cursor->x, server.cursor->y, &surface, &c, NULL, &bar,
+				  NULL, NULL);
+	toplevel_from_wlr_surface(surface, &hc, &hl);
+	bool window = c || hc || (bar && bar->node_data);
+	if (on == CANVAS_BIND_WINDOW)
+		return window;
+	return !window && !bar &&
+		   (!hl || hl->layer_surface->current.layer ==
+					   ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND);
 }
 
 // upstream's overview input barrier, its old overview module is gone here

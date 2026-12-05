@@ -181,6 +181,9 @@ typedef struct {
 	bool unresolved;
 } KeySymCode;
 
+// where the pointer has to be for a bind, canvas_bind_on
+enum { CANVAS_BIND_EVERYWHERE, CANVAS_BIND_CANVAS, CANVAS_BIND_WINDOW };
+
 typedef struct {
 	uint32_t mod;
 	KeySymCode keysymcode;
@@ -196,6 +199,7 @@ typedef struct {
 	bool isnorepeat;
 	int line_number;
 	int file_index;
+	uint8_t canvas_on; // CANVAS_BIND_*
 } KeyBinding;
 
 typedef struct {
@@ -361,6 +365,7 @@ typedef struct {
 	bool isdefaultmode;
 	int line_number;
 	int file_index;
+	uint8_t canvas_on; // CANVAS_BIND_*
 } AxisBinding;
 
 typedef struct {
@@ -374,6 +379,7 @@ typedef struct {
 	bool isdefaultmode;
 	int line_number;
 	int file_index;
+	uint8_t canvas_on; // CANVAS_BIND_*
 } GestureBinding;
 
 typedef struct {
@@ -402,6 +408,7 @@ typedef struct {
 	bool isdefaultmode;
 	int line_number;
 	int file_index;
+	uint8_t canvas_on; // CANVAS_BIND_*
 } MouseBinding;
 
 typedef struct {
@@ -732,6 +739,7 @@ typedef struct {
 	char xkb_rules_options[128];
 
 	char keymode[28];
+	uint8_t canvas_bind_on; // CANVAS_BIND_* for the binds that follow
 
 	struct xkb_context *ctx;
 	struct xkb_keymap *keymap;

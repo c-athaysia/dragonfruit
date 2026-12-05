@@ -38,6 +38,10 @@ void canvas_note_focus(Client *c);
 int canvas_cluster_labels(Monitor *m, const pack_rect *r, int n, int *label);
 double canvas_cluster_reach(Monitor *m);
 bool canvas_select_begin(double x, double y);
+// canvas_select dispatch, the selectbox on any mousebind
+int32_t canvas_select(const Arg *arg);
+// is the pointer where a canvas_bind_on restricted bind wants it
+bool canvas_bind_on_matches(uint8_t on);
 void canvas_select_motion(double x, double y);
 void canvas_select_end(void);
 void canvas_select_clear(void);
