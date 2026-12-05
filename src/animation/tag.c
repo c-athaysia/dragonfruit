@@ -181,7 +181,6 @@ void set_arrange_hidden(Monitor *m, Client *c, bool want_animation) {
 	c->tag_visible = false;
 	bool wsov_active = workspace_overview_is_active_on(m);
 
-
 	if (wsov_active) {
 		c->animation.tagining = false;
 		c->animation.tagouting = false;

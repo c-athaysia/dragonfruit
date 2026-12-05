@@ -1,7 +1,7 @@
 #include "mango/config/internal.h"
 #include "mango/config/parse.h"
-#include "mango/layout/canvas.h"
 #include "mango/config/preset.h"
+#include "mango/layout/canvas.h"
 
 #include <ctype.h>
 #include <stdbool.h>

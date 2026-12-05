@@ -1,8 +1,8 @@
 #ifndef __ANIMATION_COMMON_H__
 #define __ANIMATION_COMMON_H__ 1
 
-#include "mango/config/parse.h"
 #include "mango/common/scenefx_compat.h"
+#include "mango/config/parse.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <wayland-server-core.h>

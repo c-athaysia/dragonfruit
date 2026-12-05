@@ -1,6 +1,6 @@
 #include "mango/input/seat.h"
-#include "mango/workspace_overview/workspace_overview_internal.h"
 #include "mango/layout/canvas.h"
+#include "mango/workspace_overview/workspace_overview_internal.h"
 
 struct wsov_state *wsov_current;
 
@@ -233,8 +233,8 @@ void wsov_close(uint32_t focus_tag, Client *focus_client) {
 	if (cell && cell->log_zoom > 0.0 && canvas_active(wsov.mon)) {
 		if (focus_client && ISFAKETILED(focus_client))
 			canvas_tag_camera_focus(wsov.mon, camera_tag, focus_client);
-		canvas_tag_camera(wsov.mon, camera_tag, &cell->real_cx,
-						  &cell->real_cy, &cell->real_zoom);
+		canvas_tag_camera(wsov.mon, camera_tag, &cell->real_cx, &cell->real_cy,
+						  &cell->real_zoom);
 		cell->canvas_blend = -1.0; // recompute at the new camera
 	}
 	wsov_apply_camera(wsov.progress);

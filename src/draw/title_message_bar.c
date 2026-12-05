@@ -1,4 +1,5 @@
 #include "mango/common/scene_node.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/draw/text-node.h"
 #include "mango/draw/title-message-bar.h"
@@ -6,7 +7,6 @@
 #include "mango/manage/monitor.h"
 #include "mango/switcher/switcher.h"
 #include <glib.h>
-#include "mango/common/scenefx_compat.h"
 #include <string.h>
 
 static char *title_message_bar_text(Client *c) {

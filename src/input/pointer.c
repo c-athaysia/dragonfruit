@@ -2,6 +2,7 @@
 #include "mango/animation/client.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/dispatch/bind.h"
@@ -21,7 +22,6 @@
 #include "mango/manage/tab.h"
 #include "mango/switcher/switcher.h"
 #include "mango/workspace_overview/workspace_overview.h"
-#include "mango/common/scenefx_compat.h"
 #include <wlr/backend/libinput.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_device.h>
@@ -179,8 +179,7 @@ pointer_follow_constraint_hint(struct wlr_pointer_constraint_v1 *constraint,
 	pointer_hint_x = lx;
 	pointer_hint_y = ly;
 	wlr_cursor_warp(server.cursor, NULL, lx, ly);
-	mango_seat_pointer_warp(constraint->seat,
-							constraint->current.cursor_hint.x,
+	mango_seat_pointer_warp(constraint->seat, constraint->current.cursor_hint.x,
 							constraint->current.cursor_hint.y);
 }
 
@@ -332,7 +331,8 @@ static void pointer_sync_active_constraint_at(double x, double y) {
 	/* Resolve the new target before a locked constraint can consume motion. */
 	struct wlr_surface *surface = NULL;
 	node_at_point(x, y, &surface, NULL, NULL, NULL, NULL, NULL);
-	if (!pointer_constraint_activation_allowed(server.active_constraint, surface))
+	if (!pointer_constraint_activation_allowed(server.active_constraint,
+											   surface))
 		pointer_deactivate_active_constraint();
 }
 
@@ -771,9 +771,8 @@ void handle_new_pointer_constraint(struct wl_listener *listener, void *data) {
 	LISTEN(&constraint->surface->events.commit, &pointer_constraint->commit,
 		   handle_pointer_constraint_commit);
 
-	bool pointer_match =
-		pointer_surface_roots_match(
-			constraint->surface, server.seat->pointer_state.focused_surface);
+	bool pointer_match = pointer_surface_roots_match(
+		constraint->surface, server.seat->pointer_state.focused_surface);
 	if (pointer_match &&
 		pointer_constraint_activation_allowed(
 			constraint, server.seat->pointer_state.focused_surface)) {
@@ -1585,8 +1584,8 @@ void pointer_focus(Client *c, struct wlr_surface *surface, double sx, double sy,
 		client_focus(c, 0);
 	}
 
-	if (server.active_constraint &&
-		!pointer_constraint_activation_allowed(server.active_constraint, surface))
+	if (server.active_constraint && !pointer_constraint_activation_allowed(
+										server.active_constraint, surface))
 		pointer_deactivate_active_constraint();
 
 	/* If surface is NULL, clear pointer focus */
@@ -1804,8 +1803,7 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		/* An interactive move/resize owns the pointer until its initiating
 		 * button is released. Do not let another button replace CurMove/
 		 * CurResize with CurPressed. */
-		if (server.cursor_mode == CurMove ||
-			server.cursor_mode == CurResize)
+		if (server.cursor_mode == CurMove || server.cursor_mode == CurResize)
 			return true;
 		// a canvas grab ends before this press overwrites its mode
 		canvas_grab_press(event->button);
@@ -1875,8 +1873,8 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		canvas_select_press(canvas_bind_on_matches(CANVAS_BIND_CANVAS),
 							server.cursor->x, server.cursor->y);
 		if (toplevel_from_wlr_surface(surface, &c, &l) >= 0) {
-			if (c && c->scene && c->scene->node.enabled &&
-				c->mon && !c->mon->canvas_overview && VISIBLEON(c, c->mon) &&
+			if (c && c->scene && c->scene->node.enabled && c->mon &&
+				!c->mon->canvas_overview && VISIBLEON(c, c->mon) &&
 				(!client_is_unmanaged(c) || client_wants_focus(c)))
 				client_focus(c, 1);
 

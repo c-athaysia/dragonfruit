@@ -1,10 +1,11 @@
 #include "mango/animation/client.h"
 #include "mango/animation/common.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/draw/title-message-bar.h"
-#include "mango/layout/canvas.h"
 #include "mango/input/seat.h"
+#include "mango/layout/canvas.h"
 #include "mango/layout/dwindle.h"
 #include "mango/layout/layout.h"
 #include "mango/manage/client.h"
@@ -14,7 +15,6 @@
 #include "mango/manage/tab.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <math.h>
-#include "mango/common/scenefx_compat.h"
 #include <stdint.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
@@ -135,10 +135,11 @@ bool is_horizontal_right_stack_layout(Monitor *m) {
 int32_t is_special_animation_rule(Client *c) {
 	if (is_scroller_layout(c->mon) && !c->isfloating) {
 		return DOWN;
-	/* A newly mapped client is not counted until monitor state is refreshed.
-	 * When no other tiled client is visible, zero still means this opening
-	 * client will be the sole tiled window. Requiring exactly one selects the
-	 * generic direction and causes the first frame to start from the side. */
+		/* A newly mapped client is not counted until monitor state is
+		 * refreshed. When no other tiled client is visible, zero still means
+		 * this opening client will be the sole tiled window. Requiring exactly
+		 * one selects the generic direction and causes the first frame to start
+		 * from the side. */
 	} else if (c->mon->visible_tiling_clients <= 1 && !c->isfloating) {
 		return DOWN;
 	} else if (c->mon->visible_tiling_clients == 2 && !c->isfloating &&
@@ -321,10 +322,8 @@ static bool client_scene_buffer_crop(struct wlr_scene_buffer *buffer,
 	}
 
 	if (buffer->transform == WL_OUTPUT_TRANSFORM_NORMAL) {
-		src.x +=
-			src.width * (visible->x - scaled_box->x) / scaled_box->width;
-		src.y +=
-			src.height * (visible->y - scaled_box->y) / scaled_box->height;
+		src.x += src.width * (visible->x - scaled_box->x) / scaled_box->width;
+		src.y += src.height * (visible->y - scaled_box->y) / scaled_box->height;
 		src.width *= (double)visible->width / scaled_box->width;
 		src.height *= (double)visible->height / scaled_box->height;
 	} else {
@@ -333,10 +332,10 @@ static bool client_scene_buffer_crop(struct wlr_scene_buffer *buffer,
 		struct wlr_fbox oriented;
 		wlr_fbox_transform(&oriented, &src, buffer->transform, buffer_w,
 						   buffer_h);
-		oriented.x += oriented.width * (visible->x - scaled_box->x) /
-					  scaled_box->width;
-		oriented.y += oriented.height * (visible->y - scaled_box->y) /
-					  scaled_box->height;
+		oriented.x +=
+			oriented.width * (visible->x - scaled_box->x) / scaled_box->width;
+		oriented.y +=
+			oriented.height * (visible->y - scaled_box->y) / scaled_box->height;
 		oriented.width *= (double)visible->width / scaled_box->width;
 		oriented.height *= (double)visible->height / scaled_box->height;
 		bool swapped = buffer->transform == WL_OUTPUT_TRANSFORM_90 ||
@@ -354,10 +353,9 @@ static bool client_scene_buffer_crop(struct wlr_scene_buffer *buffer,
 		return false;
 	}
 
-	wlr_scene_node_set_position(
-		&buffer->node,
-		buffer->node.x + visible->x - natural_box->x,
-		buffer->node.y + visible->y - natural_box->y);
+	wlr_scene_node_set_position(&buffer->node,
+								buffer->node.x + visible->x - natural_box->x,
+								buffer->node.y + visible->y - natural_box->y);
 	wlr_scene_buffer_set_dest_size(buffer, visible->width, visible->height);
 	wlr_scene_buffer_set_source_box(buffer, &src);
 	return true;
@@ -378,8 +376,7 @@ void scene_buffer_apply_effect(struct wlr_scene_buffer *buffer, int32_t sx,
 
 #ifdef XWAYLAND
 	if (client_is_x11(effect_data->client)) {
-		wlr_scene_buffer_set_corner_radii(buffer,
-										 buffer_data->corner_location);
+		wlr_scene_buffer_set_corner_radii(buffer, buffer_data->corner_location);
 		return;
 	}
 #endif
@@ -396,18 +393,14 @@ void scene_buffer_apply_effect(struct wlr_scene_buffer *buffer, int32_t sx,
 			buffer_data->height_scale > 1.0f ? buffer_data->height_scale : 1.0f;
 		scaled_box.x =
 			effect_data->origin_x +
-			(int32_t)lround((natural_box.x - effect_data->origin_x) *
-							scale_x);
+			(int32_t)lround((natural_box.x - effect_data->origin_x) * scale_x);
 		scaled_box.y =
 			effect_data->origin_y +
-			(int32_t)lround((natural_box.y - effect_data->origin_y) *
-							scale_y);
+			(int32_t)lround((natural_box.y - effect_data->origin_y) * scale_y);
 		scaled_box.width =
-			MANGO_MAX(1, (int32_t)lround(natural_box.width *
-										scale_x));
+			MANGO_MAX(1, (int32_t)lround(natural_box.width * scale_x));
 		scaled_box.height =
-			MANGO_MAX(1, (int32_t)lround(natural_box.height *
-										scale_y));
+			MANGO_MAX(1, (int32_t)lround(natural_box.height * scale_y));
 	}
 
 	struct wlr_box visible_in_window;
@@ -446,8 +439,7 @@ static void scene_buffer_apply_corner_radii(struct wlr_scene_buffer *buffer,
 		wlr_xdg_popup_try_from_wlr_surface(scene_surface->surface) != NULL)
 		return;
 
-	wlr_scene_buffer_set_corner_radii(buffer,
-									  *(struct fx_corner_radii *)data);
+	wlr_scene_buffer_set_corner_radii(buffer, *(struct fx_corner_radii *)data);
 }
 
 void buffer_set_effect(Client *c, BufferData data,
@@ -539,12 +531,13 @@ void buffer_set_effect(Client *c, BufferData data,
 		.buffer = data,
 		.origin_x = c->scene_surface->node.x,
 		.origin_y = c->scene_surface->node.y,
-		.window_clip = {
-			.x = c->scene_surface->node.x + window_clip->x - geometry.x,
-			.y = c->scene_surface->node.y + window_clip->y - geometry.y,
-			.width = window_clip->width,
-			.height = window_clip->height,
-		},
+		.window_clip =
+			{
+				.x = c->scene_surface->node.x + window_clip->x - geometry.x,
+				.y = c->scene_surface->node.y + window_clip->y - geometry.y,
+				.width = window_clip->width,
+				.height = window_clip->height,
+			},
 		.monitor_clip = monitor_clip,
 		.clip_to_monitor = clip_to_monitor,
 	};
@@ -1359,10 +1352,11 @@ void client_set_clip(Client *c, float factor) {
 		if (client_is_x11(c))
 			client_update_xwayland_clip(c, &clip_box);
 
-		buffer_set_effect(c, (BufferData){1.0f, 1.0f, clip_box.width,
-										  clip_box.height,
-										  current_corner_location, false},
-						   &clip_box);
+		buffer_set_effect(c,
+						  (BufferData){1.0f, 1.0f, clip_box.width,
+									   clip_box.height, current_corner_location,
+									   false},
+						  &clip_box);
 		return;
 	}
 
@@ -1433,11 +1427,11 @@ void client_set_clip(Client *c, float factor) {
 		/*
 		 * Clipping applies to both the animated and committed sizes, so compare
 		 * the integer dimensions directly. This keeps slide and fade animations
-		 * out of the buffer scaling path without a resolution-dependent epsilon.
+		 * out of the buffer scaling path without a resolution-dependent
+		 * epsilon.
 		 */
-		buffer_data.should_scale =
-			clip_box.width > actual_surface_width ||
-			clip_box.height > actual_surface_height;
+		buffer_data.should_scale = clip_box.width > actual_surface_width ||
+								   clip_box.height > actual_surface_height;
 	}
 
 	buffer_set_effect(c, buffer_data, &clip_box);
@@ -1551,16 +1545,13 @@ void fadeout_client_animation_next_tick(Client *c) {
 		scene_snapshot_apply_opacity(c->scene, opacity);
 
 	if (c->border && c->bw > 0)
-		fadeout_draw_border(c,
-							client_close_animation_type(c) == ANIM_TYPE_ZOOM
-								? width
-								: c->geom.width,
-							client_close_animation_type(c) == ANIM_TYPE_ZOOM
-								? height
-								: c->geom.height,
-							config.animation_fade_out && !c->no_fade_out
-								? opacity
-								: 1.0);
+		fadeout_draw_border(
+			c,
+			client_close_animation_type(c) == ANIM_TYPE_ZOOM ? width
+															 : c->geom.width,
+			client_close_animation_type(c) == ANIM_TYPE_ZOOM ? height
+															 : c->geom.height,
+			config.animation_fade_out && !c->no_fade_out ? opacity : 1.0);
 
 	if (c->mon) {
 		bool scaling = client_close_animation_type(c) == ANIM_TYPE_ZOOM;
@@ -1693,8 +1684,8 @@ void init_fadeout_client(Client *c) {
 	fadeout_client->animation.action = CLOSE;
 	fadeout_client->bw = c->bw;
 	if (c->bw > 0 && !c->no_border) {
-		fadeout_client->border = wlr_scene_rect_create(
-			fadeout_client->scene, 0, 0, config.bordercolor);
+		fadeout_client->border = wlr_scene_rect_create(fadeout_client->scene, 0,
+													   0, config.bordercolor);
 		wlr_scene_node_lower_to_bottom(&fadeout_client->border->node);
 		fadeout_client->border_inner = wlr_scene_rect_create(
 			fadeout_client->scene, 0, 0, config.bordercolor);

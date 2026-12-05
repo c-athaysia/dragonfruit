@@ -58,7 +58,7 @@ void client_commit(Client *c);
 void client_set_pending_state(Client *c);
 
 typedef struct ResizeOpts {
-	bool interact; // Interactive resize (window resized by mouse drag).
+	bool interact;		  // Interactive resize (window resized by mouse drag).
 	bool skip_animation;  // Commit the final geometry without a move animation.
 	bool force_configure; // Must be sent even if the box did not change (client
 						  // ConfigureRequest).

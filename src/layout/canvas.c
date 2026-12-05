@@ -2396,7 +2396,8 @@ int32_t canvas_focus_dir(const Arg *arg) {
 	// the middle, so the target has to become that window or the next press
 	// starts from the old one
 	double l = vx, t = vy, r = l + vw, b = t + vh;
-	if (config.canvas_focus_dir_from || best->canvas_geom.x < l || best->canvas_geom.y < t ||
+	if (config.canvas_focus_dir_from || best->canvas_geom.x < l ||
+		best->canvas_geom.y < t ||
 		best->canvas_geom.x + best->canvas_geom.width > r ||
 		best->canvas_geom.y + best->canvas_geom.height > b)
 		canvas_fly_to(m, best->canvas_geom.x + best->canvas_geom.width / 2.0,
@@ -2521,9 +2522,8 @@ static void canvas_scale_subsurfaces(struct wlr_scene_node *node, double z,
 // shrinking src_box, so a dest size from the whole surface stretched what was
 // left over the cut part (100px of a subsurface hanging off the right edge
 // drew 300px wide, past the border)
-static struct wlr_fbox
-scene_buffer_visible_box(struct wlr_scene_buffer *buffer,
-						 struct wlr_surface *surface) {
+static struct wlr_fbox scene_buffer_visible_box(struct wlr_scene_buffer *buffer,
+												struct wlr_surface *surface) {
 	struct wlr_fbox vis = {0, 0, surface->current.width,
 						   surface->current.height};
 	struct wlr_fbox full, cur = buffer->src_box;
@@ -3175,8 +3175,9 @@ static uint32_t wsov_real_tag = UINT32_MAX;
 // was last drawn to the new camera over the tag animation instead of jumping
 static void canvas_bg_glide_start(Monitor *m) {
 	// the workspace overview already drew the shader at the new camera
-	if (wsov_capturing || workspace_overview_is_active() || !config.animations ||
-		!config.animation_duration_tag || m->bg_w <= 0 || m->bg_zoom <= 0.0)
+	if (wsov_capturing || workspace_overview_is_active() ||
+		!config.animations || !config.animation_duration_tag || m->bg_w <= 0 ||
+		m->bg_zoom <= 0.0)
 		return;
 	m->bg_glide_cx = m->bg_cam_x + view_off_x(m) / m->bg_zoom;
 	m->bg_glide_cy = m->bg_cam_y + view_off_y(m) / m->bg_zoom;
@@ -3252,8 +3253,7 @@ void canvas_wsov_frame(Monitor *m) {
 	if (canvas_overview_fit(m)) {
 		m->zoom_animating = false;
 		m->zoom = m->zoom_target;
-		canvas_cam_for_centre(m, m->zoom_anchor_cx, m->zoom_anchor_cy,
-							  m->zoom);
+		canvas_cam_for_centre(m, m->zoom_anchor_cx, m->zoom_anchor_cy, m->zoom);
 	} else {
 		m->zoom_animating = false;
 		m->zoom = 1.0;
@@ -3310,8 +3310,8 @@ void canvas_tag_camera(Monitor *m, uint32_t t, double *cx, double *cy,
 	*zoom = m->zoom;
 }
 
-void canvas_cam_at(Monitor *m, double cx, double cy, double zoom,
-				   double *cam_x, double *cam_y) {
+void canvas_cam_at(Monitor *m, double cx, double cy, double zoom, double *cam_x,
+				   double *cam_y) {
 	*cam_x = cx - view_off_x(m) / zoom;
 	*cam_y = cy - view_off_y(m) / zoom;
 }
@@ -3366,7 +3366,8 @@ void canvas_wsov_end(Monitor *m) {
 	}
 	wsov_capturing = false;
 	m->canvas_cam_tag = m->pertag->curtag;
-	if (m->canvas_cam_tag < PERTAG_SLOTS && m->pertag->cam_saved[m->canvas_cam_tag])
+	if (m->canvas_cam_tag < PERTAG_SLOTS &&
+		m->pertag->cam_saved[m->canvas_cam_tag])
 		canvas_tag_cam_load(m);
 	else
 		m->ov_blend = m->ov_blend_from = m->ov_blend_to = 0.0;

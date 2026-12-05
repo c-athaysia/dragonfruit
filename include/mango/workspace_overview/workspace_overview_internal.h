@@ -3,16 +3,17 @@
 
 #include "mango/animation/client.h"
 #include "mango/animation/common.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/config/parse.h"
 #include "mango/draw/dim-node.h"
+#include "mango/draw/shader_bg.h"
 #include "mango/draw/text-node.h"
 #include "mango/input/keyboard.h"
 #include "mango/input/pointer.h"
 #include "mango/layout/arrange.h"
 #include "mango/layout/canvas.h"
-#include "mango/draw/shader_bg.h"
 #include "mango/layout/layout.h"
 #include "mango/layout/tag_ratio.h"
 #include "mango/manage/client.h"
@@ -26,7 +27,6 @@
 #include <limits.h>
 #include <linux/input-event-codes.h>
 #include <math.h>
-#include "mango/common/scenefx_compat.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>

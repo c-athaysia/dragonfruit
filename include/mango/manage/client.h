@@ -59,14 +59,12 @@ enum { UP, DOWN, LEFT, RIGHT, UNDIR, ALLDIR }; /* smartmovewin */
 	((C) && (M) && (C)->mon == (M) && !(C)->isminimized &&                     \
 	 (((C)->tags & (M)->tagset[(M)->seltags])))
 #define SCRATCHPAD_SHOWN(C) ((C) && (C)->is_in_scratchpad && !(C)->isminimized)
-#define ISFULLSCREEN(A)                                                        \
-((A)->isfullscreen || (A)->ismaximizescreen)
+#define ISFULLSCREEN(A) ((A)->isfullscreen || (A)->ismaximizescreen)
 
 struct Client {
 	/* Must keep these three elements in this order */
 	uint32_t type; // must at first in struct
-	struct wlr_box geom, pending, float_geom, animainit_geom,
-		current,
+	struct wlr_box geom, pending, float_geom, animainit_geom, current,
 		drag_begin_geom; /* layout-relative, includes border */
 	// position on the infinite plane - not tied to camera or monitor
 	// only canvas layout uses it
@@ -85,7 +83,8 @@ struct Client {
 	// window_rule canvas_width and canvas_height, 0 if the rules set none
 	float canvas_rule_width, canvas_rule_height;
 	struct wlr_box canvas_wsov_geom; // real geom while wsov previews zoom it
-	// overview-space spot a wsov preview last drew it at, reframes glide from it
+	// overview-space spot a wsov preview last drew it at, reframes glide from
+	// it
 	double wsov_ov_x, wsov_ov_y;
 	bool wsov_ov_shown;
 	// when canvas_seed_client placed it

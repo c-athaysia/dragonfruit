@@ -100,7 +100,8 @@ struct Monitor {
 	// 1.0 is full overview 0.0 is real positions - animated so it glides
 	double ov_blend, ov_blend_from, ov_blend_to;
 	double ov_restore_cx, ov_restore_cy, ov_restore_zoom;
-	uint32_t canvas_cam_tag; // tag whose camera is live, see canvas_tag_camera_sync
+	uint32_t
+		canvas_cam_tag; // tag whose camera is live, see canvas_tag_camera_sync
 	int64_t cam_last_tick_ms;
 	// background shader - one offscreen buffer per output redrawn only when
 	// camera moves or output resizes - see draw/shader_bg.c

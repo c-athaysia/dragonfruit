@@ -3,6 +3,7 @@
 #include "mango/animation/client.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
+#include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/dispatch/bind.h"
@@ -23,7 +24,6 @@
 #include "mango/switcher/switcher.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <math.h>
-#include "mango/common/scenefx_compat.h"
 #include <wlr/backend/libinput.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_device.h>
@@ -1260,8 +1260,8 @@ void handle_cursor_hold_begin(struct wl_listener *listener, void *data) {
 	keyboard_cancel_pending_release_bind();
 
 	// Forward hold begin event to client
-	mango_pointer_gestures_send_hold_begin(
-		server.pointer_gestures, server.seat, event->time_msec, event->fingers);
+	mango_pointer_gestures_send_hold_begin(server.pointer_gestures, server.seat,
+										   event->time_msec, event->fingers);
 }
 
 void handle_cursor_hold_end(struct wl_listener *listener, void *data) {

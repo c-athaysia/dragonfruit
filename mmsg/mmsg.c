@@ -28,8 +28,10 @@ static void usage(void) {
 		   "ID\n");
 	printf("  get tag <monitor> <index>                Show tag details "
 		   "(1‑based index)\n");
-	printf("  get canvas [monitor]                     Canvas camera, viewport,\n"
-		   "                                           content bounds and settings\n");
+	printf(
+		"  get canvas [monitor]                     Canvas camera, viewport,\n"
+		"                                           content bounds and "
+		"settings\n");
 	printf("  get all-clients                          List all clients\n");
 	printf("  get all-monitors                         List all monitors\n");
 	printf("  get all-devices                          List physical input "
