@@ -1,5 +1,5 @@
 <div align="center">
-  <img alt="Dragonfruit Logo (ADD!)" width="120"/>
+  <img alt="Dragonfruit Logo" src="/assets/dragonfruit.png" width="128" />
 
   <h1>Dragonfruit Wayland Compositor</h1>
 
