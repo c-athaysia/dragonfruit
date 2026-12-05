@@ -77,6 +77,11 @@ bool canvas_grab_release_other(uint32_t button);
 void canvas_pan_begin(double cx, double cy);
 void canvas_pan_motion(double cx, double cy);
 void canvas_pan_end(void);
+// true while a swipe holds the plane
+void canvas_gesture_pan(bool held);
+// one pinch step, zoom by factor and pan by dx dy screen pixels
+void canvas_pinch(Monitor *m, double factor, double dx, double dy);
+int32_t canvas_pinch_zoom(const Arg *arg);
 bool canvas_camera_moving(Monitor *m);
 // on the canvas and not floating, drawn at its canvas_geom
 bool canvas_on_plane(Client *c);

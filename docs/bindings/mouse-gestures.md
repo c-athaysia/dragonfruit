@@ -67,7 +67,7 @@ Enable trackpad swipe and pinch gestures for navigation and window management.
 gesturebind=MODIFIERS,DIRECTION,FINGERS,COMMAND,PARAMETERS
 ```
 
-- **Direction**: `up`, `down`, `left`, `right`, `inward`, `outward`
+- **Direction**: `up`, `down`, `left`, `right`, `inward`, `outward`, or `alldir` for any
 - **Fingers**: `3` or `4` for swipes, `2` or more for pinches
 
 > **Info:** Gestures require proper trackpad configuration. See [Input Devices](../configuration/input.md) for trackpad settings like `tap_to_click` and `trackpad_disable_while_typing`.

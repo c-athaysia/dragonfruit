@@ -85,6 +85,7 @@ Bind these like any other dispatch.
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
 | `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `mousebind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
+| `canvas_pinch_zoom` | — | For a `gesturebind` on a pinch with direction `alldir`: zoom follows the fingers, and moving them while pinching pans |
 | `canvas_zoom` | `<relative>,<percent>` | `0,50` for an absolute 50%, `1,80` for 80% of current |
 | `canvas_zoom_in` / `canvas_zoom_out` | — | One notch, for an `axisbind` on the scroll wheel |
 | `canvas_center_window` | — | Bring the focused window to the middle |
@@ -93,6 +94,21 @@ Bind these like any other dispatch.
 | `canvas_overview` | — | Toggle the compressed overview, then click a window to go to it |
 | `canvas_jump` | — | The same overview with a letter on each window. Press a letter or click a window to go to it, `Escape` to leave. `togglejump` does the same on the canvas |
 | `canvas_cascade` | — | Tidy everything on the current tag into a grid |
+
+## Trackpad gestures
+
+```ini
+gesturebind=none,alldir,3,canvas_drag
+gesturebind=SUPER,alldir,3,moveresize,curmove
+gesturebind=SUPER+SHIFT,alldir,3,moveresize,curresize
+gesturebind=SUPER,alldir,2,canvas_pinch_zoom
+```
+
+`canvas_drag` on a swipe grabs the plane like the mouse bind, and lifting
+mid-swipe flings it. `moveresize` on a swipe acts on the window under the
+pointer and follows the fingers 1:1, so `gesture_swipe_distance` does not
+affect it on the canvas. A bound pinch is not passed to apps while its
+modifiers are held.
 
 Layout switching is disabled. The canvas is the only layout and every tag starts
 on it. `setlayout`, `switch_layout` and a `tag_rule`'s `layout_name` still parse so
