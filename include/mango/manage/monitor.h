@@ -72,6 +72,8 @@ struct Monitor {
 	Client *canvas_work_anchor;
 	// canvas layout animation clock - see canvas_layout_pos
 	bool canvas_layout_animating;
+	// a precompute snapshot was skipped while the camera moved
+	bool canvas_precompute_stale;
 	int64_t canvas_layout_start;
 	int32_t canvas_layout_dur;
 	double zoom;

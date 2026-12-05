@@ -35,7 +35,7 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_zoom_step` | `112` | Percent per zoom notch |
 | `canvas_snap_no_overlap` | `0` | Refuse a snap that would land on top of another window |
 | `canvas_resize_snap` | `move` | What releasing a resize near a neighbour does: `move` the window to rest beside it, snap only the dragged `edge`s, or `off`. The highlight box previews it |
-| `canvas_precompute` | `1` | Keep the cascade arrangement and the auto-placement spots computed in the background, so `canvas_cascade` and new windows apply them instantly |
+| `canvas_precompute` | `1` | Keep the finished cascade positions and the auto-placement spots computed in the background, so `canvas_cascade` and new windows apply them instantly |
 | `canvas_cluster_max_distance` | `128` | Largest empty gap (canvas units) that still connects two windows into one cluster. `snap` means only windows resting at the tiling gap |
 | `canvas_cluster_min_size` | `3` | Fewest windows that make a cluster (minimum 1). Smaller groups are loose |
 | `canvas_cascade_scope` | `cluster` | `canvas_cascade` packs the focused window's cluster (`cluster`) or everything (`all`). It packs everything anyway with one cluster or none, when every window is its own cluster, or when the focused window is loose. A repacked cluster is shifted just enough to stay clear of the others |

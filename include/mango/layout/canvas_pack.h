@@ -22,6 +22,13 @@ void pack_min_perimeter(pack_rect *r, int n, double gx, double gy);
 // r[i] is the smallest possible
 void pack_match_shortest(pack_rect *r, const pack_rect *from, int n);
 
+// everything a cascade does after the packing search. r holds a packing of the
+// windows now at from[], and gets their final positions: centred on cx,cy,
+// kept sep from the f fixed rects, mirrored whichever way moves them least and
+// with same size windows matched to the nearest of their slots
+void pack_cascade(pack_rect *r, const pack_rect *from, int n, double cx,
+				  double cy, const pack_rect *fixed, int f, double sep);
+
 // best spot for a new w x h rect on the border of r[anchor]
 // touches it at the gap, overlaps nothing in r[0..n), smallest perimeter
 // increase false if theres no spot

@@ -20,7 +20,7 @@
 
 typedef struct {
 	Monitor *mon;
-	uint64_t pack_sig, place_sig;
+	uint64_t pack_sig, cascade_sig, place_sig;
 	int n;
 	Client *ids[PC_MAX];
 	pack_rect r[PC_MAX];
@@ -28,12 +28,17 @@ typedef struct {
 	int mode;		   // config.canvas_placement it was made for
 	int scope;		   // config.canvas_cascade_scope
 	int label[PC_MAX]; // cluster of each window, all 0 for scope all
+	bool at_view;	   // canvas_cascade_anchor is viewport
+	double vx, vy;	   // view centre, only set then
+	double sep;		   // space a repacked cluster keeps from the others
 } pc_snapshot;
 
 typedef struct {
 	pc_snapshot in;
 	pack_rect packed[PC_MAX];	  // each cluster on its own
 	pack_rect packed_all[PC_MAX]; // everything at once
+	pack_rect final[PC_MAX];	  // where a cascade of its cluster puts it
+	pack_rect final_all[PC_MAX];  // and where a cascade of everything does
 	bool spot_ok[PC_MAX];
 	double spot_x[PC_MAX], spot_y[PC_MAX];
 } pc_result;
@@ -85,14 +90,47 @@ static void snapshot(Monitor *m, Client *exclude, pc_snapshot *s) {
 		h = mix(h, s->label[i]);
 	}
 	s->pack_sig = h;
+	// the finished cascade also depends on where everything is
+	s->at_view = config.canvas_cascade_anchor == CANVAS_ANCHOR_VIEWPORT;
+	s->vx = s->vy = 0.0;
+	if (s->at_view)
+		canvas_view_centre(m, &s->vx, &s->vy);
+	s->sep = canvas_cluster_reach(m) + 1.0;
 	for (int i = 0; i < s->n; i++) {
 		h = mix(h, s->r[i].x);
 		h = mix(h, s->r[i].y);
 	}
+	h = mix(h, s->at_view);
+	h = mix(h, s->vx);
+	h = mix(h, s->vy);
+	h = mix(h, s->sep);
+	s->cascade_sig = h;
 	h = mix(h, s->seed_w);
 	h = mix(h, s->seed_h);
 	h = mix(h, s->mode);
 	s->place_sig = h;
+}
+
+// finishes the cascade of cluster l, or of every window for l < 0
+static void finish(const pc_snapshot *in, const pack_rect *packed, int l,
+				   pack_rect *out) {
+	pack_rect r[PC_MAX], from[PC_MAX], fixed[PC_MAX];
+	int idx[PC_MAX], k = 0, f = 0;
+	double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+	for (int i = 0; i < in->n; i++) {
+		const pack_rect *a = &in->r[i];
+		if (l >= 0 && in->label[i] != l) {
+			fixed[f++] = *a;
+			continue;
+		}
+		idx[k] = i, r[k] = packed[i], from[k++] = *a;
+		x0 = fmin(x0, a->x), y0 = fmin(y0, a->y);
+		x1 = fmax(x1, a->x + a->w), y1 = fmax(y1, a->y + a->h);
+	}
+	pack_cascade(r, from, k, in->at_view ? in->vx : (x0 + x1) / 2,
+				 in->at_view ? in->vy : (y0 + y1) / 2, fixed, f, in->sep);
+	for (int j = 0; j < k; j++)
+		out[idx[j]] = r[j];
 }
 
 static void compute(const pc_snapshot *in, pc_result *out) {
@@ -114,6 +152,10 @@ static void compute(const pc_snapshot *in, pc_result *out) {
 		for (int j = 0; j < k; j++)
 			out->packed[idx[j]] = sub[j];
 	}
+	// whichever window is focused at the keypress, its answer is here
+	finish(in, out->packed_all, -1, out->final_all);
+	for (int l = 0; l < nl; l++)
+		finish(in, out->packed, l, out->final);
 	// per window, where a new one goes if THAT window is the anchor
 	// (auto-focused / auto-recent, on its border) or the focused one
 	// (auto-compact, anywhere, ties toward it) same fallback as
@@ -170,8 +212,11 @@ void canvas_precompute_note(Monitor *m) {
 	// and that one takes the snapshot
 	if (server.cursor_mode == CurMove || server.cursor_mode == CurResize ||
 		m->zoom_animating || m->canvas_layout_animating ||
-		canvas_camera_moving(m))
+		canvas_camera_moving(m)) {
+		m->canvas_precompute_stale = true;
 		return;
+	}
+	m->canvas_precompute_stale = false;
 	pc_snapshot s;
 	snapshot(m, NULL, &s);
 	if (s.mon == pc_last_sent.mon && s.place_sig == pc_last_sent.place_sig)
@@ -191,8 +236,10 @@ void canvas_precompute_note(Monitor *m) {
 	pthread_mutex_unlock(&pc_lock);
 }
 
-bool canvas_precompute_packed(Monitor *m, Client **list, int n, pack_rect *out,
-							  bool all) {
+// copies the cascade answer for list[] out of the last result, the finished
+// positions or just the packing, if it still matches the current state
+static bool cascade_lookup(Monitor *m, Client **list, int n, pack_rect *out,
+						   bool all, bool finished) {
 	if (!config.canvas_precompute || !pc_started)
 		return false;
 	pc_snapshot s;
@@ -200,7 +247,12 @@ bool canvas_precompute_packed(Monitor *m, Client **list, int n, pack_rect *out,
 	bool ok = false;
 	pthread_mutex_lock(&pc_lock);
 	if (pc_have_result && pc_done.in.mon == m &&
-		pc_done.in.pack_sig == s.pack_sig) {
+		(finished ? pc_done.in.cascade_sig == s.cascade_sig
+				  : pc_done.in.pack_sig == s.pack_sig)) {
+		const pack_rect *from =
+			finished ? (all ? pc_done.final_all : pc_done.final)
+					 : (all ? pc_done.packed_all : pc_done.packed);
+		pack_rect found[PC_MAX];
 		ok = true;
 		for (int i = 0; i < n && ok; i++) {
 			int j = 0;
@@ -209,11 +261,24 @@ bool canvas_precompute_packed(Monitor *m, Client **list, int n, pack_rect *out,
 			if (j == pc_done.in.n)
 				ok = false;
 			else
-				out[i] = all ? pc_done.packed_all[j] : pc_done.packed[j];
+				found[i] = from[j];
 		}
+		// out is untouched on a miss, the caller still needs it
+		if (ok)
+			memcpy(out, found, sizeof(pack_rect) * n);
 	}
 	pthread_mutex_unlock(&pc_lock);
 	return ok;
+}
+
+bool canvas_precompute_packed(Monitor *m, Client **list, int n, pack_rect *out,
+							  bool all) {
+	return cascade_lookup(m, list, n, out, all, false);
+}
+
+bool canvas_precompute_cascade(Monitor *m, Client **list, int n, pack_rect *out,
+							   bool all) {
+	return cascade_lookup(m, list, n, out, all, true);
 }
 
 bool canvas_precompute_spot(Monitor *m, Client *exclude, Client *anchor,
