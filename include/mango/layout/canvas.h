@@ -38,6 +38,23 @@ void canvas_note_focus(Client *c);
 int canvas_cluster_labels(Monitor *m, const pack_rect *r, int n, int *label);
 double canvas_cluster_reach(Monitor *m);
 bool canvas_select_begin(double x, double y);
+// which windows canvas_move_window and canvas_resize_window act on
+enum {
+	CANVAS_TARGET_AUTO, // the selection, else the focused window
+	CANVAS_TARGET_FOCUSED,
+	CANVAS_TARGET_SELECTED,
+};
+// what canvas_select_window does to the window
+enum {
+	CANVAS_MARK_TOGGLE,
+	CANVAS_MARK_ADD,
+	CANVAS_MARK_REMOVE,
+	CANVAS_MARK_ONLY,
+	CANVAS_MARK_NONE, // clears the whole selection
+};
+int32_t canvas_move_window(const Arg *arg);
+int32_t canvas_resize_window(const Arg *arg);
+int32_t canvas_select_window(const Arg *arg);
 // canvas_select dispatch, the selectbox on any mousebind
 int32_t canvas_select(const Arg *arg);
 // is the pointer where a canvas_bind_on restricted bind wants it

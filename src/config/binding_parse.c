@@ -887,6 +887,32 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		(*arg).i2 = atoi(arg_value2); // percent
 	} else if (strcmp(func_name, "canvas_drag") == 0) {
 		func = canvas_drag;
+	} else if (strcmp(func_name, "canvas_move_window") == 0 ||
+			   strcmp(func_name, "canvas_resize_window") == 0) {
+		// an unset arg is "0" from a bind and "" over ipc
+		int target =
+			!*arg_value3 || strcmp(arg_value3, "0") == 0 ? CANVAS_TARGET_AUTO
+			: strcmp(arg_value3, "focused") == 0		 ? CANVAS_TARGET_FOCUSED
+			: strcmp(arg_value3, "selected") == 0 ? CANVAS_TARGET_SELECTED
+												  : -1;
+		if (target >= 0) {
+			func =
+				func_name[7] == 'm' ? canvas_move_window : canvas_resize_window;
+			(*arg).i = atoi(arg_value);
+			(*arg).i2 = atoi(arg_value2);
+			(*arg).ui = target;
+		}
+	} else if (strcmp(func_name, "canvas_select_window") == 0) {
+		static const char *const modes[] = {"toggle", "add", "remove", "only",
+											"none"};
+		if (strcmp(arg_value, "0") == 0 || arg_value[0] == '\0')
+			func = canvas_select_window;
+		for (int i = 0; i < 5; i++) {
+			if (strcmp(arg_value, modes[i]) == 0) {
+				func = canvas_select_window;
+				(*arg).ui = i;
+			}
+		}
 	} else if (strcmp(func_name, "canvas_select") == 0) {
 		func = canvas_select;
 	} else if (strcmp(func_name, "canvas_pinch_zoom") == 0) {

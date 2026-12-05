@@ -29,6 +29,7 @@
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_xcursor_manager.h>
+#include <wlr/types/wlr_xdg_shell.h>
 #include <wordexp.h>
 
 // true while the camera drives the layout
@@ -2037,6 +2038,129 @@ int32_t canvas_center_window(const Arg *arg) {
 		return 0;
 	canvas_fly_to(m, c->canvas_geom.x + c->canvas_geom.width / 2.0,
 				  c->canvas_geom.y + c->canvas_geom.height / 2.0, false);
+	return 0;
+}
+
+// keyboard move and resize
+
+// on the plane and has a position a bind can change
+static bool canvas_editable(Client *c) {
+	return c && c->mon && canvas_active(c->mon) && !c->isfullscreen &&
+		   !c->ismaximizescreen && !c->iskilling && !c->isminimized &&
+		   (c->isfloating || (canvas_on_plane(c) && c->canvas_placed));
+}
+
+// the size a client will accept, frame included. asking for less than its
+// minimum would leave canvas_resize_pending waiting for good
+static void canvas_clamp_size(Client *c, double *w, double *h) {
+	double bw2 = 2.0 * config.borderpx;
+	double min = 32.0 + bw2;
+	double minw = min, minh = min, maxw = 0.0, maxh = 0.0;
+	if (!client_is_x11(c)) {
+		struct wlr_xdg_toplevel_state *s = &c->surface.xdg->toplevel->current;
+		minw = fmax(minw, s->min_width + bw2);
+		minh = fmax(minh, s->min_height + bw2);
+		maxw = s->max_width ? s->max_width + bw2 : 0.0;
+		maxh = s->max_height ? s->max_height + bw2 : 0.0;
+	}
+	*w = fmax(*w, minw);
+	*h = fmax(*h, minh);
+	if (maxw > 0.0)
+		*w = fmin(*w, maxw);
+	if (maxh > 0.0)
+		*h = fmin(*h, maxh);
+}
+
+static void canvas_edit_one(Client *c, double dx, double dy, double dw,
+							double dh) {
+	if (c->isfloating) {
+		// not on the plane, so screen pixels
+		struct wlr_box b = c->geom;
+		double w = b.width + dw, h = b.height + dh;
+		canvas_clamp_size(c, &w, &h);
+		b.x += (int32_t)dx, b.y += (int32_t)dy;
+		b.width = (int32_t)w, b.height = (int32_t)h;
+		c->iscustomsize = 1;
+		c->float_geom = b;
+		resize(c, b, (ResizeOpts){.interact = 0});
+		return;
+	}
+	c->canvas_geom.x += dx;
+	c->canvas_geom.y += dy;
+	c->canvas_layout_moving = false;
+	if (dw != 0.0 || dh != 0.0) {
+		double w = c->canvas_geom.width + dw;
+		double h = c->canvas_geom.height + dh;
+		canvas_clamp_size(c, &w, &h);
+		c->canvas_geom.width = w;
+		c->canvas_geom.height = h;
+		c->canvas_resize_pending = true;
+		c->iscustomsize = 1;
+	}
+}
+
+// a client named over ipc, else by arg->ui the selection or the focused window
+static void canvas_edit(const Arg *arg, double dx, double dy, double dw,
+						double dh) {
+	Monitor *m = arg->tc ? arg->tc->mon : server.selected_monitor;
+	if (!m || !canvas_active(m) || m->canvas_overview ||
+		workspace_overview_is_active())
+		return;
+	bool done = false;
+	if (!arg->tc && arg->ui != CANVAS_TARGET_FOCUSED) {
+		Client *c = NULL;
+		wl_list_for_each(c, &server.clients, link) {
+			if (c->mon != m || !c->canvas_selected || !VISIBLEON(c, m) ||
+				!canvas_editable(c))
+				continue;
+			canvas_edit_one(c, dx, dy, dw, dh);
+			done = true;
+		}
+		if (!done && arg->ui == CANVAS_TARGET_SELECTED)
+			return;
+	}
+	if (!done) {
+		Client *c = arg->tc ? arg->tc : m->sel;
+		if (!canvas_editable(c))
+			return;
+		canvas_edit_one(c, dx, dy, dw, dh);
+	}
+	arrange(m, false, false);
+}
+
+int32_t canvas_move_window(const Arg *arg) {
+	canvas_edit(arg, arg->i, arg->i2, 0.0, 0.0);
+	return 0;
+}
+
+int32_t canvas_resize_window(const Arg *arg) {
+	canvas_edit(arg, 0.0, 0.0, arg->i, arg->i2);
+	return 0;
+}
+
+static void canvas_set_selected(Client *c, bool on) {
+	if (c->canvas_selected == on)
+		return;
+	c->canvas_selected = on;
+	client_update_border_color(c);
+}
+
+// adds or drops the focused window (or an ipc client) from the selection
+int32_t canvas_select_window(const Arg *arg) {
+	Client *c = arg->tc					  ? arg->tc
+				: server.selected_monitor ? server.selected_monitor->sel
+										  : NULL;
+	if (arg->ui == CANVAS_MARK_NONE) {
+		canvas_select_clear();
+		return 0;
+	}
+	if (!c || !canvas_on_plane(c) || !c->canvas_placed)
+		return 0;
+	if (arg->ui == CANVAS_MARK_ONLY)
+		canvas_select_clear();
+	canvas_set_selected(c, arg->ui == CANVAS_MARK_TOGGLE
+							   ? !c->canvas_selected
+							   : arg->ui != CANVAS_MARK_REMOVE);
 	return 0;
 }
 
