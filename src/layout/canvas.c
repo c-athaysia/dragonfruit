@@ -1219,15 +1219,18 @@ void mango_overview_input_barrier_end(Monitor *m) {
 // drag a box and the command opens its window in it
 // from a mousebind the press that ran it starts the box, from a key it arms
 // and the next left click starts it, any other click or the bind again cancels
-// canvas_dragspawn_on picks the button and always arms, for launchers and IPC
+// canvas_dragspawn_on picks the button, for launchers and IPC. it waits for
+// that button and leaves all other input alone, a click with it that draws
+// nothing cancels
 // the window is matched by pid so the command or a child of it has to open it
 // a client that hands the window to a running server like footclient is not
 // matched and opens where canvas_placement puts it
 static struct {
-	char *cmd;		   // set while armed or dragging
-	uint32_t button;   // the button that draws the box
-	Monitor *m;		   // set while dragging
-	double ax, ay;	   // press point, canvas units so a pan keeps it in place
+	char *cmd;		 // set while armed or dragging
+	uint32_t button; // the button that draws the box
+	bool waits;		 // canvas_dragspawn_on, other input works until its button
+	Monitor *m;		 // set while dragging
+	double ax, ay;	 // press point, canvas units so a pan keeps it in place
 	double x, y, w, h; // the box in canvas units, w 0 while it is only a click
 } dsp;
 static canvas_box spawnbox;
@@ -1243,10 +1246,14 @@ static struct {
 } dsp_wait[DRAGSPAWN_SLOTS];
 
 static void dragspawn_stop(void) {
+	// a waiting canvas_dragspawn_on holds no cursor mode to give back
+	bool holds = !dsp.waits || dsp.m;
 	free(dsp.cmd);
 	dsp.cmd = NULL;
 	dsp.m = NULL;
 	canvas_box_hide(&spawnbox);
+	if (!holds)
+		return;
 	server.cursor_mode = CurNormal;
 	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
 	pointer_process_motion(0, NULL, 0, 0, 0, 0);
@@ -1422,13 +1429,16 @@ int32_t canvas_dragspawn(const Arg *arg) {
 		workspace_overview_is_active())
 		return 0;
 	bool pressed = server.cursor_mode == CurPressed;
-	if (!pressed && server.cursor_mode != CurNormal)
+	if (!named && !pressed && server.cursor_mode != CurNormal)
 		return 0;
 	dsp.cmd = strdup(arg->v);
 	if (!dsp.cmd)
 		return 0;
 	dsp.button = named ? arg->ui : BTN_LEFT;
-	if (pressed && !named) {
+	dsp.waits = named;
+	if (named)
+		return 0; // pan, focus and click until that button
+	if (pressed) {
 		if (!dragspawn_begin(server.cursor->x, server.cursor->y))
 			dragspawn_stop();
 		return 0;
@@ -1443,6 +1453,11 @@ int32_t canvas_dragspawn(const Arg *arg) {
 bool canvas_dragspawn_press(uint32_t button) {
 	if (!dsp.cmd || dsp.m)
 		return false;
+	if (dsp.waits) {
+		// anything else, or a spot with no canvas, goes on as usual
+		return button == dsp.button &&
+			   dragspawn_begin(server.cursor->x, server.cursor->y);
+	}
 	if (button != dsp.button ||
 		!dragspawn_begin(server.cursor->x, server.cursor->y))
 		dragspawn_stop();

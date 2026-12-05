@@ -105,7 +105,7 @@ Bind these like any other dispatch.
 | Dispatch | Arguments | |
 |---|---|---|
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
-| `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it always waits for the next press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...), even when a button is held. Another button cancels. A second call replaces the pending command. For launchers and `dfmsg` |
+| `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it waits for a press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...) and leaves all other input alone, so you can pan, zoom, switch tags and click first. A click with `<button>` that draws nothing cancels. A second call replaces the pending command. For launchers and `dfmsg` |
 | `canvas_move_window` | `<dx>,<dy>[,focused\|selected]` | Move by canvas units. With no third argument it moves the selected windows, or the focused one when none is selected. `client,<id>` over `dfmsg` names one window |
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_select_window` | `[toggle\|add\|remove\|only\|none]` | Change the selection with the focused window (or `client,<id>`). Default `toggle`. `none` clears it. On a `mousebind`, the clicked window is the focused one |
