@@ -45,7 +45,7 @@ emerge --sync guru
 **2. Clone the overlay and register it**
 
 ```bash
-git clone <dragonfruit-gentoo repo URL> ~/dragonfruit-gentoo
+git clone https://codeberg.org/central-lambda-group/gentoo-overlay.git ~/dragonfruit-gentoo
 ```
 
 ```bash
