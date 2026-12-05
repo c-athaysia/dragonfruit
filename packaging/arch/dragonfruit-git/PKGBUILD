@@ -24,7 +24,7 @@ depends=(
   'cjson'
   'libglvnd'             # glesv2, used directly by the canvas background shader
   'libwlroots-0.20.so'   # extra/wlroots0.20
-  'scenefx0.5'           # AUR
+  'scenefx'
   # XWayland
   'xorg-xwayland'
   'libxcb'
