@@ -42,21 +42,15 @@ eselect repository enable guru
 emerge --sync guru
 ```
 
-**2. Clone the overlay and register it**
+**2. Add the overlay and sync it**
 
 ```bash
-git clone https://codeberg.org/central-lambda-group/gentoo-overlay.git ~/dragonfruit-gentoo
+sudo eselect repository add dragonfruit git https://codeberg.org/central-lambda-group/gentoo-overlay.git
+sudo emaint sync -r dragonfruit
 ```
 
-```bash
-# /etc/portage/repos.conf/dragonfruit.conf
-[dragonfruit]
-location = /home/YOURUSER/dragonfruit-gentoo
-auto-sync = no
-```
-
-`auto-sync = no` is on purpose. You update it with `git pull` in the clone, not
-with `emerge --sync`.
+`eselect repository add` registers the overlay in Portage. `emaint sync` fetches
+it. Run the `emaint` line again to update the overlay.
 
 **3. Accept keywords**
 
