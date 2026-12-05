@@ -84,6 +84,9 @@ Bind these like any other dispatch.
 |---|---|---|
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
 | `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it always waits for the next press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...), even when a button is held. Another button cancels. A second call replaces the pending command. For launchers and `dfmsg` |
+| `canvas_move_window` | `<dx>,<dy>[,focused\|selected]` | Move by canvas units. With no third argument it moves the selected windows, or the focused one when none is selected. `client,<id>` over `dfmsg` names one window |
+| `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
+| `canvas_select_window` | `[toggle\|add\|remove\|only\|none]` | Change the selection with the focused window (or `client,<id>`). Default `toggle`. `none` clears it. On a `mousebind`, the clicked window is the focused one |
 | `canvas_select` | — | The selectbox, from a `mousebind`. It starts at the pointer, even over a window, and works with `canvas_select_enabled=0`, which only turns off the box of the move bind |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
 | `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `mousebind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
@@ -96,6 +99,21 @@ Bind these like any other dispatch.
 | `canvas_overview` | — | Toggle the compressed overview, then click a window to go to it |
 | `canvas_jump` | — | The same overview with a letter on each window. Press a letter or click a window to go to it, `Escape` to leave. `togglejump` does the same on the canvas |
 | `canvas_cascade` | — | Tidy everything on the current tag into a grid |
+
+## Moving, resizing and selecting by bind
+
+```ini
+bind=SUPER+CTRL,Left,canvas_move_window,-50,0
+bind=SUPER+CTRL,Right,canvas_move_window,50,0
+bind=SUPER+ALT,Left,canvas_resize_window,-50,0
+bind=SUPER+ALT,Right,canvas_resize_window,50,0
+bind=SUPER,v,canvas_select_window
+bind=SUPER+SHIFT,v,canvas_select_window,none
+```
+
+These keep a window on the canvas, where Mango's `movewin` makes it float. A
+floating window takes the same numbers as screen pixels. Nothing happens while
+an overview is open.
 
 ## Where a bind works
 
