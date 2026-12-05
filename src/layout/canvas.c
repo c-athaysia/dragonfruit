@@ -396,12 +396,19 @@ int32_t canvas_cascade(const Arg *arg) {
 			for (int i = 0; i < n; i++)
 				r[i].x += ax, r[i].y += ay;
 	}
+	// windows of one size are interchangeable so each goes to the nearest of
+	// their slots overall, measured from where they are drawn now
+	pack_rect from[64];
+	for (int i = 0; i < n; i++) {
+		from[i] = r[i];
+		canvas_layout_pos(m, list[i], &from[i].x, &from[i].y);
+	}
+	pack_match_shortest(r, from, n);
+
 	for (int i = 0; i < n; i++) {
 		// glide from wherever its drawn now even mid glide
-		double fx, fy;
-		canvas_layout_pos(m, list[i], &fx, &fy);
-		list[i]->canvas_from_x = fx;
-		list[i]->canvas_from_y = fy;
+		list[i]->canvas_from_x = from[i].x;
+		list[i]->canvas_from_y = from[i].y;
 		list[i]->canvas_layout_moving = !m->canvas_overview;
 		list[i]->canvas_geom.x = r[i].x;
 		list[i]->canvas_geom.y = r[i].y;

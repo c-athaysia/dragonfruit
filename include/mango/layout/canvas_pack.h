@@ -17,6 +17,11 @@ double pack_perimeter(const pack_rect *r, int n, double gx, double gy);
 // search after that cluster top left ends up near 0,0 and the caller moves it
 void pack_min_perimeter(pack_rect *r, int n, double gx, double gy);
 
+// rects of one size can trade places without changing the packing. permutes the
+// x/y in r[0..n) among each size so that the total distance from from[i] to
+// r[i] is the smallest possible
+void pack_match_shortest(pack_rect *r, const pack_rect *from, int n);
+
 // best spot for a new w x h rect on the border of r[anchor]
 // touches it at the gap, overlaps nothing in r[0..n), smallest perimeter
 // increase false if theres no spot
