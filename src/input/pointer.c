@@ -1223,9 +1223,12 @@ void pointer_end_grab_client(bool follow_pointer) {
 	client_set_monitor(gc, server.selected_monitor, 0, true);
 	/* if the view changed mid-drag, drop onto the current tag
 	 * instead of silently returning to the original one */
-	if (!VISIBLEON(gc, server.selected_monitor))
+	if (!VISIBLEON(gc, server.selected_monitor)) {
+		uint32_t old_tags = gc->tags;
 		gc->tags =
 			server.selected_monitor->tagset[server.selected_monitor->seltags];
+		canvas_group_retag(gc, old_tags, 0.0, 0.0);
+	}
 	server.selected_monitor->prevsel = ISTILED(server.selected_monitor->sel)
 										   ? server.selected_monitor->sel
 										   : NULL;
@@ -1770,6 +1773,25 @@ bool pointer_run_mousebinds(uint32_t button, bool modal) {
 				server.grab_button = button;
 			return true;
 		}
+	}
+	return false;
+}
+
+// is this press the selectbox on the canvas: canvas_select, or the move bind
+// off a window. for views that dont run the normal mousebinds
+bool pointer_selectbox_bound(uint32_t button, bool on_window) {
+	uint32_t mods = keyboard_hard_modifiers();
+	for (int32_t i = 0; i < config.mouse_bindings_count; i++) {
+		const MouseBinding *m = &config.mouse_bindings[i];
+		if (!binding_mode_matches(m->mode, m->iscommonmode, m->isdefaultmode,
+								  false) ||
+			CLEANMASK(mods) != CLEANMASK(m->mod) || button != m->button ||
+			m->canvas_on ==
+				(on_window ? CANVAS_BIND_CANVAS : CANVAS_BIND_WINDOW))
+			continue;
+		return m->func == canvas_select ||
+			   (m->func == move_resize && m->arg.ui == CurMove && !on_window &&
+				config.canvas_select_enabled);
 	}
 	return false;
 }

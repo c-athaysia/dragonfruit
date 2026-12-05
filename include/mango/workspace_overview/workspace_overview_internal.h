@@ -258,6 +258,8 @@ struct wsov_state {
 	bool close_focus_explicit;
 
 	bool pressed;
+	// the press draws the selectbox instead of dragging a window
+	bool selecting;
 	bool moved;
 	bool scroller_focus_lock;
 	bool has_drag_client;

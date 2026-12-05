@@ -455,9 +455,11 @@ int32_t canvas_cascade(const Arg *arg) {
 // across the other axis
 // o moves with c - c itself, or both are in the multi select on c's monitor
 static bool canvas_in_group(Client *c, Client *o) {
+	// by shared tag, not by view, so a drag keeps its group when the tag shown
+	// changes under it
 	return o == c ||
 		   (c->canvas_selected && o->canvas_selected && o->mon == c->mon &&
-			VISIBLEON(o, c->mon) && ISFAKETILED(o));
+			(o->tags & c->tags) && !o->isminimized && ISFAKETILED(o));
 }
 
 // nearest gap each way (left right up down in s) from one window at bx by to
@@ -1165,7 +1167,11 @@ void canvas_select_release(double x, double y) {
 // a bound selectbox, drawn by the button that ran it, so only from a press
 int32_t canvas_select(const Arg *arg) {
 	(void)arg;
-	if (server.cursor_mode == CurPressed)
+	// bound in key_mode=workspace_overview
+	if (workspace_overview_is_active_on(
+			monitor_at_point(server.cursor->x, server.cursor->y)))
+		workspace_overview_selectbox_begin();
+	else if (server.cursor_mode == CurPressed)
 		canvas_select_begin(server.cursor->x, server.cursor->y);
 	return 0;
 }
@@ -1482,6 +1488,25 @@ void canvas_grab_press(uint32_t button) {
 
 bool canvas_grab_release_other(uint32_t button) {
 	return canvas_grab_active() && button != grab_button;
+}
+
+// the rest of the selection goes where c went: c was on old_tags and now has
+// its new ones, dx dy is how far it moved on the plane
+void canvas_group_retag(Client *c, uint32_t old_tags, double dx, double dy) {
+	if (!c || !c->mon || !c->canvas_selected)
+		return;
+	Client *o = NULL;
+	wl_list_for_each(o, &server.clients, link) {
+		if (o == c || !o->canvas_selected || o->mon != c->mon || o->isglobal ||
+			o->isminimized || !ISFAKETILED(o) || !(o->tags & old_tags))
+			continue;
+		o->canvas_geom.x += dx;
+		o->canvas_geom.y += dy;
+		if (o->tags != c->tags) {
+			o->tags = c->tags;
+			client_reparent_group(o);
+		}
+	}
 }
 
 // group move
