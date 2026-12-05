@@ -390,6 +390,7 @@ bool parse_config(void) {
 	config.title_message_bardata.font_desc = NULL;
 	config.jump_labels = NULL;
 	strcpy(config.keymode, "default");
+	config.canvas_bind_on = CANVAS_BIND_EVERYWHERE;
 
 	create_config_keymap();
 

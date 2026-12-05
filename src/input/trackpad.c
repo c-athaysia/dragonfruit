@@ -69,7 +69,8 @@ static bool gesture_binding_matches(const GestureBinding *g, uint32_t motion,
 								modal) &&
 		   CLEANMASK(mods) == CLEANMASK(g->mod) &&
 		   fingers == g->fingers_count && g->func &&
-		   (g->motion == ALLDIR || motion == g->motion);
+		   (g->motion == ALLDIR || motion == g->motion) &&
+		   canvas_bind_on_matches(g->canvas_on);
 }
 
 static bool fire_gesture_motion(uint32_t motion, uint32_t fingers) {
@@ -306,7 +307,8 @@ static bool swipe_find_binding(uint32_t motion, uint32_t fingers,
 								 ji < n) &&
 			CLEANMASK(mods) == CLEANMASK(g->mod) &&
 			fingers == g->fingers_count && g->func &&
-			(g->motion == ALLDIR || motion == g->motion)) {
+			(g->motion == ALLDIR || motion == g->motion) &&
+			canvas_bind_on_matches(g->canvas_on)) {
 			if (out)
 				*out = g;
 			return true;

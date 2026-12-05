@@ -84,6 +84,7 @@ Bind these like any other dispatch.
 |---|---|---|
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
 | `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it always waits for the next press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...), even when a button is held. Another button cancels. A second call replaces the pending command. For launchers and `dfmsg` |
+| `canvas_select` | — | The selectbox, from a `mousebind`. It starts at the pointer, even over a window, and works with `canvas_select_enabled=0`, which only turns off the box of the move bind |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
 | `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `mousebind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
 | `canvas_pinch_zoom` | — | For a `gesturebind` on a pinch with direction `alldir`: zoom follows the fingers, and moving them while pinching pans |
@@ -95,6 +96,32 @@ Bind these like any other dispatch.
 | `canvas_overview` | — | Toggle the compressed overview, then click a window to go to it |
 | `canvas_jump` | — | The same overview with a letter on each window. Press a letter or click a window to go to it, `Escape` to leave. `togglejump` does the same on the canvas |
 | `canvas_cascade` | — | Tidy everything on the current tag into a grid |
+
+## Where a bind works
+
+`canvas_bind_on` limits the binds after it, until the next `canvas_bind_on`:
+
+| Value | The bind runs when the pointer is over |
+|---|---|
+| `everywhere` (default) | anything |
+| `canvas` | empty canvas (the wallpaper counts) |
+| `window` | a window |
+
+It covers `bind`, `mousebind`, `axisbind` and `gesturebind`. A bar or panel is
+neither canvas nor window. A bind that does not match is skipped, so the input
+goes on to the next bind or to the app. The same input can have one `canvas`
+bind and one `window` bind:
+
+```ini
+canvas_bind_on=canvas
+mousebind=SUPER,btn_left,canvas_select
+canvas_bind_on=window
+mousebind=SUPER,btn_left,moveresize,curmove
+canvas_bind_on=everywhere
+```
+
+As with `key_mode`, set it back to `everywhere` after the group, also before a
+`source` line.
 
 ## Dragspawn from a launcher
 

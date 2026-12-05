@@ -492,7 +492,8 @@ static bool pointer_run_axisbinds(struct wlr_pointer_axis_event *event,
 								 modal) &&
 			CLEANMASK(mods) == CLEANMASK(a->mod) && // Same modifier set
 			(a->dir == ALLDIR || adir == a->dir) &&
-			a->func) { // Wheel direction matches and a handler exists
+			a->func && // Wheel direction matches and a handler exists
+			canvas_bind_on_matches(a->canvas_on)) {
 
 			keyboard_cancel_pending_release_bind();
 			if (event->time_msec - server.axis_apply_time >
@@ -1758,7 +1759,7 @@ bool pointer_run_mousebinds(uint32_t button, bool modal) {
 		if (binding_mode_matches(m->mode, m->iscommonmode, m->isdefaultmode,
 								 modal) &&
 			CLEANMASK(mods) == CLEANMASK(m->mod) && button == m->button &&
-			m->func) {
+			m->func && canvas_bind_on_matches(m->canvas_on)) {
 			m->func(&m->arg);
 			/* the button that started a move/resize is the one that ends it */
 			if (server.cursor_mode == CurMove ||
@@ -1871,17 +1872,8 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 
 		node_at_point(server.cursor->x, server.cursor->y, &surface, NULL, NULL,
 					  &bar, NULL, NULL);
-		{
-			// empty canvas, only the wallpaper layer surface under the pointer
-			Client *hc = NULL;
-			LayerSurface *hl = NULL;
-			toplevel_from_wlr_surface(surface, &hc, &hl);
-			canvas_select_press(
-				!hc && !bar &&
-					(!hl || hl->layer_surface->current.layer ==
-								ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND),
-				server.cursor->x, server.cursor->y);
-		}
+		canvas_select_press(canvas_bind_on_matches(CANVAS_BIND_CANVAS),
+							server.cursor->x, server.cursor->y);
 		if (toplevel_from_wlr_surface(surface, &c, &l) >= 0) {
 			if (c && c->scene && c->scene->node.enabled &&
 				c->mon && !c->mon->canvas_overview && VISIBLEON(c, c->mon) &&

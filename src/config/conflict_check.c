@@ -37,16 +37,23 @@ bool same_key(const KeyBinding *a, const KeyBinding *b) {
 	return compare_keybind_by_key_only(a, b) == 0;
 }
 
+// a canvas only and a window only bind can never both fire
+static bool canvas_on_overlap(uint8_t a, uint8_t b) {
+	return a == b || a == CANVAS_BIND_EVERYWHERE || b == CANVAS_BIND_EVERYWHERE;
+}
+
 bool same_mousebind_key(const void *a, const void *b) {
 	const MouseBinding *ma = (const MouseBinding *)a;
 	const MouseBinding *mb = (const MouseBinding *)b;
-	return ma->mod == mb->mod && ma->button == mb->button;
+	return ma->mod == mb->mod && ma->button == mb->button &&
+		   canvas_on_overlap(ma->canvas_on, mb->canvas_on);
 }
 
 bool same_axisbind_key(const void *a, const void *b) {
 	const AxisBinding *aa = (const AxisBinding *)a;
 	const AxisBinding *ab = (const AxisBinding *)b;
 	return aa->mod == ab->mod &&
+		   canvas_on_overlap(aa->canvas_on, ab->canvas_on) &&
 		   (aa->dir == ALLDIR || ab->dir == ALLDIR || aa->dir == ab->dir);
 }
 
@@ -61,6 +68,7 @@ bool same_gesturebind_key(const void *a, const void *b) {
 	const GestureBinding *ga = (const GestureBinding *)a;
 	const GestureBinding *gb = (const GestureBinding *)b;
 	return ga->mod == gb->mod && ga->fingers_count == gb->fingers_count &&
+		   canvas_on_overlap(ga->canvas_on, gb->canvas_on) &&
 		   (ga->motion == ALLDIR || gb->motion == ALLDIR ||
 			ga->motion == gb->motion);
 }
@@ -175,7 +183,8 @@ bool check_key_binding_conflicts(Config *config) {
 				bool allow_conflict =
 					binds[a].isallowconflict && binds[b].isallowconflict;
 
-				if ((same_mode || any_common) && !allow_conflict) {
+				if ((same_mode || any_common) && !allow_conflict &&
+					canvas_on_overlap(binds[a].canvas_on, binds[b].canvas_on)) {
 
 					const char *file_a =
 						(binds[a].file_index >= 0)
