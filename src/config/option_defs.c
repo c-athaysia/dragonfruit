@@ -1078,6 +1078,10 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		config->jumplabeldata.padding_x = CLAMP_INT(atoi(value), 0, 100);
 	} else if (strcmp(key, "jump_label_decorate_padding_y") == 0) {
 		config->jumplabeldata.padding_y = CLAMP_INT(atoi(value), 0, 100);
+	} else if (strcmp(key, "canvas_spawn_width") == 0) {
+		config->canvas_spawn_width = CLAMP_FLOAT(atof(value), 0.0, 100000.0);
+	} else if (strcmp(key, "canvas_spawn_height") == 0) {
+		config->canvas_spawn_height = CLAMP_FLOAT(atof(value), 0.0, 100000.0);
 	} else if (strcmp(key, "canvas_zoom_step") == 0) {
 		config->canvas_zoom_step = atof(value);
 	} else if (strcmp(key, "canvas_follow_focus") == 0) {
@@ -1797,6 +1801,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		rule->offsety = 0;
 		rule->width = 0;
 		rule->height = 0;
+		rule->canvas_width = 0;
+		rule->canvas_height = 0;
 		rule->monitor = NULL;
 		rule->id = NULL;
 		rule->title = NULL;
@@ -1848,6 +1854,10 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 					rule->width = atof(val);
 				} else if (strcmp(key, "height") == 0) {
 					rule->height = atof(val);
+				} else if (strcmp(key, "canvas_width") == 0) {
+					rule->canvas_width = atof(val);
+				} else if (strcmp(key, "canvas_height") == 0) {
+					rule->canvas_height = atof(val);
 				} else if (strcmp(key, "no_border") == 0) {
 					rule->no_border = atoi(val);
 				} else if (strcmp(key, "no_shadow") == 0) {
@@ -2713,6 +2723,8 @@ void set_value_default() {
 	// follow_focus could never be turned on and placement=auto got forced to
 	// centre override_config is for clamping not defaults
 	config.canvas_zoom_step = 112.0;
+	config.canvas_spawn_width = 0.0;
+	config.canvas_spawn_height = 0.0;
 	config.canvas_placement = CANVAS_PLACE_CENTER;
 	config.canvas_follow_focus = 0;
 	config.canvas_follow_focus_delay = 0;

@@ -239,6 +239,8 @@ typedef struct {
 	int32_t offsety;
 	float width;
 	float height;
+	float canvas_width;
+	float canvas_height;
 	int32_t no_focus;
 	int32_t no_fade_in;
 	int32_t no_fade_out;
@@ -552,6 +554,8 @@ typedef struct {
 	int32_t canvas_follow_new_windows; // pan to new windows, follow focus or not
 	int32_t canvas_focus_dir_from;	   // 0 focused window, 1 centermost window
 	double canvas_zoom_step;
+	double canvas_spawn_width; // 0 is half the view
+	double canvas_spawn_height;
 	// every preview box (snap preview, select band, dragspawn box)
 	canvas_box_style canvas_preview;
 	int32_t canvas_dragspawn_snap; // dragspawn box edges snap to windows

@@ -52,6 +52,7 @@ window_rule_once=Parameter:Values,Parameter:Values,app_id:Values,title:Values
 | :--- | :--- | :--- | :--- |
 | `width` | float | 0-9999 | Window width when it becomes a floating window,if the value below 1, it will be the percentage of the screen width,otherwise it will be the pixel value |
 | `height` | float | 0-9999 | Window height when it becomes a floating window,if the value below 1, it will be the percentage of the screen height,otherwise it will be the pixel value |
+| `canvas_width` / `canvas_height` | float | 0-9999 | Size a new window opens at on the canvas, see [Canvas](canvas.md#new-window-size) |
 | `offset_x` | integer | -999-999 | X offset from center (%), 100 is the edge of screen with outer gap |
 | `offset_y` | integer | -999-999 | Y offset from center (%), 100 is the edge of screen with outer gap |
 | `monitor` | string | Any | Assign to monitor by [monitor spec](../configuration/monitors.md#monitor-spec-format) (name, make, model, or serial) |

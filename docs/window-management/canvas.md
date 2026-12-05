@@ -30,6 +30,8 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_follow_focus_delay` | `0` | Debounce for the above, in ms |
 | `canvas_follow_new_windows` | `0` | Pan the camera to a newly opened window, even with `canvas_follow_focus` off |
 | `canvas_focus_dir_from` | `focused` | Where `canvas_focus_dir` steps from: `focused` (the focused window) or `center` (the window nearest the middle of the view, so after panning away the keys move from what you're looking at; it centres the camera on each window it moves to, so the next press starts there) |
+| `canvas_spawn_width` | *(half the view)* | Width of a new window. Above `1`: canvas units, which are pixels at 100% zoom, borders included. `1` or below: a share of the usable screen at 100%, so `0.5` is half. Unset or `0` is half of what is in view, so zoomed out windows open larger |
+| `canvas_spawn_height` | *(half the view)* | The same for height |
 | `canvas_zoom_step` | `112` | Percent per zoom notch |
 | `canvas_snap_no_overlap` | `0` | Refuse a snap that would land on top of another window |
 | `canvas_resize_snap` | `move` | What releasing a resize near a neighbour does: `move` the window to rest beside it, snap only the dragged `edge`s, or `off`. The highlight box previews it |
@@ -66,6 +68,26 @@ unset key falls back to the matching window option, and an unset
 change used `canvas_drop_*`, `canvas_select_*` and `canvas_dragspawn_*` style
 keys. Those keys are gone. `tools/migrate-preview.sed` in the notes repo
 renames them.
+
+## New window size
+
+To open windows at one size at every zoom level:
+
+```ini
+canvas_spawn_width=0.5
+canvas_spawn_height=0.5
+```
+
+A `window_rule` can set it per app with `canvas_width` and `canvas_height`,
+which take the same values and beat the global keys:
+
+```ini
+window_rule=canvas_width:900,canvas_height:600,app_id:foot
+```
+
+An app's own minimum and maximum size still apply. `canvas_dragspawn` boxes
+and floating windows are not affected; Mango's rule `width` and `height` still
+size floating windows.
 
 ## Snapping
 
