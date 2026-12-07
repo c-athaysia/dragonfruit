@@ -35,7 +35,7 @@ description: Talk to Dragonfruit from scripts with dfmsg.
 | `get all-clients` | Returns a JSON array of all active clients. |
 | `get all-monitors` | Returns a JSON array of all connected monitors. |
 | `get all-devices` | Returns a JSON array of all physical input devices, grouped by libinput device group (`name`, `types`, `identifier`, `vendor`, `product`, `interfaces`, `matched`). |
-| `get all-layers` | Returns a JSON array of all open layer surfaces (`monitor`, `layer`, `name`). |
+| `get all-layers` | Returns a JSON array of all open layer surfaces (`monitor`, `layer`, `name`, `x`, `y`, `width`, `height` on the output, and `exclusive_zone`). |
 | `get all-tags` | Returns a JSON object containing the status of all tags. |
 | `get canvas [<mon>]` | Returns the camera (position and zoom), the visible viewport, the box around every placed window (in canvas units) and the canvas settings. Clients also report `canvas_x`, `canvas_y`, `canvas_width` and `canvas_height`. |
 | `get selection` | Returns `{"clients":[...]}` with the full object of each window in the canvas multi select. |

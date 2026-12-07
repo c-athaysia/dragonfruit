@@ -224,6 +224,14 @@ cJSON *build_layers_response(void) {
 										l->layer_surface->namespace
 											? l->layer_surface->namespace
 											: "");
+				// where it sits on the output, and what it reserves
+				cJSON_AddNumberToObject(entry, "x", l->geom.x - m->m.x);
+				cJSON_AddNumberToObject(entry, "y", l->geom.y - m->m.y);
+				cJSON_AddNumberToObject(entry, "width", l->geom.width);
+				cJSON_AddNumberToObject(entry, "height", l->geom.height);
+				cJSON_AddNumberToObject(
+					entry, "exclusive_zone",
+					l->layer_surface->current.exclusive_zone);
 				cJSON_AddItemToArray(arr, entry);
 			}
 		}
