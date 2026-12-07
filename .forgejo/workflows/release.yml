@@ -107,3 +107,48 @@ jobs:
             curl -sf -X POST -H "Authorization: token $TOKEN" \
               -F "attachment=@$f" "$api/releases/$id/assets?name=$f" > /dev/null
           done
+aur:
+    needs: release
+    runs-on: codeberg-tiny
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Update AUR package
+        env:
+          V: ${{ needs.release.outputs.version }}
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          AUR_USERNAME: ${{ secrets.AUR_USERNAME || github.actor }}
+          AUR_EMAIL: ${{ secrets.AUR_EMAIL }}
+        run: |
+          set -eu
+          pacman -Syu --noconfirm git openssh pacman-contrib
+
+          # Configure SSH for AUR
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/id_aur
+          chmod 600 ~/.ssh/id_aur
+          ssh-keyscan -H aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/id_aur -o IdentitiesOnly=yes"
+
+          # Clone the tagged release and the AUR repository
+          git clone --depth 1 --branch "$V" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
+          git clone ssh://aur@aur.archlinux.org/dragonfruit.git aur
+
+          # Copy PKGBUILD (and any sibling files like .install, if present)
+          cp src/packaging/arch/dragonfruit/PKGBUILD aur/
+
+          # Run updpkgsums and makepkg as a non-root user
+          useradd -m builder
+          chown -R builder:builder aur
+          su - builder -c "cd '$(pwd)/aur' && updpkgsums && makepkg --printsrcinfo > .SRCINFO"
+
+          # Commit and push if changed
+          cd aur
+          git config user.name "$AUR_USERNAME"
+          git config user.email "${AUR_EMAIL:-$AUR_USERNAME@noreply.codeberg.org}"
+          git add PKGBUILD .SRCINFO
+          if ! git diff --cached --quiet; then
+            git commit -m "Update to $V"
+            git push origin master
+          fi
