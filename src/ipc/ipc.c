@@ -860,9 +860,15 @@ void handle_command(int client_fd, const char *cmd_raw) {
 		cJSON_AddNumberToObject(resp, "x", server.cursor->x);
 		cJSON_AddNumberToObject(resp, "y", server.cursor->y);
 		Monitor *m = monitor_at_point(server.cursor->x, server.cursor->y);
-		if (m)
+		if (m) {
 			cJSON_AddStringToObject(resp, "monitor", m->wlr_output->name);
-		else
+			// the same point on the plane, so a script needs no camera
+			double z = m->zoom > 0.0 ? m->zoom : 1.0;
+			cJSON_AddNumberToObject(resp, "canvas_x",
+									(server.cursor->x - m->m.x) / z + m->cam_x);
+			cJSON_AddNumberToObject(resp, "canvas_y",
+									(server.cursor->y - m->m.y) / z + m->cam_y);
+		} else
 			cJSON_AddNullToObject(resp, "monitor");
 	} else if (strcmp(cmd, "get canvas") == 0 ||
 			   strncmp(cmd, "get canvas ", 11) == 0) {

@@ -24,7 +24,7 @@ description: Talk to Dragonfruit from scripts with dfmsg.
 | Command | Description |
 | :--- | :--- |
 | `get version` | Returns the current version of the compositor. |
-| `get cursorpos` | Returns the global pointer position (`x`, `y`) and the monitor under it. |
+| `get cursorpos` | Returns the global pointer position (`x`, `y`), the monitor under it and the same point in canvas units (`canvas_x`, `canvas_y`). |
 | `get keymode` | Returns the current active keyboard mode (e.g., normal, insert). |
 | `get keyboardlayout` | Returns the active XKB layout (abbreviated). |
 | `get monitor <name>` | Returns full JSON details for a specific monitor. |
