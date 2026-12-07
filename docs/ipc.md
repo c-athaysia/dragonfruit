@@ -67,6 +67,7 @@ Subscribes the client to real-time updates. When the state changes, the server p
 * `watch last_open_surface [<mon_name>]`
 * `watch canvas [<mon_name>]` — the `get canvas` object, pushed when the camera, viewport, overview, content box or window count changes
 * `watch camera [<mon_name>]` — the same triggers, with a short object (see [The canvas](#the-canvas))
+* `watch dnd` — Wayland drag and drop starting and ending (see [Drag and drop](#drag-and-drop))
 
 *Example:*
 ```bash
@@ -140,3 +141,24 @@ set of windows changed.
 
 Screen position of a canvas point on a monitor, in monitor-local pixels:
 `(canvas_x - x) * zoom`, and back: `screen / zoom + x`.
+
+### Drag and drop
+
+`watch dnd` reports drags of the seat (`wl_data_device` `start_drag`). A client
+that keeps a layer surface with a small input region can widen it on `start`
+and shrink it on `end`, so a file can land on empty canvas. It sends a line on
+connect, then one when a drag starts and one when it ends, and nothing else.
+
+```json
+{"event":"state","active":false}
+{"event":"start","active":true,"grab":"pointer","pid":4242,"client":7,"appid":"foot"}
+{"event":"end","active":false,"dropped":false}
+```
+
+* `grab` is `pointer`, `touch` or `keyboard` (a drag with no button held).
+* `pid` is the process that owns the source. `client` and `appid` are the window
+  with that pid, or `null` and `""` when there is none (a file manager helper,
+  a sandboxed app).
+* On `end`, `dropped` is true when the pointer let go over a surface that took
+  the drag, false when it was cancelled. `active` stays true if another drag
+  still runs.
