@@ -79,7 +79,9 @@ static void usage(void) {
 	printf("  watch canvas [monitor]                   Stream the canvas "
 		   "object, once per frame while it changes\n");
 	printf("  watch camera [monitor]                   Stream the short "
-		   "camera object, same triggers\n\n");
+		   "camera object, same triggers\n");
+	printf("  watch dnd                                Stream drag and drop "
+		   "start and end\n\n");
 	printf("Environment:\n");
 	printf("  DRAGONFRUIT_INSTANCE_SIGNATURE  IPC socket path (set by the "
 		   "compositor)\n\n");

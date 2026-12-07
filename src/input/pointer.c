@@ -1698,6 +1698,7 @@ void handle_request_set_cursor(struct wl_listener *listener, void *data) {
 
 void handle_start_drag(struct wl_listener *listener, void *data) {
 	struct wlr_drag *drag = data;
+	ipc_dnd_start(drag);
 	if (!drag->icon)
 		return;
 

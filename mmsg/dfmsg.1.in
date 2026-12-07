@@ -134,6 +134,14 @@ It sends at most one line per output frame and nothing while the view rests.
 Like \fBwatch canvas\fR, with a short object (\fBx\fR, \fBy\fR, \fBzoom\fR,
 \fBanimating\fR, \fBoverview\fR, \fBoverview_blend\fR, \fBviewport\fR) that
 skips the content box and the settings. Use it for per frame work.
+.TP
+\fBwatch dnd\fR
+Stream drag and drop of the seat. On connect: \fB{"event":"state","active":false}\fR.
+A drag start sends \fBevent\fR "start", \fBactive\fR true, \fBgrab\fR
+("pointer", "touch" or "keyboard"), the source \fBpid\fR and, when a window has
+that pid, its \fBclient\fR id and \fBappid\fR. The end sends \fBevent\fR
+"end", \fBactive\fR (true while another drag still runs) and \fBdropped\fR
+(false when the drag was cancelled).
 .SH ENVIRONMENT
 .TP
 \fIDRAGONFRUIT_INSTANCE_SIGNATURE\fR

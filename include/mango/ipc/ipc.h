@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <wayland-util.h>
 
+struct wlr_drag;
+
 enum ipc_watch_type {
 	IPC_WATCH_NONE = 0,
 	IPC_WATCH_MONITOR = 1 << 0,
@@ -22,6 +24,7 @@ enum ipc_watch_type {
 	IPC_WATCH_DEVICE = 1 << 10,
 	IPC_WATCH_CANVAS = 1 << 11,
 	IPC_WATCH_CAMERA = 1 << 12,
+	IPC_WATCH_DND = 1 << 13,
 };
 
 #define IPC_WATCH_ARRANGGE                                                     \
@@ -79,6 +82,7 @@ void ipc_notify_all_tags(void);
 void ipc_notify_keymode(void);
 void ipc_notify_kb_layout(void);
 void ipc_canvas_frame(Monitor *m);
+void ipc_dnd_start(struct wlr_drag *drag);
 /* ---------- Watch mode support ---------- */
 void ipc_notify_json_to_fd(int fd, cJSON *json);
 

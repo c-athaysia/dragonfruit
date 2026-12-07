@@ -23,12 +23,14 @@
 #include <wlr/backend/libinput.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
 
 static struct wl_list ipc_watch_clients;
+static int dnd_active; // drags running, kept by ipc_dnd_start and ipc_dnd_end
 static int ipc_device_watch_count;
 
 const char *ipc_device_type_str(struct wlr_input_device *dev) {
@@ -1188,6 +1190,8 @@ bool handle_watch_command(int fd, const char *cmd,
 		if (!m)
 			return false;
 		arg = m->wlr_output->name;
+	} else if (strcmp(cmd, "watch dnd") == 0) {
+		type = IPC_WATCH_DND;
 	} else if (strcmp(cmd, "watch last_open_surface") == 0 ||
 			   strncmp(cmd, "watch last_open_surface ", 24) == 0) {
 		type = IPC_WATCH_LAST_OPEN_SURFACE;
@@ -1306,6 +1310,11 @@ bool handle_watch_command(int fd, const char *cmd,
 		wc->target.canvas.sent = true;
 		break;
 	}
+	case IPC_WATCH_DND:
+		json = cJSON_CreateObject();
+		cJSON_AddStringToObject(json, "event", "state");
+		cJSON_AddBoolToObject(json, "active", dnd_active > 0);
+		break;
 	case IPC_WATCH_DEVICE: {
 		json = cJSON_CreateObject();
 		cJSON_AddNullToObject(json, "name");
@@ -1567,6 +1576,67 @@ void ipc_canvas_frame(Monitor *m) {
 	}
 	cJSON_Delete(json[0]);
 	cJSON_Delete(json[1]);
+}
+
+// drag and drop of the seat, for a client that has to widen its input region
+// while a drag runs so files can land on empty canvas
+// start and end are the wlroots signals so nothing polls
+struct ipc_dnd {
+	struct wl_listener destroy;
+	struct wlr_drag *drag;
+};
+
+static void ipc_dnd_push(cJSON *json) {
+	struct ipc_watch_client *wc, *tmp;
+	wl_list_for_each_safe(wc, tmp, &ipc_watch_clients,
+						  link) if (wc->type == IPC_WATCH_DND)
+		ipc_notify_json_to_fd(wc->fd, json);
+	cJSON_Delete(json);
+}
+
+static void ipc_dnd_end(struct wl_listener *listener, void *data) {
+	struct ipc_dnd *d = wl_container_of(listener, d, destroy);
+	dnd_active--;
+	cJSON *json = cJSON_CreateObject();
+	cJSON_AddStringToObject(json, "event", "end");
+	cJSON_AddBoolToObject(json, "active", dnd_active > 0);
+	cJSON_AddBoolToObject(json, "dropped", d->drag->dropped);
+	ipc_dnd_push(json);
+	wl_list_remove(&listener->link);
+	free(d);
+}
+
+void ipc_dnd_start(struct wlr_drag *drag) {
+	struct ipc_dnd *d = calloc(1, sizeof(*d));
+	if (!d)
+		return;
+	d->drag = drag;
+	d->destroy.notify = ipc_dnd_end;
+	wl_signal_add(&drag->events.destroy, &d->destroy);
+	dnd_active++;
+
+	cJSON *json = cJSON_CreateObject();
+	cJSON_AddStringToObject(json, "event", "start");
+	cJSON_AddBoolToObject(json, "active", true);
+	cJSON_AddStringToObject(
+		json, "grab",
+		drag->grab_type == WLR_DRAG_GRAB_KEYBOARD_POINTER ? "pointer"
+		: drag->grab_type == WLR_DRAG_GRAB_KEYBOARD_TOUCH ? "touch"
+														  : "keyboard");
+	// the source client, found by pid among the windows when it has one
+	pid_t pid = 0;
+	if (drag->seat_client)
+		wl_client_get_credentials(drag->seat_client->client, &pid, NULL, NULL);
+	cJSON_AddNumberToObject(json, "pid", pid);
+	Client *c = NULL, *src = NULL;
+	wl_list_for_each(c, &server.clients, link) if (pid > 0 && c->pid == pid) {
+		src = c;
+		break;
+	}
+	cJSON_AddItemToObject(
+		json, "client", src ? cJSON_CreateNumber(src->id) : cJSON_CreateNull());
+	cJSON_AddStringToObject(json, "appid", src ? client_get_appid(src) : "");
+	ipc_dnd_push(json);
 }
 
 /* ---------- Init & cleanup ---------- */
