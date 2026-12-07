@@ -65,6 +65,8 @@ Subscribes the client to real-time updates. When the state changes, the server p
 * `watch keymode`
 * `watch keyboardlayout`
 * `watch last_open_surface [<mon_name>]`
+* `watch canvas [<mon_name>]` — the `get canvas` object, pushed when the camera, viewport, overview, content box or window count changes
+* `watch camera [<mon_name>]` — the same triggers, with a short object (see [The canvas](#the-canvas))
 
 *Example:*
 ```bash
@@ -111,3 +113,30 @@ Every client also reports `canvas_x`, `canvas_y`, `canvas_width` and
 where a window sits **on screen**, which depends on where the camera happens to
 be. The `canvas_` ones are where it lives **on the plane**, which doesn't. Session
 restore, or anything else that wants to remember a position, needs the second.
+
+### Following the camera
+
+`watch canvas [<mon>]` sends the `get canvas` object on connect and then
+whenever the camera (`x`, `y`, `zoom`), the viewport, the overview state, the
+content box or the placed window count of that monitor changes. A pan, a zoom
+animation and a fling each send once per output frame until the view rests, and
+then nothing: there is no timer behind it, so a resting canvas costs no wakeups.
+Without a monitor name it follows the monitor that was focused when you
+connected. A name that does not exist gets `{"error":"monitor not found"}`.
+
+`watch camera [<mon>]` has the same triggers minus the content box, and sends
+only what a client needs to place things each frame:
+
+```json
+{"monitor":"DP-1","active":true,"x":-640,"y":-360,"zoom":0.5,"animating":false,
+ "overview":false,"overview_blend":0,
+ "viewport":{"x":-640,"y":-360,"width":2560,"height":1440}}
+```
+
+Prefer `watch camera` for anything that redraws every frame: it is about 220
+bytes, where `watch canvas` carries the content box and the settings and walks
+every window each frame. Use `watch canvas` when you also want to know that the
+set of windows changed.
+
+Screen position of a canvas point on a monitor, in monitor-local pixels:
+`(canvas_x - x) * zoom`, and back: `screen / zoom + x`.

@@ -563,6 +563,30 @@ cJSON *monitor_active_tags(Monitor *m) {
 			cJSON_AddItemToArray(arr, cJSON_CreateNumber(i + 1));
 	return arr;
 }
+// bounding box of every placed window on m, zeros when there is none
+static void canvas_content(Monitor *m, int *count, double *minx, double *miny,
+						   double *maxx, double *maxy) {
+	int n = 0;
+	*minx = *miny = *maxx = *maxy = 0;
+	Client *c = NULL;
+	wl_list_for_each(c, &server.clients, link) {
+		if (!VISIBLEON(c, m) || !ISFAKETILED(c) || !c->canvas_placed)
+			continue;
+		double x0 = c->canvas_geom.x, y0 = c->canvas_geom.y;
+		double x1 = x0 + c->canvas_geom.width, y1 = y0 + c->canvas_geom.height;
+		if (!n || x0 < *minx)
+			*minx = x0;
+		if (!n || y0 < *miny)
+			*miny = y0;
+		if (!n || x1 > *maxx)
+			*maxx = x1;
+		if (!n || y1 > *maxy)
+			*maxy = y1;
+		n++;
+	}
+	*count = n;
+}
+
 // camera state and what its looking at
 // viewport and content are in canvas units because thats what outside tools
 // need content is the bounding box of every placed window on this monitor
@@ -598,24 +622,9 @@ cJSON *build_canvas_json(Monitor *m) {
 	cJSON_AddItemToObject(obj, "overview", ov);
 
 	// bounding box of everything placed here and the count
-	int n = 0;
-	double minx = 0, miny = 0, maxx = 0, maxy = 0;
-	Client *c = NULL;
-	wl_list_for_each(c, &server.clients, link) {
-		if (!VISIBLEON(c, m) || !ISFAKETILED(c) || !c->canvas_placed)
-			continue;
-		double x0 = c->canvas_geom.x, y0 = c->canvas_geom.y;
-		double x1 = x0 + c->canvas_geom.width, y1 = y0 + c->canvas_geom.height;
-		if (!n || x0 < minx)
-			minx = x0;
-		if (!n || y0 < miny)
-			miny = y0;
-		if (!n || x1 > maxx)
-			maxx = x1;
-		if (!n || y1 > maxy)
-			maxy = y1;
-		n++;
-	}
+	int n;
+	double minx, miny, maxx, maxy;
+	canvas_content(m, &n, &minx, &miny, &maxx, &maxy);
 	cJSON_AddNumberToObject(obj, "placed_clients", n);
 	cJSON *content = cJSON_CreateObject();
 	cJSON_AddNumberToObject(content, "x", minx);
@@ -639,6 +648,50 @@ cJSON *build_canvas_json(Monitor *m) {
 	cJSON_AddItemToObject(obj, "config", cfg);
 
 	return obj;
+}
+
+// camera only, for a watcher that wants every frame of a pan or zoom
+// no content walk and no config so it stays a few hundred bytes
+cJSON *build_camera_json(Monitor *m) {
+	cJSON *obj = cJSON_CreateObject();
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	double vx, vy, vw, vh;
+	canvas_viewport(m, &vx, &vy, &vw, &vh);
+
+	cJSON_AddStringToObject(obj, "monitor", m->wlr_output->name);
+	cJSON_AddBoolToObject(obj, "active", canvas_active(m));
+	cJSON_AddNumberToObject(obj, "x", m->cam_x);
+	cJSON_AddNumberToObject(obj, "y", m->cam_y);
+	cJSON_AddNumberToObject(obj, "zoom", z);
+	cJSON_AddBoolToObject(obj, "animating", m->zoom_animating);
+	cJSON_AddBoolToObject(obj, "overview", m->canvas_overview);
+	cJSON_AddNumberToObject(obj, "overview_blend", m->ov_blend);
+	cJSON *vp = cJSON_CreateObject();
+	cJSON_AddNumberToObject(vp, "x", vx);
+	cJSON_AddNumberToObject(vp, "y", vy);
+	cJSON_AddNumberToObject(vp, "width", vw);
+	cJSON_AddNumberToObject(vp, "height", vh);
+	cJSON_AddItemToObject(obj, "viewport", vp);
+	return obj;
+}
+
+// what a canvas or camera watcher compares between frames
+// full adds the content box and count, the camera watcher skips that walk
+static int canvas_state(Monitor *m, double *v, bool full) {
+	double vx, vy, vw, vh;
+	canvas_viewport(m, &vx, &vy, &vw, &vh);
+	int i = 0;
+	v[i++] = m->cam_x, v[i++] = m->cam_y, v[i++] = m->zoom;
+	v[i++] = vx, v[i++] = vy, v[i++] = vw, v[i++] = vh;
+	v[i++] = m->canvas_overview, v[i++] = m->ov_blend;
+	v[i++] = canvas_active(m), v[i++] = m->zoom_animating;
+	if (full) {
+		int n;
+		canvas_content(m, &n, &v[i + 1], &v[i + 2], &v[i + 3], &v[i + 4]);
+		v[i] = n;
+		i += 5;
+	}
+	return i;
 }
 
 static const char *client_output_name(Client *c) {
@@ -795,6 +848,10 @@ void handle_command(int client_fd, const char *cmd_raw) {
 			return;
 		}
 		resp = build_canvas_json(m);
+	} else if (strncmp(cmd, "watch canvas ", 13) == 0 ||
+			   strncmp(cmd, "watch camera ", 13) == 0) {
+		send_static_json(client_fd, "{\"error\":\"monitor not found\"}\n");
+		return;
 	} else if (strcmp(cmd, "get keymode") == 0) {
 		resp = cJSON_CreateObject();
 		cJSON_AddStringToObject(resp, "keymode", server.key_mode.mode);
@@ -1120,6 +1177,17 @@ bool handle_watch_command(int fd, const char *cmd,
 		type = IPC_WATCH_KEYMODE;
 	} else if (strcmp(cmd, "watch keyboardlayout") == 0) {
 		type = IPC_WATCH_KB_LAYOUT;
+	} else if (strcmp(cmd, "watch canvas") == 0 ||
+			   strncmp(cmd, "watch canvas ", 13) == 0 ||
+			   strcmp(cmd, "watch camera") == 0 ||
+			   strncmp(cmd, "watch camera ", 13) == 0) {
+		type = cmd[8] == 'n' ? IPC_WATCH_CANVAS : IPC_WATCH_CAMERA;
+		arg = cmd[12] == '\0' ? NULL : cmd + 13;
+		// no monitor means the selected one now, kept by name
+		Monitor *m = arg ? monitor_by_name(arg) : server.selected_monitor;
+		if (!m)
+			return false;
+		arg = m->wlr_output->name;
 	} else if (strcmp(cmd, "watch last_open_surface") == 0 ||
 			   strncmp(cmd, "watch last_open_surface ", 24) == 0) {
 		type = IPC_WATCH_LAST_OPEN_SURFACE;
@@ -1140,6 +1208,9 @@ bool handle_watch_command(int fd, const char *cmd,
 	if ((type == IPC_WATCH_MONITOR || type == IPC_WATCH_LAST_OPEN_SURFACE) &&
 		arg)
 		snprintf(wc->target.monitor.name, sizeof(wc->target.monitor.name), "%s",
+				 arg);
+	else if (type == IPC_WATCH_CANVAS || type == IPC_WATCH_CAMERA)
+		snprintf(wc->target.canvas.name, sizeof(wc->target.canvas.name), "%s",
 				 arg);
 	else if (type == IPC_WATCH_TAGS && arg)
 		snprintf(wc->target.tags.mon_name, sizeof(wc->target.tags.mon_name),
@@ -1222,6 +1293,17 @@ bool handle_watch_command(int fd, const char *cmd,
 			cJSON_AddItemToArray(arr, build_client_json(c));
 		json = cJSON_CreateObject();
 		cJSON_AddItemToObject(json, "clients", arr);
+		break;
+	}
+	case IPC_WATCH_CANVAS:
+	case IPC_WATCH_CAMERA: {
+		Monitor *m = monitor_by_name(arg);
+		if (!m)
+			break;
+		json = type == IPC_WATCH_CANVAS ? build_canvas_json(m)
+										: build_camera_json(m);
+		canvas_state(m, wc->target.canvas.v, type == IPC_WATCH_CANVAS);
+		wc->target.canvas.sent = true;
 		break;
 	}
 	case IPC_WATCH_DEVICE: {
@@ -1459,6 +1541,32 @@ void ipc_notify_kb_layout(void) {
 	}
 	if (json_str)
 		free(json_str);
+}
+
+// once per output frame, after the camera stepped
+// pushes a canvas or camera watcher of this monitor when its state differs
+// from the last push, so a resting camera costs one compare and no message
+void ipc_canvas_frame(Monitor *m) {
+	cJSON *json[2] = {NULL, NULL};
+	struct ipc_watch_client *wc, *tmp;
+	wl_list_for_each_safe(wc, tmp, &ipc_watch_clients, link) {
+		if ((wc->type != IPC_WATCH_CANVAS && wc->type != IPC_WATCH_CAMERA) ||
+			strcmp(wc->target.canvas.name, m->wlr_output->name) != 0)
+			continue;
+		bool full = wc->type == IPC_WATCH_CANVAS;
+		double v[16] = {0};
+		int n = canvas_state(m, v, full);
+		if (wc->target.canvas.sent &&
+			!memcmp(v, wc->target.canvas.v, n * sizeof(double)))
+			continue;
+		memcpy(wc->target.canvas.v, v, n * sizeof(double));
+		wc->target.canvas.sent = true;
+		if (!json[full])
+			json[full] = full ? build_canvas_json(m) : build_camera_json(m);
+		ipc_notify_json_to_fd(wc->fd, json[full]);
+	}
+	cJSON_Delete(json[0]);
+	cJSON_Delete(json[1]);
 }
 
 /* ---------- Init & cleanup ---------- */
