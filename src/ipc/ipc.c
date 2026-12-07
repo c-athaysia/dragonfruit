@@ -696,6 +696,28 @@ static int canvas_state(Monitor *m, double *v, bool full) {
 	return i;
 }
 
+// the windows in the multi select, as full client objects
+cJSON *build_selection_json(void) {
+	cJSON *arr = cJSON_CreateArray();
+	Client *c;
+	wl_list_for_each(c, &server.clients, link) if (c->canvas_selected)
+		cJSON_AddItemToArray(arr, build_client_json(c));
+	cJSON *obj = cJSON_CreateObject();
+	cJSON_AddItemToObject(obj, "clients", arr);
+	return obj;
+}
+
+// same set, same value, whatever the list order
+static uint64_t selection_sig(void) {
+	uint64_t sum = 0, n = 0;
+	Client *c;
+	wl_list_for_each(c, &server.clients, link) if (c->canvas_selected) {
+		sum += (uint64_t)c->id * 0x9E3779B97F4A7C15ull;
+		n++;
+	}
+	return sum ^ n;
+}
+
 static const char *client_output_name(Client *c) {
 	if (c->mon)
 		return c->mon->wlr_output->name;
@@ -738,6 +760,7 @@ cJSON *build_client_json(Client *c) {
 	// canvas_* is where it sits on the plane and doesnt
 	// session restore or minimap or switcher needs the second one
 	cJSON_AddBoolToObject(obj, "canvas_placed", c->canvas_placed);
+	cJSON_AddBoolToObject(obj, "canvas_selected", c->canvas_selected);
 	cJSON_AddNumberToObject(obj, "canvas_x", c->canvas_geom.x);
 	cJSON_AddNumberToObject(obj, "canvas_y", c->canvas_geom.y);
 	cJSON_AddNumberToObject(obj, "canvas_width", c->canvas_geom.width);
@@ -854,6 +877,8 @@ void handle_command(int client_fd, const char *cmd_raw) {
 			   strncmp(cmd, "watch camera ", 13) == 0) {
 		send_static_json(client_fd, "{\"error\":\"monitor not found\"}\n");
 		return;
+	} else if (strcmp(cmd, "get selection") == 0) {
+		resp = build_selection_json();
 	} else if (strcmp(cmd, "get keymode") == 0) {
 		resp = cJSON_CreateObject();
 		cJSON_AddStringToObject(resp, "keymode", server.key_mode.mode);
@@ -1192,6 +1217,8 @@ bool handle_watch_command(int fd, const char *cmd,
 		arg = m->wlr_output->name;
 	} else if (strcmp(cmd, "watch canvas-select") == 0) {
 		type = IPC_WATCH_CANVAS_SELECT;
+	} else if (strcmp(cmd, "watch selection") == 0) {
+		type = IPC_WATCH_SELECTION;
 	} else if (strcmp(cmd, "watch dnd") == 0) {
 		type = IPC_WATCH_DND;
 	} else if (strcmp(cmd, "watch last_open_surface") == 0 ||
@@ -1312,6 +1339,10 @@ bool handle_watch_command(int fd, const char *cmd,
 		wc->target.canvas.sent = true;
 		break;
 	}
+	case IPC_WATCH_SELECTION:
+		wc->target.selection.sig = selection_sig();
+		json = build_selection_json();
+		break;
 	case IPC_WATCH_CANVAS_SELECT: // events only, nothing to say on connect
 		break;
 	case IPC_WATCH_DND:
@@ -1559,6 +1590,7 @@ void ipc_notify_kb_layout(void) {
 // once per output frame, after the camera stepped
 // pushes a canvas or camera watcher of this monitor when its state differs
 // from the last push, so a resting camera costs one compare and no message
+// selection watchers ride the same hook, a selection change redraws borders
 void ipc_canvas_frame(Monitor *m) {
 	cJSON *json[2] = {NULL, NULL};
 	struct ipc_watch_client *wc, *tmp;
@@ -1578,6 +1610,25 @@ void ipc_canvas_frame(Monitor *m) {
 			json[full] = full ? build_canvas_json(m) : build_camera_json(m);
 		ipc_notify_json_to_fd(wc->fd, json[full]);
 	}
+
+	// the selection is global, so any frame will do and a watcher that has
+	// seen this set sends nothing
+	cJSON *sel = NULL;
+	uint64_t sig = 0;
+	bool have_sig = false;
+	wl_list_for_each_safe(wc, tmp, &ipc_watch_clients, link) {
+		if (wc->type != IPC_WATCH_SELECTION)
+			continue;
+		if (!have_sig)
+			sig = selection_sig(), have_sig = true;
+		if (sig == wc->target.selection.sig)
+			continue;
+		wc->target.selection.sig = sig;
+		if (!sel)
+			sel = build_selection_json();
+		ipc_notify_json_to_fd(wc->fd, sel);
+	}
+	cJSON_Delete(sel);
 	cJSON_Delete(json[0]);
 	cJSON_Delete(json[1]);
 }

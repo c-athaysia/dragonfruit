@@ -32,6 +32,8 @@ static void usage(void) {
 		"  get canvas [monitor]                     Canvas camera, viewport,\n"
 		"                                           content bounds and "
 		"settings\n");
+	printf("  get selection                            List the selected "
+		   "(canvas multi select) clients\n");
 	printf("  get all-clients                          List all clients\n");
 	printf("  get all-monitors                         List all monitors\n");
 	printf("  get all-devices                          List physical input "
@@ -80,6 +82,8 @@ static void usage(void) {
 		   "object, once per frame while it changes\n");
 	printf("  watch camera [monitor]                   Stream the short "
 		   "camera object, same triggers\n");
+	printf("  watch selection                          Stream the selected "
+		   "clients when the set changes\n");
 	printf("  watch canvas-select                      Stream the select band "
 		   "(begin, motion, end, clear)\n");
 	printf("  watch dnd                                Stream drag and drop "

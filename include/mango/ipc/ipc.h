@@ -26,6 +26,7 @@ enum ipc_watch_type {
 	IPC_WATCH_CAMERA = 1 << 12,
 	IPC_WATCH_DND = 1 << 13,
 	IPC_WATCH_CANVAS_SELECT = 1 << 14,
+	IPC_WATCH_SELECTION = 1 << 15,
 };
 
 #define IPC_WATCH_ARRANGGE                                                     \
@@ -63,6 +64,9 @@ struct ipc_watch_client {
 			double v[16];
 			bool sent;
 		} canvas;
+		struct {
+			uint64_t sig;
+		} selection;
 	} target;
 };
 
@@ -95,6 +99,7 @@ cJSON *monitor_active_tags(Monitor *m);
 cJSON *build_client_json(Client *c);
 cJSON *build_canvas_json(Monitor *m);
 cJSON *build_camera_json(Monitor *m);
+cJSON *build_selection_json(void);
 cJSON *build_monitor_json(Monitor *m);
 cJSON *build_all_tags_entry(Monitor *m);
 cJSON *build_all_tags_response(void);
