@@ -26,6 +26,10 @@ Return the global pointer position (\fBx\fR, \fBy\fR) and the monitor under it
 Return the canvas camera, the viewport and the content box in canvas units, the
 overview state and the canvas settings (default the focused monitor).
 .TP
+\fBget selection\fR
+Return \fB{"clients":[...]}\fR with the full object of every window in the
+canvas multi select. Every client object also has \fBcanvas_selected\fR.
+.TP
 \fBget keymode\fR
 Return current keymode.
 .TP
@@ -134,6 +138,10 @@ It sends at most one line per output frame and nothing while the view rests.
 Like \fBwatch canvas\fR, with a short object (\fBx\fR, \fBy\fR, \fBzoom\fR,
 \fBanimating\fR, \fBoverview\fR, \fBoverview_blend\fR, \fBviewport\fR) that
 skips the content box and the settings. Use it for per frame work.
+.TP
+\fBwatch selection\fR
+Stream the \fBget selection\fR object when the set of selected windows
+changes (once per output frame at most, and on connect).
 .TP
 \fBwatch canvas\-select\fR
 Stream the select band, in canvas units, with nothing sent on connect.

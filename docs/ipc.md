@@ -38,6 +38,7 @@ description: Talk to Dragonfruit from scripts with dfmsg.
 | `get all-layers` | Returns a JSON array of all open layer surfaces (`monitor`, `layer`, `name`). |
 | `get all-tags` | Returns a JSON object containing the status of all tags. |
 | `get canvas [<mon>]` | Returns the camera (position and zoom), the visible viewport, the box around every placed window (in canvas units) and the canvas settings. Clients also report `canvas_x`, `canvas_y`, `canvas_width` and `canvas_height`. |
+| `get selection` | Returns `{"clients":[...]}` with the full object of each window in the canvas multi select. |
 | `get last_open_surface [<mon>]` | Returns the last focused surface name for a monitor,if the mon not set, it will get current monitor. |
 
 *Example:*
@@ -67,6 +68,7 @@ Subscribes the client to real-time updates. When the state changes, the server p
 * `watch last_open_surface [<mon_name>]`
 * `watch canvas [<mon_name>]` — the `get canvas` object, pushed when the camera, viewport, overview, content box or window count changes
 * `watch camera [<mon_name>]` — the same triggers, with a short object (see [The canvas](#the-canvas))
+* `watch selection` — the `get selection` object when the set of selected windows changes
 * `watch canvas-select` — the select band: begin, motion, end and clear, in canvas units (see [The select band](#the-select-band))
 * `watch dnd` — Wayland drag and drop starting and ending (see [Drag and drop](#drag-and-drop))
 
@@ -110,7 +112,7 @@ is the bounding box of every window placed on it. Between the two you've got
 enough to draw a minimap, find free space, or work out how far off-screen
 something is.
 
-Every client also reports `canvas_x`, `canvas_y`, `canvas_width` and
+Every client also reports `canvas_selected` (in the multi select), `canvas_x`, `canvas_y`, `canvas_width` and
 `canvas_height` next to the usual `x`/`y`/`width`/`height`. The usual ones are
 where a window sits **on screen**, which depends on where the camera happens to
 be. The `canvas_` ones are where it lives **on the plane**, which doesn't. Session
