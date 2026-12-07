@@ -12,8 +12,11 @@ on:
 jobs:
   release:
     runs-on: codeberg-tiny
+    outputs:
+      version: ${{ steps.checkout.outputs.version }}
     steps:
       - name: Check out the branch
+        id: checkout
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
@@ -30,6 +33,7 @@ jobs:
           git ls-remote --exit-code --tags "$url" "refs/tags/$V" >/dev/null && fail "tag $V already exists"
           echo "releasing $V"
           echo "$V" > version
+          echo "version=$V" >> "$GITHUB_OUTPUT"
 
       - name: Bump the version, commit, tag and push
         working-directory: src
@@ -63,6 +67,8 @@ jobs:
           body="Install from the packaging recipes for $v:
 
           - Arch: download PKGBUILD, then makepkg -si
+          - Void: download the .xbps, then xbps-rindex -a dragonfruit-${v}_1.*.xbps
+            and xbps-install --repository=. dragonfruit (as root)
           - Gentoo: emaint sync -r dragonfruit, then emerge =gui-wm/dragonfruit-$v
           - Nix: nix build git+$GITHUB_SERVER_URL/$GITHUB_REPOSITORY?ref=$v&dir=packaging/nix
           - Guix: git checkout $v, then guix build -f packaging/guix/dragonfruit.scm"
@@ -73,4 +79,31 @@ jobs:
           for f in out/*; do
             curl -sf -X POST -H "Authorization: token $TOKEN" \
               -F "attachment=@$f" "$api/releases/$id/assets?name=$(basename "$f")" > /dev/null
+          done
+
+  void:
+    needs: release
+    runs-on: codeberg-tiny
+    container:
+      image: ghcr.io/void-linux/void-glibc-full:20261201R1
+    steps:
+      - name: Build the Void package and attach it to the release
+        env:
+          V: ${{ needs.release.outputs.version }}
+          TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          xbps-install -Syu xbps
+          xbps-install -y git curl jq
+          git clone --depth 1 --branch "$V" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
+          cd src
+          packaging/void/build.sh "$V" ../out
+          cd ../out
+          for f in *.xbps; do sha256sum "$f" > "$f.sha256"; done
+          api="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY"
+          id=$(curl -sf "$api/releases/tags/$V" | jq -r .id)
+          test -n "$id" && test "$id" != null
+          for f in *; do
+            curl -sf -X POST -H "Authorization: token $TOKEN" \
+              -F "attachment=@$f" "$api/releases/$id/assets?name=$f" > /dev/null
           done
