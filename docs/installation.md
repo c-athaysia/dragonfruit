@@ -15,6 +15,7 @@ owns the files, the dependencies and the uninstall.
 | [Artix](#artix) | the same PKGBUILD | world/system + AUR |
 | [NixOS / Nix](#nixos--nix) | the flake in `packaging/nix` | flake inputs |
 | [Guix](#guix) | `packaging/guix/dragonfruit.scm` | Guix channels |
+| [Void](#void-linux) | the `.xbps` of each release | Void repositories |
 | [Anything else](#building-from-source) | plain meson | yours to find |
 
 > **The two hard dependencies are `wlroots 0.20` and `scenefx 0.5`.** They're
@@ -301,6 +302,22 @@ git checkout 0.1.0        # leave this out for the newest commit
 guix build -f packaging/guix/dragonfruit.scm
 guix install -f packaging/guix/dragonfruit.scm
 ```
+
+---
+
+## Void Linux
+
+Each release has a package for x86_64 glibc Void. Download
+`dragonfruit-<version>_1.x86_64.xbps` from the release page. Then, in the
+folder that has it:
+
+```bash
+xbps-rindex -a dragonfruit-*.xbps
+doas xbps-install --repository=$PWD dragonfruit
+```
+
+To build the package yourself, run `packaging/void/build.sh <version> <outdir>`
+as root on Void, from the repository root.
 
 ---
 
