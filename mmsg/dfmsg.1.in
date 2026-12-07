@@ -135,6 +135,14 @@ Like \fBwatch canvas\fR, with a short object (\fBx\fR, \fBy\fR, \fBzoom\fR,
 \fBanimating\fR, \fBoverview\fR, \fBoverview_blend\fR, \fBviewport\fR) that
 skips the content box and the settings. Use it for per frame work.
 .TP
+\fBwatch canvas\-select\fR
+Stream the select band, in canvas units, with nothing sent on connect.
+\fBevent\fR is "begin" (\fBmonitor\fR, press point \fBx\fR and \fBy\fR,
+\fBmode\fR), "motion" (\fBmonitor\fR, \fBleft\fR, \fBtop\fR, \fBright\fR,
+\fBbottom\fR, \fBmode\fR; sent only when the rect changed), "end" (the final
+rect and \fBclick\fR, true when nothing was dragged) or "clear" (the selection
+was cleared). \fBmode\fR is "intersect" or "contain".
+.TP
 \fBwatch dnd\fR
 Stream drag and drop of the seat. On connect: \fB{"event":"state","active":false}\fR.
 A drag start sends \fBevent\fR "start", \fBactive\fR true, \fBgrab\fR

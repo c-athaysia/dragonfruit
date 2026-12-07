@@ -8,6 +8,7 @@
 #include "mango/ext-protocol/xdg-activation.h"
 #include "mango/input/pointer.h"
 #include "mango/input/seat.h"
+#include "mango/ipc/ipc.h"
 #include "mango/layout/arrange.h"
 #include "mango/layout/canvas_pack.h"
 #include "mango/layout/canvas_precompute.h"
@@ -1079,6 +1080,7 @@ bool canvas_select_begin(double x, double y) {
 	sel.m = m;
 	canvas_to_plane(m, x, y, &sel.x0, &sel.y0);
 	sel.x1 = sel.x0, sel.y1 = sel.y0;
+	ipc_canvas_select("begin", m, (double[4]){sel.x0, sel.y0}, false);
 	server.cursor_mode = CurCanvasSelect;
 	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
 	return true;
@@ -1092,6 +1094,7 @@ void canvas_select_motion(double x, double y) {
 	double z = m->zoom > 0.0 ? m->zoom : 1.0;
 	double l = fmin(sel.x0, sel.x1), t = fmin(sel.y0, sel.y1);
 	double r = fmax(sel.x0, sel.x1), b = fmax(sel.y0, sel.y1);
+	ipc_canvas_select("motion", m, (double[4]){l, t, r, b}, false);
 	int32_t bx = m->m.x + (int32_t)lround((l - m->cam_x) * z);
 	int32_t by = m->m.y + (int32_t)lround((t - m->cam_y) * z);
 	int32_t bw = (int32_t)lround((r - l) * z);
@@ -1131,12 +1134,20 @@ void canvas_select_end(void) {
 	canvas_box_hide(&selbox);
 	// click without a drag clears the selection, judged in screen pixels
 	double z = sel.m && sel.m->zoom > 0.0 ? sel.m->zoom : 1.0;
-	if (fabs(sel.x1 - sel.x0) * z < 2 && fabs(sel.y1 - sel.y0) * z < 2)
+	bool click = fabs(sel.x1 - sel.x0) * z < 2 && fabs(sel.y1 - sel.y0) * z < 2;
+	if (sel.m)
+		ipc_canvas_select(
+			"end", sel.m,
+			(double[4]){fmin(sel.x0, sel.x1), fmin(sel.y0, sel.y1),
+						fmax(sel.x0, sel.x1), fmax(sel.y0, sel.y1)},
+			click);
+	if (click)
 		canvas_select_clear();
 	sel.m = NULL;
 }
 
 void canvas_select_clear(void) {
+	ipc_canvas_select("clear", NULL, NULL, false);
 	Client *c = NULL;
 	wl_list_for_each(c, &server.clients, link) if (c->canvas_selected) {
 		c->canvas_selected = false;
