@@ -67,6 +67,7 @@ Subscribes the client to real-time updates. When the state changes, the server p
 * `watch last_open_surface [<mon_name>]`
 * `watch canvas [<mon_name>]` — the `get canvas` object, pushed when the camera, viewport, overview, content box or window count changes
 * `watch camera [<mon_name>]` — the same triggers, with a short object (see [The canvas](#the-canvas))
+* `watch canvas-select` — the select band: begin, motion, end and clear, in canvas units (see [The select band](#the-select-band))
 * `watch dnd` — Wayland drag and drop starting and ending (see [Drag and drop](#drag-and-drop))
 
 *Example:*
@@ -162,3 +163,27 @@ connect, then one when a drag starts and one when it ends, and nothing else.
 * On `end`, `dropped` is true when the pointer let go over a surface that took
   the drag, false when it was cancelled. `active` stays true if another drag
   still runs.
+
+### The select band
+
+`watch canvas-select` sends a line for each step of the compositor's own select
+band (the move bind on empty canvas, or `canvas_select`). Nothing is sent on
+connect. Rects are in canvas units, so they stay right when the camera pans or
+zooms during the drag.
+
+```json
+{"event":"begin","monitor":"DP-1","x":1000,"y":560,"mode":"intersect"}
+{"event":"motion","monitor":"DP-1","left":1000,"top":560,"right":1048,"bottom":574,"mode":"intersect"}
+{"event":"end","monitor":"DP-1","left":1000,"top":560,"right":1260,"bottom":700,"mode":"intersect","click":false}
+{"event":"clear"}
+```
+
+* `begin` has the press point. `mode` is `canvas_select_mode`, `intersect` or `contain`.
+* `motion` is sent when the rect changes, not for every pointer event.
+* `end` has the final rect. `click` is true when the pointer did not move (a
+  press and release), which also clears the selection, so a `clear` follows.
+* `clear` is sent whenever the selection is cleared (a click, `canvas_select_window,none`).
+  It does not say whether anything was selected.
+
+The band of the workspace overview is in screen pixels over several previews,
+not in canvas units, so it sends no band events.

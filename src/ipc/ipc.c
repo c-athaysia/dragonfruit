@@ -1190,6 +1190,8 @@ bool handle_watch_command(int fd, const char *cmd,
 		if (!m)
 			return false;
 		arg = m->wlr_output->name;
+	} else if (strcmp(cmd, "watch canvas-select") == 0) {
+		type = IPC_WATCH_CANVAS_SELECT;
 	} else if (strcmp(cmd, "watch dnd") == 0) {
 		type = IPC_WATCH_DND;
 	} else if (strcmp(cmd, "watch last_open_surface") == 0 ||
@@ -1310,6 +1312,8 @@ bool handle_watch_command(int fd, const char *cmd,
 		wc->target.canvas.sent = true;
 		break;
 	}
+	case IPC_WATCH_CANVAS_SELECT: // events only, nothing to say on connect
+		break;
 	case IPC_WATCH_DND:
 		json = cJSON_CreateObject();
 		cJSON_AddStringToObject(json, "event", "state");
@@ -1637,6 +1641,53 @@ void ipc_dnd_start(struct wlr_drag *drag) {
 		json, "client", src ? cJSON_CreateNumber(src->id) : cJSON_CreateNull());
 	cJSON_AddStringToObject(json, "appid", src ? client_get_appid(src) : "");
 	ipc_dnd_push(json);
+}
+
+// the select band, in canvas units
+// begin has the press point in rect[0] and rect[1], the others have the band
+// as left top right bottom, clear has neither. the pointer fires motion much
+// faster than the band changes so a repeat of the last rect is dropped
+void ipc_canvas_select(const char *event, Monitor *m, const double *rect,
+					   bool click) {
+	static double last[4];
+	bool motion = !strcmp(event, "motion");
+	bool any = false;
+	struct ipc_watch_client *wc, *tmp;
+	wl_list_for_each(wc, &ipc_watch_clients,
+					 link) if (wc->type == IPC_WATCH_CANVAS_SELECT) any = true;
+	if (!any)
+		return;
+	if (motion && !memcmp(last, rect, sizeof(last)))
+		return;
+	if (rect && !strcmp(event, "begin"))
+		memset(last, 0, sizeof(last));
+	if (motion)
+		memcpy(last, rect, sizeof(last));
+
+	cJSON *json = cJSON_CreateObject();
+	cJSON_AddStringToObject(json, "event", event);
+	if (m)
+		cJSON_AddStringToObject(json, "monitor", m->wlr_output->name);
+	if (rect && !strcmp(event, "begin")) {
+		cJSON_AddNumberToObject(json, "x", rect[0]);
+		cJSON_AddNumberToObject(json, "y", rect[1]);
+	} else if (rect) {
+		cJSON_AddNumberToObject(json, "left", rect[0]);
+		cJSON_AddNumberToObject(json, "top", rect[1]);
+		cJSON_AddNumberToObject(json, "right", rect[2]);
+		cJSON_AddNumberToObject(json, "bottom", rect[3]);
+	}
+	if (rect)
+		cJSON_AddStringToObject(
+			json, "mode",
+			config.canvas_select_mode == CANVAS_SELECT_CONTAIN ? "contain"
+															   : "intersect");
+	if (!strcmp(event, "end"))
+		cJSON_AddBoolToObject(json, "click", click);
+	wl_list_for_each_safe(wc, tmp, &ipc_watch_clients,
+						  link) if (wc->type == IPC_WATCH_CANVAS_SELECT)
+		ipc_notify_json_to_fd(wc->fd, json);
+	cJSON_Delete(json);
 }
 
 /* ---------- Init & cleanup ---------- */

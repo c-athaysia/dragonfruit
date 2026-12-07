@@ -80,6 +80,8 @@ static void usage(void) {
 		   "object, once per frame while it changes\n");
 	printf("  watch camera [monitor]                   Stream the short "
 		   "camera object, same triggers\n");
+	printf("  watch canvas-select                      Stream the select band "
+		   "(begin, motion, end, clear)\n");
 	printf("  watch dnd                                Stream drag and drop "
 		   "start and end\n\n");
 	printf("Environment:\n");

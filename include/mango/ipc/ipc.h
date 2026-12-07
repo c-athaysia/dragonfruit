@@ -25,6 +25,7 @@ enum ipc_watch_type {
 	IPC_WATCH_CANVAS = 1 << 11,
 	IPC_WATCH_CAMERA = 1 << 12,
 	IPC_WATCH_DND = 1 << 13,
+	IPC_WATCH_CANVAS_SELECT = 1 << 14,
 };
 
 #define IPC_WATCH_ARRANGGE                                                     \
@@ -83,6 +84,8 @@ void ipc_notify_keymode(void);
 void ipc_notify_kb_layout(void);
 void ipc_canvas_frame(Monitor *m);
 void ipc_dnd_start(struct wlr_drag *drag);
+void ipc_canvas_select(const char *event, Monitor *m, const double *rect,
+					   bool click);
 /* ---------- Watch mode support ---------- */
 void ipc_notify_json_to_fd(int fd, cJSON *json);
 
