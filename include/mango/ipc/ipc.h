@@ -20,6 +20,8 @@ enum ipc_watch_type {
 	IPC_WATCH_LAST_OPEN_SURFACE = 1 << 8,
 	IPC_WATCH_FOCUSING_CLIENT = 1 << 9,
 	IPC_WATCH_DEVICE = 1 << 10,
+	IPC_WATCH_CANVAS = 1 << 11,
+	IPC_WATCH_CAMERA = 1 << 12,
 };
 
 #define IPC_WATCH_ARRANGGE                                                     \
@@ -50,6 +52,13 @@ struct ipc_watch_client {
 		struct {
 			char mon_name[64];
 		} tags;
+		// canvas and camera: the last state pushed, so a frame that changed
+		// nothing sends nothing
+		struct {
+			char name[64];
+			double v[16];
+			bool sent;
+		} canvas;
 	} target;
 };
 
@@ -69,6 +78,7 @@ void ipc_notify_all_clients(void);
 void ipc_notify_all_tags(void);
 void ipc_notify_keymode(void);
 void ipc_notify_kb_layout(void);
+void ipc_canvas_frame(Monitor *m);
 /* ---------- Watch mode support ---------- */
 void ipc_notify_json_to_fd(int fd, cJSON *json);
 
@@ -77,6 +87,7 @@ cJSON *build_tags_json(Monitor *m);
 cJSON *monitor_active_tags(Monitor *m);
 cJSON *build_client_json(Client *c);
 cJSON *build_canvas_json(Monitor *m);
+cJSON *build_camera_json(Monitor *m);
 cJSON *build_monitor_json(Monitor *m);
 cJSON *build_all_tags_entry(Monitor *m);
 cJSON *build_all_tags_response(void);

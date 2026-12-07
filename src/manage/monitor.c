@@ -1451,6 +1451,7 @@ void handle_output_frame(struct wl_listener *listener, void *data) {
 	// returns false once it settles, thats what keeps an idle canvas at zero
 	// frames
 	need_more_frames = canvas_camera_tick(m) || need_more_frames;
+	ipc_canvas_frame(m);
 
 	// redraw the background if camera or output changed
 	// does not set need_more_frames on purpose, it must not keep the compositor

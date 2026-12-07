@@ -22,6 +22,10 @@ Return compositor version.
 Return the global pointer position (\fBx\fR, \fBy\fR) and the monitor under it
 (\fBnull\fR if over no output).
 .TP
+\fBget canvas\fR [\fImonitor\fR]
+Return the canvas camera, the viewport and the content box in canvas units, the
+overview state and the canvas settings (default the focused monitor).
+.TP
 \fBget keymode\fR
 Return current keymode.
 .TP
@@ -118,6 +122,18 @@ Stream keyboard layout changes.
 .TP
 \fBwatch last_open_surface\fR [\fImonitor\fR]
 Stream last open surface changes for a specific monitor (or the focused one).
+.TP
+\fBwatch canvas\fR [\fImonitor\fR]
+Stream the \fBget canvas\fR object whenever the camera, the viewport, the
+overview, the content box or the window count of the monitor changes (default
+the focused monitor, kept by name).
+This includes every frame of a pan, a zoom and a coast.
+It sends at most one line per output frame and nothing while the view rests.
+.TP
+\fBwatch camera\fR [\fImonitor\fR]
+Like \fBwatch canvas\fR, with a short object (\fBx\fR, \fBy\fR, \fBzoom\fR,
+\fBanimating\fR, \fBoverview\fR, \fBoverview_blend\fR, \fBviewport\fR) that
+skips the content box and the settings. Use it for per frame work.
 .SH ENVIRONMENT
 .TP
 \fIDRAGONFRUIT_INSTANCE_SIGNATURE\fR

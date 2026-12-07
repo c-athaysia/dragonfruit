@@ -75,7 +75,11 @@ static void usage(void) {
 	printf("  watch keyboardlayout                     Stream keyboard layout "
 		   "changes\n");
 	printf("  watch last_open_surface [monitor]        Stream last open "
-		   "surface changes\n\n");
+		   "surface changes\n");
+	printf("  watch canvas [monitor]                   Stream the canvas "
+		   "object, once per frame while it changes\n");
+	printf("  watch camera [monitor]                   Stream the short "
+		   "camera object, same triggers\n\n");
 	printf("Environment:\n");
 	printf("  DRAGONFRUIT_INSTANCE_SIGNATURE  IPC socket path (set by the "
 		   "compositor)\n\n");
