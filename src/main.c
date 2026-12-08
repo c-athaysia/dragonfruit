@@ -968,8 +968,10 @@ int32_t main(int32_t argc, char *argv[]) {
 	if (optind < argc)
 		goto usage;
 
-	if (check_config)
+	if (check_config) {
+		server.cli_check_only = true;
 		return parse_config() ? EXIT_SUCCESS : EXIT_FAILURE;
+	}
 
 	increase_nofile_limit();
 

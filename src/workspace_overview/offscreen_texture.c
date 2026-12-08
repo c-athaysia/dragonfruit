@@ -1,3 +1,4 @@
+#include "mango/draw/borders.h"
 #include "mango/workspace_overview/workspace_overview_internal.h"
 #include <wlr/types/wlr_alpha_modifier_v1.h>
 
@@ -783,8 +784,8 @@ bool wsov_fadeout_client_alive(const Client *client) {
 	return false;
 }
 
-static void wsov_add_ring(struct wlr_render_pass *pass, struct wlr_box b,
-						  int bx, int by, const float *color) {
+static void wsov_add_border(struct wlr_render_pass *pass, struct wlr_box b,
+							int bx, int by, const float *color) {
 	wsov_add_rect(pass, (struct wlr_box){b.x, b.y, b.width, by}, color,
 				  WLR_RENDER_BLEND_MODE_NONE);
 	wsov_add_rect(pass, (struct wlr_box){b.x, b.y + b.height - by, b.width, by},
@@ -841,28 +842,31 @@ void wsov_render_client(struct wlr_render_pass *pass, struct wsov_cell *cell,
 		.height = MANGO_MAX(0, window_box.height - 2 * border_y),
 	};
 	if (!wsov_item_has_effect_border(cell, item)) {
-		// double border: outer ring, gap, inner ring as the real frame has
-		int32_t gap = 0;
-		int32_t iw =
-			border_x > 0 ? inner_ring_width(item->border_width, &gap) : 0;
-		if (iw > 0) {
-			int ox = MANGO_MAX(1, (int)lround((item->border_width - iw - gap) *
-											  render_scale_x));
-			int oy = MANGO_MAX(1, (int)lround((item->border_width - iw - gap) *
-											  render_scale_y));
-			int ix = (int)lround((item->border_width - iw) * render_scale_x);
-			int iy = (int)lround((item->border_width - iw) * render_scale_y);
-			wsov_add_ring(pass,
-						  (struct wlr_box){window_box.x + ix, window_box.y + iy,
-										   window_box.width - 2 * ix,
-										   window_box.height - 2 * iy},
-						  MANGO_MAX(1, border_x - ix),
-						  MANGO_MAX(1, border_y - iy),
-						  get_inner_border_color(c));
-			border_x = ox;
-			border_y = oy;
+		// every border the real frame has, from the innermost out
+		int count = border_x > 0 ? border_count_at(item->border_width) : 1;
+		for (int i = count - 1; i > 0; i--) {
+			int32_t in, width, overlap;
+			border_geom(item->border_width, i, &in, &width, &overlap);
+			int ix = (int)lround(in * render_scale_x);
+			int iy = (int)lround(in * render_scale_y);
+			int wx = i == count - 1 ? border_x - ix
+									: (int)lround(width * render_scale_x);
+			int wy = i == count - 1 ? border_y - iy
+									: (int)lround(width * render_scale_y);
+			wsov_add_border(
+				pass,
+				(struct wlr_box){window_box.x + ix, window_box.y + iy,
+								 window_box.width - 2 * ix,
+								 window_box.height - 2 * iy},
+				MANGO_MAX(1, wx), MANGO_MAX(1, wy), border_nth_color(c, i));
 		}
-		wsov_add_ring(pass, window_box, border_x, border_y, frame_color);
+		if (count > 1) {
+			int32_t in, width, overlap;
+			border_geom(item->border_width, 0, &in, &width, &overlap);
+			border_x = MANGO_MAX(1, (int)lround(width * render_scale_x));
+			border_y = MANGO_MAX(1, (int)lround(width * render_scale_y));
+		}
+		wsov_add_border(pass, window_box, border_x, border_y, frame_color);
 	}
 
 	if (!item->is_snapshot && (window_box.width <= 2 || window_box.height <= 2))

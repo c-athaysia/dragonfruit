@@ -1,5 +1,6 @@
 #include "mango/config/internal.h"
 #include "mango/config/parse.h"
+#include "mango/draw/borders.h"
 
 #include <ctype.h>
 #include <libgen.h>
@@ -68,14 +69,13 @@ static bool parse_canvas_preview_key(Config *config, const char *key,
 		color = config->canvas_select_window_color,
 		color_set = &config->canvas_select_window_color_set;
 	else if (strcmp(key, "canvas_select_window_inner_color") == 0)
-		color = config->canvas_select_window_inner_color,
-		color_set = &config->canvas_select_window_inner_color_set;
+		return border_old_inner_color(config, BR_OLD_SELECT, key, value);
 	else if (strcmp(k, "color") == 0)
 		color = st->fill, color_set = &st->fill_set;
 	else if (strcmp(k, "border_color") == 0)
 		color = st->border_color, color_set = &st->border_color_set;
 	else if (strcmp(k, "inner_border_color") == 0)
-		color = st->inner_border_color, color_set = &st->inner_border_color_set;
+		return border_old_inner_color(config, BR_OLD_PREVIEW, key, value);
 	else if (strcmp(k, "shadow_color") == 0)
 		color = st->shadow_color, color_set = &st->shadow_color_set;
 	if (color) {
@@ -85,12 +85,19 @@ static bool parse_canvas_preview_key(Config *config, const char *key,
 						value);
 			return false;
 		}
-		convert_hex_to_rgba(color, c);
+		int key_id = color == config->canvas_select_window_color ? BR_SELECT
+					 : color == st->border_color				 ? BR_PREVIEW
+																 : -1;
+		if (key_id < 0)
+			convert_hex_to_rgba(color, c);
+		else
+			border_color_add(config, key_id, color, c);
 		*color_set = true;
 		return true;
 	}
 	if (strcmp(k, "border_width") == 0)
-		st->border_width = CLAMP_INT(atoi(value), 0, 200);
+		border_width_add(config, BR_PREVIEW_WIDTH, &st->border_width,
+						 atoi(value));
 	else if (strcmp(k, "border_radius") == 0)
 		st->radius = CLAMP_INT(atoi(value), 0, 1000);
 	else if (strcmp(k, "shadow") == 0)
@@ -1221,25 +1228,17 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 	} else if (strcmp(key, "special_gap_outer_vertical") == 0) {
 		config->special_gappov = atoi(value);
 	} else if (strcmp(key, "border_px") == 0) {
-		config->border_outer_px = atoi(value);
-	} else if (strcmp(key, "inner_border_px") == 0) {
-		config->inner_borderpx = atoi(value);
+		int32_t px = (int32_t)config->border_outer_px;
+		border_width_add(config, BR_WIDTH, &px, atoi(value));
+		config->border_outer_px = px;
 	} else if (strcmp(key, "inner_border_gap") == 0) {
 		config->inner_border_gap = atoi(value);
-	} else if (strcmp(key, "inner_border_color") == 0 ||
-			   strcmp(key, "inner_focus_color") == 0) {
-		bool focus = strcmp(key, "inner_focus_color") == 0;
-		int64_t color = parse_color(value);
-		if (color == -1) {
-			mango_error(false, WLR_ERROR, "Invalid %s format: %s\n", key,
-						value);
-			return false;
-		}
-		convert_hex_to_rgba(focus ? config->inner_focuscolor
-								  : config->inner_bordercolor,
-							color);
-		*(focus ? &config->inner_focuscolor_set
-				: &config->inner_bordercolor_set) = true;
+	} else if (strcmp(key, "inner_border_px") == 0) {
+		border_old_inner_width(config, atoi(value));
+	} else if (strcmp(key, "inner_border_color") == 0) {
+		return border_old_inner_color(config, BR_OLD_BORDER, key, value);
+	} else if (strcmp(key, "inner_focus_color") == 0) {
+		return border_old_inner_color(config, BR_OLD_FOCUS, key, value);
 	} else if (strcmp(key, "group_bar_height") == 0) {
 		config->group_bar_height = atoi(value);
 	} else if (strcmp(key, "tab_bar_height") == 0) {
@@ -1324,7 +1323,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 						value);
 			return false;
 		} else {
-			convert_hex_to_rgba(config->bordercolor, color);
+			border_color_add(config, BR_BORDER, config->bordercolor, color);
 		}
 	} else if (strcmp(key, "drop_color") == 0) {
 		int64_t color = parse_color(value);
@@ -1357,7 +1356,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 						value);
 			return false;
 		} else {
-			convert_hex_to_rgba(config->focuscolor, color);
+			border_color_add(config, BR_FOCUS, config->focuscolor, color);
 		}
 	} else if (strcmp(key, "maximized_screen_color") == 0) {
 		int64_t color = parse_color(value);
@@ -1369,7 +1368,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 						value);
 			return false;
 		} else {
-			convert_hex_to_rgba(config->maximizescreencolor, color);
+			border_color_add(config, BR_MAXIMIZE, config->maximizescreencolor,
+							 color);
 		}
 	} else if (strcmp(key, "urgent_color") == 0) {
 		int64_t color = parse_color(value);
@@ -1380,7 +1380,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 						value);
 			return false;
 		} else {
-			convert_hex_to_rgba(config->urgentcolor, color);
+			border_color_add(config, BR_URGENT, config->urgentcolor, color);
 		}
 	} else if (strcmp(key, "scratchpad_color") == 0) {
 		int64_t color = parse_color(value);
@@ -1392,7 +1392,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 						value);
 			return false;
 		} else {
-			convert_hex_to_rgba(config->scratchpadcolor, color);
+			border_color_add(config, BR_SCRATCHPAD, config->scratchpadcolor,
+							 color);
 		}
 	} else if (strcmp(key, "global_color") == 0) {
 		int64_t color = parse_color(value);
@@ -1403,7 +1404,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 						value);
 			return false;
 		} else {
-			convert_hex_to_rgba(config->globalcolor, color);
+			border_color_add(config, BR_GLOBAL, config->globalcolor, color);
 		}
 	} else if (strcmp(key, "overlay_color") == 0) {
 		int64_t color = parse_color(value);
@@ -1414,7 +1415,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 						value);
 			return false;
 		} else {
-			convert_hex_to_rgba(config->overlaycolor, color);
+			border_color_add(config, BR_OVERLAY, config->overlaycolor, color);
 		}
 	} else if (strcmp(key, "monitor_rule") == 0) {
 		config->monitor_rules =
@@ -2747,7 +2748,6 @@ void set_value_default() {
 	config.canvas_select_clear_on_click = 1;
 	config.canvas_select_mode = CANVAS_SELECT_INTERSECT;
 	config.canvas_select_window_color_set = false;
-	config.canvas_select_window_inner_color_set = false;
 	config.canvas_dragspawn_snap = 1;
 	config.canvas_snap_no_overlap = 0;
 	config.canvas_resize_snap = CANVAS_RESIZE_SNAP_MOVE;
@@ -2866,10 +2866,7 @@ void set_value_default() {
 	config.idleinhibit_when_fullscreen = 0;
 
 	config.border_outer_px = 4;
-	config.inner_borderpx = 0;
 	config.inner_border_gap = 0;
-	config.inner_bordercolor_set = false;
-	config.inner_focuscolor_set = false;
 	config.group_bar_height = 33;
 	config.tab_bar_height = 33;
 	config.title_message_bar_height = 52;
@@ -3341,13 +3338,10 @@ void override_config(void) {
 	config.special_gappoh = CLAMP_INT(config.special_gappoh, 0, 1000);
 	config.special_gappov = CLAMP_INT(config.special_gappov, 0, 1000);
 	// borderpx is the whole frame border every layout uses, worked out from
-	// the keys each time so a setoption cant add the inner ring twice
+	// the keys each time so a setoption cant add the inner border twice
 	config.border_outer_px = CLAMP_INT(config.border_outer_px, 0, 200);
-	config.inner_borderpx = CLAMP_INT(config.inner_borderpx, 0, 200);
 	config.inner_border_gap = CLAMP_INT(config.inner_border_gap, 0, 200);
-	config.borderpx = config.border_outer_px;
-	if (config.inner_borderpx > 0 && config.border_outer_px > 0)
-		config.borderpx += config.inner_border_gap + config.inner_borderpx;
+	config.borderpx = border_total_width();
 	config.group_bar_height = CLAMP_INT(config.group_bar_height, 0, 500);
 	config.tab_bar_height = CLAMP_INT(config.tab_bar_height, 0, 500);
 	config.title_message_bar_height =

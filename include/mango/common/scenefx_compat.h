@@ -140,7 +140,7 @@ wlr_scene_rect_set_corner_radii(struct wlr_scene_rect *r,
 
 /*
  * Borders and preview boxes are one rect with a clipped hole. Plain wlroots
- * has no hole, so src/common/scenefx_compat.c draws the ring with four strip
+ * has no hole, so src/common/scenefx_compat.c draws the border with four strip
  * rects below the rect and makes the rect itself transparent. The wrappers
  * below keep the strips in step with the rect (color, size, position,
  * enabled, stacking, parent), so the call sites need no change. Corners stay

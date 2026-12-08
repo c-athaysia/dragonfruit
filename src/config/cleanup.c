@@ -1,4 +1,5 @@
 #include "mango/config/parse.h"
+#include "mango/draw/borders.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,7 @@ void free_circle_layout(Config *config) {
 }
 
 void free_config(void) {
+	border_colors_free(&config);
 	// Frees memory.
 	int32_t i;
 

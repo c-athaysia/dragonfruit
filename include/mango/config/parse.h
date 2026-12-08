@@ -9,14 +9,53 @@
 // decorated canvas box style - one for every preview box (snap preview,
 // select band, dragspawn box), set by the canvas_preview_* keys
 // -1 or INT32_MIN or *_set false means same as the window option
+// the keys that make borders, every definition of one adds a border
+// (borders.h). the colors come first, then the widths, then the double
+// border keys that repeated keys replaced
+enum border_key {
+	BR_BORDER,
+	BR_FOCUS,
+	BR_URGENT,
+	BR_MAXIMIZE,
+	BR_SCRATCHPAD,
+	BR_GLOBAL,
+	BR_OVERLAY,
+	BR_SELECT,
+	BR_PREVIEW,
+	BR_COLORS,
+	BR_WIDTH = BR_COLORS,
+	BR_PREVIEW_WIDTH,
+	BR_OLD_PX,
+	BR_OLD_BORDER,
+	BR_OLD_FOCUS,
+	BR_OLD_SELECT,
+	BR_OLD_PREVIEW,
+	BR_KEYS,
+};
+
+struct color_list {
+	float (*c)[4];
+	int n;
+};
+
+struct width_list {
+	int32_t *v;
+	int n;
+};
+
+// inner_border_px and its colors, turned into borders after the config is read
+struct old_inner_border {
+	int32_t px;
+	float border[4], focus[4], select[4], preview[4];
+	bool has_border, has_focus, has_select, has_preview;
+};
+
 typedef struct {
 	float fill[4];
 	bool fill_set; // unset fills with drop_color
 	int32_t border_width;
 	float border_color[4];
 	bool border_color_set;
-	float inner_border_color[4]; // unset: inner_focus_color, then border_color
-	bool inner_border_color_set;
 	int32_t radius;
 	int32_t shadow;
 	int32_t shadow_size;
@@ -575,8 +614,6 @@ typedef struct {
 	int32_t canvas_select_clear_on_click;
 	float canvas_select_window_color[4];
 	bool canvas_select_window_color_set;
-	float canvas_select_window_inner_color[4];
-	bool canvas_select_window_inner_color_set;
 	int32_t canvas_snap_no_overlap;
 	int32_t canvas_resize_snap; // CANVAS_RESIZE_SNAP_*
 	int32_t canvas_precompute;
@@ -644,15 +681,15 @@ typedef struct {
 	uint32_t special_gappiv;
 	uint32_t special_gappoh;
 	uint32_t special_gappov;
-	uint32_t borderpx; // whole frame border, outer + gap + inner ring
+	uint32_t borderpx; // whole frame border, outer + gap + inner border
 	// double border: borderpx is set from these in override_config()
-	uint32_t border_outer_px;  // the borderpx key, the outer ring
-	uint32_t inner_borderpx;   // inner ring, 0 is a single border
-	uint32_t inner_border_gap; // transparent space between the rings
-	float inner_bordercolor[4];
-	bool inner_bordercolor_set; // unset follows the outer ring's color
-	float inner_focuscolor[4];
-	bool inner_focuscolor_set;
+	uint32_t border_outer_px; // the borderpx key, the outer border
+	// every definition of the border keys, more than one adds borders
+	struct color_list border_colors[BR_COLORS];
+	struct width_list widths, preview_widths;
+	struct old_inner_border old_inner;
+	bool borders_append;	   // true while the config files are read
+	uint32_t inner_border_gap; // transparent space between borders
 	uint32_t group_bar_height;
 	uint32_t tab_bar_height;
 	uint32_t title_message_bar_height;
@@ -851,6 +888,7 @@ void set_value_default();
 void set_default_key_bindings(Config *config);
 
 bool parse_config(void);
+void config_note_border_key(int key);
 
 void reset_blur_params(void);
 

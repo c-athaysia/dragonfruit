@@ -1,5 +1,7 @@
 #include "mango/config/internal.h"
+#include "mango/config/migrate_borders.h"
 #include "mango/config/parse.h"
+#include "mango/draw/borders.h"
 
 #include <ctype.h>
 #include <libgen.h>
@@ -54,6 +56,14 @@ const char default_jump_labels[] = "HJKLASDFGQWERTYUIOPZXCVBNM";
 static char **file_paths = NULL;
 static int file_paths_count = 0;
 static int current_file_index = -1;
+static int current_line;
+// set while a config that was just migrated is read again
+static bool borders_migrated;
+
+void config_note_border_key(int key) {
+	if (current_file_index >= 0)
+		migrate_borders_note(key, file_paths[current_file_index], current_line);
+}
 
 #define CHVT(n)                                                                \
 	{                                                                          \
@@ -117,6 +127,7 @@ static bool parse_conf_stream(Config *config, FILE *file,
 		line_count++;
 		if (line[0] == '#' || line[0] == '\n')
 			continue;
+		current_line = line_count;
 
 		if (!parse_config_line(config, line, line_count)) {
 			parse_correct = false;
@@ -427,7 +438,16 @@ bool parse_config(void) {
 	bool parse_correct = true;
 	bool keybindings_conflict = false;
 	set_value_default();
+	migrate_borders_forget();
+	// a config from before multiple borders is read the old way first. -p only
+	// checks, it must never touch files
+	bool old = !server.cli_check_only && !borders_migrated &&
+			   migrate_borders_pending(filename);
+	config.borders_append = !old;
 	parse_correct = parse_config_file(&config, filename, true);
+	config.borders_append = false;
+	border_apply_old_inner(&config);
+	current_line = 0;
 	resolve_bindings_to_configured_layouts(&config);
 	set_default_key_bindings(&config);
 	override_config();
@@ -441,6 +461,13 @@ bool parse_config(void) {
 	bool result = parse_correct && !keybindings_conflict;
 	config_error_store_end();
 	config_error_nag_update();
+
+	if (old && migrate_borders(filename, &config) > 0) {
+		borders_migrated = true;
+		result = parse_config();
+		borders_migrated = false;
+	}
+	migrate_borders_forget();
 	return result;
 }
 
