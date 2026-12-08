@@ -13,6 +13,7 @@
 
 // binds for the icons, forwarded to the client (canvas_desktop_binds.c)
 #include "mango/dispatch/bind.h"
+#include <cjson/cJSON.h>
 #define CANVAS_DESKTOP_SELECT_MODES 6
 extern const char *const canvas_desktop_select_modes[];
 int32_t canvas_desktop_select(const Arg *arg);
@@ -21,6 +22,8 @@ int32_t canvas_desktop_open(const Arg *arg);
 int32_t canvas_desktop_spawn(const Arg *arg);
 int32_t canvas_desktop_drag(const Arg *arg);
 void canvas_desktop_drag_motion(void);
+// the canvas_desktop_* settings as a watch desktop line
+cJSON *canvas_desktop_config_json(void);
 // true if it ended a desktop drag
 bool canvas_desktop_drag_release(void);
 

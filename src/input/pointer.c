@@ -2022,8 +2022,14 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 			canvas_select_end();
 			return true;
 		}
-		if (canvas_desktop_drag_release())
+		if (canvas_desktop_drag_release()) {
+			// a drag a plain press on an icon began: the icon got the press,
+			// it gets the release too or its button stays down
+			mango_seat_pointer_notify_button(server.seat, event->time_msec,
+											 event->button,
+											 WL_POINTER_BUTTON_STATE_RELEASED);
 			return true;
+		}
 		if (canvas_dragspawn_release())
 			return true;
 		// canvas pan has no grab client so end it before the move resize

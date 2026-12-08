@@ -615,7 +615,12 @@ typedef struct {
 	double canvas_overview_margin;
 	// multi select
 	int32_t canvas_select_enabled;
-	int32_t canvas_select_mode; // CANVAS_SELECT_*
+	// dragonfruit-desktop, sent to it over watch desktop
+	int32_t canvas_desktop_icon_size;
+	int32_t canvas_desktop_grid_snap;
+	int32_t canvas_desktop_grid_width;	// 0: the icon cell
+	int32_t canvas_desktop_grid_height; // 0: the icon cell
+	int32_t canvas_select_mode;			// CANVAS_SELECT_*
 	int32_t canvas_select_clear_on_click;
 	float canvas_select_window_color[4];
 	bool canvas_select_window_color_set;

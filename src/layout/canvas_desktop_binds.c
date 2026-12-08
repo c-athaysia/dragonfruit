@@ -4,6 +4,7 @@
 // is on the canvas. built in every build so a config parses the same, the
 // canvas_bind_on=desktop scope needs -Dcanvas_desktop=true to ever match
 #include "mango/common/server.h"
+#include "mango/config/parse.h"
 #include "mango/input/pointer.h"
 #include "mango/ipc/ipc.h"
 #include "mango/layout/canvas_desktop.h"
@@ -65,6 +66,18 @@ int32_t canvas_desktop_spawn(const Arg *arg) {
 	cJSON_AddStringToObject(json, "command", arg->v);
 	ipc_desktop_event(json);
 	return 0;
+}
+
+cJSON *canvas_desktop_config_json(void) {
+	cJSON *json = cJSON_CreateObject();
+	cJSON_AddStringToObject(json, "action", "config");
+	cJSON_AddNumberToObject(json, "icon_size", config.canvas_desktop_icon_size);
+	cJSON_AddBoolToObject(json, "grid_snap", config.canvas_desktop_grid_snap);
+	cJSON_AddNumberToObject(json, "grid_width",
+							config.canvas_desktop_grid_width);
+	cJSON_AddNumberToObject(json, "grid_height",
+							config.canvas_desktop_grid_height);
+	return json;
 }
 
 // a mouse drag of icons: a grab that hands the client the pointer at each
