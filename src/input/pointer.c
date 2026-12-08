@@ -1787,8 +1787,8 @@ bool pointer_run_mousebinds(uint32_t button, bool modal) {
 	return false;
 }
 
-// is this press the selectbox on the canvas: canvas_select, or the move bind
-// off a window. for views that dont run the normal mousebinds
+// is this press the selectbox on the canvas: a canvas_select bind. for views
+// that dont run the normal mousebinds
 bool pointer_selectbox_bound(uint32_t button, bool on_window) {
 	uint32_t mods = keyboard_hard_modifiers();
 	for (int32_t i = 0; i < config.mouse_bindings_count; i++) {
@@ -1799,9 +1799,7 @@ bool pointer_selectbox_bound(uint32_t button, bool on_window) {
 			m->canvas_on ==
 				(on_window ? CANVAS_BIND_CANVAS : CANVAS_BIND_WINDOW))
 			continue;
-		return m->func == canvas_select ||
-			   (m->func == move_resize && m->arg.ui == CurMove && !on_window &&
-				config.canvas_select_enabled);
+		return m->func == canvas_select;
 	}
 	return false;
 }

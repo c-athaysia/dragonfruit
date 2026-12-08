@@ -745,10 +745,6 @@ int32_t move_resize(const Arg *arg) {
 				  NULL, NULL);
 	if (!c && bar && !bar->is_tab)
 		c = bar->node_data;
-	// on empty canvas a move bind draws the select band
-	if (!c && arg->ui == CurMove && config.canvas_select_enabled &&
-		canvas_select_begin(server.cursor->x, server.cursor->y))
-		return 0;
 	pointer_begin_move_resize(c, arg->ui, server.cursor->x, server.cursor->y,
 							  0);
 	return 0;

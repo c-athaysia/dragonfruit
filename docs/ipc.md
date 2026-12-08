@@ -169,7 +169,7 @@ connect, then one when a drag starts and one when it ends, and nothing else.
 ### The select band
 
 `watch canvas-select` sends a line for each step of the compositor's own select
-band (the move bind on empty canvas, or `canvas_select`). Nothing is sent on
+band (`canvas_select`). Nothing is sent on
 connect. Rects are in canvas units, so they stay right when the camera pans or
 zooms during the drag.
 

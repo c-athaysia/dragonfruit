@@ -44,7 +44,7 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_overview_compression` | `1200` | Canvas distance below which the overview's log compression is ~1:1 (bigger = gentler) |
 | `canvas_overview_spacing` | `24` | Minimum space between clusters (or windows) in the overview |
 | `canvas_overview_margin` | `12` | Overview fit margin, percent |
-| `canvas_select_enabled` | `1` | The move bind on empty canvas draws a multi-select rubber band |
+| `canvas_select_enabled` | `1` | Read once, by the [select box migration](#the-select-box-and-the-move-bind). `0` means the move bind drew no box, so the migration adds none |
 | `canvas_select_mode` | `intersect` | Select windows the band touches (`intersect`) or wholly contains (`contain`) |
 | `canvas_select_clear_on_click` | `1` | A plain click (no drag) on empty canvas clears the selection |
 | `canvas_select_window_color` | `canvas_preview_border_color`, else `urgent_color` | Border colour of selected windows. Define it again for [more borders](../visuals/theming.md#multiple-borders) |
@@ -107,7 +107,7 @@ Bind these like any other dispatch.
 | `canvas_move_window` | `<dx>,<dy>[,focused\|selected]` | Move by canvas units. With no third argument it moves the selected windows, or the focused one when none is selected. `client,<id>` over `dfmsg` names one window |
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_select_window` | `[toggle\|add\|remove\|only\|none]` | Change the selection with the focused window (or `client,<id>`). Default `toggle`. `none` clears it. On a `mousebind`, the clicked window is the focused one |
-| `canvas_select` | — | The selectbox, from a `mousebind`. It starts at the pointer, even over a window, and works with `canvas_select_enabled=0`, which only turns off the box of the move bind |
+| `canvas_select` | — | The selectbox, from a `mousebind`. It starts at the pointer, even over a window. It is the only bind that draws the box |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
 | `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `mousebind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
 | `canvas_pinch_zoom` | — | For a `gesturebind` on a pinch with direction `alldir`: zoom follows the fingers, and moving them while pinching pans |
@@ -135,9 +135,32 @@ These keep a window on the canvas, where Mango's `movewin` makes it float. A
 floating window takes the same numbers as screen pixels. Nothing happens while
 an overview is open.
 
+## The select box and the move bind
+
+Only `canvas_select` draws the select box. The move bind (`moveresize,curmove`)
+on empty canvas used to draw it too, so a config with its own `canvas_select`
+bind got a second box. The first time Dragonfruit reads an older config, it
+rewrites the move binds that drew the box: a `canvas_select` on the same button
+goes above each one, limited to empty canvas, and the move bind is limited to
+windows (two binds of one button that both run on empty canvas are a
+conflict):
+
+```ini
+canvas_bind_on=canvas
+mousebind=SUPER,btn_right,canvas_select
+canvas_bind_on=window
+mousebind=SUPER,btn_right,moveresize,curmove
+canvas_bind_on=everywhere
+```
+
+A config that binds `canvas_select` itself, or sets
+`canvas_select_enabled=0`, is not changed. The old file is kept as
+`<config>.bak-select`, and `<config>.select-ok` records that it ran. `-p`
+never rewrites a config.
+
 ## Selections across tags
 
-The selectbox bind (`canvas_select`, or the move bind off a window) also works
+The selectbox bind (`canvas_select`) also works
 in the workspace overview, on the preview it starts in. A click without a drag
 clears the selection. A `canvas_select` in `key_mode=workspace_overview` starts
 even on top of a window.
