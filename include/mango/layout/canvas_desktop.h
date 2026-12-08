@@ -10,6 +10,7 @@
 // camera moves and zooms it in the same frame as the windows
 // dragonfruit-desktop maps one such surface per icon
 #define CANVAS_DESKTOP_NAMESPACE "dragonfruit-desktop"
+// an icon is CANVAS_DESKTOP_NAMESPACE or CANVAS_DESKTOP_NAMESPACE":<id>"
 
 // binds for the icons, forwarded to the client (canvas_desktop_binds.c)
 #include "mango/dispatch/bind.h"
@@ -21,7 +22,14 @@ int32_t canvas_desktop_move(const Arg *arg);
 int32_t canvas_desktop_open(const Arg *arg);
 int32_t canvas_desktop_spawn(const Arg *arg);
 int32_t canvas_desktop_drag(const Arg *arg);
+int32_t canvas_desktop_carry(const Arg *arg);
 void canvas_desktop_drag_motion(void);
+// a drag moves its icons here, the client sets their margins only at the end:
+// how far to shift the icon with this id and surface, false for none
+bool canvas_desktop_carry_offset(uint32_t id, const void *surface, double *dx,
+								 double *dy);
+// that surface committed: after a drag its own margins have the move now
+void canvas_desktop_carry_committed(const void *surface);
 // the canvas_desktop_* settings as a watch desktop line
 cJSON *canvas_desktop_config_json(void);
 // true if it ended a desktop drag

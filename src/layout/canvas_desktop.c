@@ -11,6 +11,7 @@
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <wlr/types/wlr_compositor.h>
@@ -20,11 +21,22 @@
 // a client that sets no size gets one icon cell
 #define DESKTOP_DEFAULT_SIZE 96
 
+#define NS_LEN (sizeof(CANVAS_DESKTOP_NAMESPACE) - 1)
+
+// CANVAS_DESKTOP_NAMESPACE, or it with ":<id>"; runs for every layer each frame
 static bool is_desktop(LayerSurface *l) {
-	return l && l->layer_surface && l->layer_surface->namespace &&
-		   l->layer_surface->current.layer ==
-			   ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM &&
-		   strcmp(l->layer_surface->namespace, CANVAS_DESKTOP_NAMESPACE) == 0;
+	if (!l || !l->layer_surface || !l->layer_surface->namespace ||
+		l->layer_surface->current.layer != ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM)
+		return false;
+	const char *ns = l->layer_surface->namespace;
+	return strncmp(ns, CANVAS_DESKTOP_NAMESPACE, NS_LEN) == 0 &&
+		   (ns[NS_LEN] == '\0' || ns[NS_LEN] == ':');
+}
+
+// the id after the colon, 0 for none
+static uint32_t icon_id(LayerSurface *l) {
+	const char *ns = l->layer_surface->namespace;
+	return ns[NS_LEN] == ':' ? (uint32_t)strtoul(ns + NS_LEN + 1, NULL, 10) : 0;
 }
 
 static double zoom_of(Monitor *m) { return m && m->zoom > 0.0 ? m->zoom : 1.0; }
@@ -86,9 +98,13 @@ static void place(LayerSurface *l) {
 	struct look look = {zoom_of(m) * s, (float)(1.0 - e)};
 	double z = zoom_of(m);
 	double w = ls->surface->current.width, h = ls->surface->current.height;
+	double left = ls->current.margin.left, top = ls->current.margin.top;
+	double dx, dy; // a drag carrying it
+	if (canvas_desktop_carry_offset(icon_id(l), l, &dx, &dy))
+		left += dx, top += dy;
 	// shrunk about its own centre
-	double cx = m->m.x + (ls->current.margin.left + w / 2.0 - m->cam_x) * z;
-	double cy = m->m.y + (ls->current.margin.top + h / 2.0 - m->cam_y) * z;
+	double cx = m->m.x + (left + w / 2.0 - m->cam_x) * z;
+	double cy = m->m.y + (top + h / 2.0 - m->cam_y) * z;
 	struct wlr_box box = {
 		.width = (int32_t)ceil(w * look.z - 1e-6),
 		.height = (int32_t)ceil(h * look.z - 1e-6),
@@ -133,6 +149,7 @@ bool canvas_desktop_commit(LayerSurface *l) {
 	l->mapped = ls->surface->mapped;
 	if (ls->current.committed & WLR_LAYER_SURFACE_V1_STATE_DESIRED_SIZE)
 		configure(l);
+	canvas_desktop_carry_committed(l);
 	place(l);
 	if (mapped_changed)
 		pointer_process_motion(0, NULL, 0, 0, 0, 0);

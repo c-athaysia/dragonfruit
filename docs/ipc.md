@@ -184,12 +184,18 @@ the pointer's monitor and canvas point:
 {"action":"select","pointer":true,"monitor":"DP-1","x":420,"y":260,"mode":"toggle"}
 {"action":"move","pointer":false,"monitor":"DP-1","x":900,"y":500,"dx":50,"dy":0}
 {"action":"spawn","pointer":false,"monitor":"DP-1","x":900,"y":500,"command":"gio trash -- \"$@\""}
-{"action":"drag_begin","pointer":true,"monitor":"DP-1","x":420,"y":260}
+{"action":"drag_begin","pointer":true,"monitor":"DP-1","x":420,"y":260,"origin_x":420,"origin_y":260}
 ```
 
-`open` has no more fields. A `canvas_desktop_drag` sends `drag_begin`, a
-`drag_motion` for each pointer event (before the frame is drawn) and
-`drag_end` on release.
+`open` has no more fields. A `canvas_desktop_drag` sends `drag_begin` and, on
+release, `drag_end` with the pointer's last point. The compositor moves the
+icons in between: the client answers `drag_begin` with
+`dispatch canvas_desktop_carry,<ids>`, the ids of the icons to move (from
+their namespace, `dragonfruit-desktop:<id>`). Each one is shifted by how far
+the pointer went from `origin_x`, `origin_y`, once a frame, until it commits
+its new margins after `drag_end`. A client that starts a drag after a drag
+threshold passes its press point, `dispatch canvas_desktop_drag,<x>,<y>`, so
+the icons stay under the point that grabbed them.
 
 ### The select band
 

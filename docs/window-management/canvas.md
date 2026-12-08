@@ -114,7 +114,7 @@ Bind these like any other dispatch.
 | `canvas_select` | — | The selectbox, from a `mousebind`. It starts at the pointer, even over a window. It is the only bind that draws the box |
 | `canvas_desktop_select` | `only\|toggle\|add\|remove\|all\|none` | Change which [desktop icons](#desktop-icons) are selected. `only`, `toggle`, `add` and `remove` act on the icon under the pointer, so bind them with `canvas_bind_on=desktop`. Default `only` |
 | `canvas_desktop_move` | `<dx>,<dy>` | Move the [desktop icons](#desktop-icons) by canvas units |
-| `canvas_desktop_drag` | — | From a `mousebind`: the [desktop icons](#desktop-icons) follow the pointer until the button is released |
+| `canvas_desktop_drag` | `[<x>,<y>]` | From a `mousebind`: the [desktop icons](#desktop-icons) follow the pointer until the button is released. The compositor moves them, in the same frame as the pointer. `<x>,<y>` is the canvas point to move them from, default the pointer |
 | `canvas_desktop_open` | — | Open the [desktop icons](#desktop-icons) with their default app |
 | `canvas_desktop_spawn` | `<command>` | Run a shell command on the [desktop icons](#desktop-icons)' files, which it gets as `"$@"`, in the desktop folder |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
