@@ -10,6 +10,8 @@
 #include "mango/layout/canvas_desktop.h"
 #include "mango/manage/monitor.h"
 #include <cjson/cJSON.h>
+#include <stdlib.h>
+#include <string.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_output.h>
 
@@ -80,24 +82,124 @@ cJSON *canvas_desktop_config_json(void) {
 	return json;
 }
 
+// a drag of icons: the compositor shifts them by how far the pointer went,
+// at each motion before the frame, the way it moves windows. the client says
+// which icons (canvas_desktop_carry, by the id in their namespace) and sets
+// their margins once, at the end. until an icon commits that, it keeps the
+// shift, or it would jump back for a frame
+static struct {
+	bool active, ending;
+	double x0, y0, dx, dy; // canvas units
+	uint32_t *ids;
+	int n;
+	const void **done; // surfaces that committed after the end, never read
+	int ndone;
+} carry;
+
+static void pointer_canvas(double *x, double *y) {
+	Monitor *m = monitor_at_point(server.cursor->x, server.cursor->y);
+	double z = m && m->zoom > 0.0 ? m->zoom : 1.0;
+	*x = m ? (server.cursor->x - m->m.x) / z + m->cam_x : server.cursor->x;
+	*y = m ? (server.cursor->y - m->m.y) / z + m->cam_y : server.cursor->y;
+}
+
+static void place_carried(void) {
+	Monitor *m;
+	wl_list_for_each(m, &server.monitors, link) canvas_desktop_place_all(m);
+}
+
+bool canvas_desktop_carry_offset(uint32_t id, const void *surface, double *dx,
+								 double *dy) {
+	if (!id || !(carry.active || carry.ending))
+		return false;
+	bool in = false;
+	for (int i = 0; i < carry.n && !in; i++)
+		in = carry.ids[i] == id;
+	for (int i = 0; in && carry.ending && i < carry.ndone; i++)
+		if (carry.done[i] == surface)
+			return false;
+	if (in)
+		*dx = carry.dx, *dy = carry.dy;
+	return in;
+}
+
+void canvas_desktop_carry_committed(const void *surface) {
+	if (!carry.ending)
+		return;
+	const void **grown =
+		realloc(carry.done, (carry.ndone + 1) * sizeof(*carry.done));
+	if (!grown)
+		return;
+	carry.done = grown;
+	carry.done[carry.ndone++] = surface;
+}
+
 // a mouse drag of icons: a grab that hands the client the pointer at each
 // motion, before the frame, so the icons can keep up with it
 int32_t canvas_desktop_drag(const Arg *arg) {
-	(void)arg;
 	if (server.cursor_mode != CurPressed)
 		return 0;
-	ipc_desktop_event(event_new("drag_begin"));
+	free(carry.ids), free(carry.done);
+	memset(&carry, 0, sizeof(carry));
+	carry.active = true;
+	// from the press point, given by a client that waited for a drag
+	// threshold first, so the icon stays under the point that grabbed it
+	if (arg && arg->i)
+		carry.x0 = arg->f, carry.y0 = arg->f2;
+	else
+		pointer_canvas(&carry.x0, &carry.y0);
+	cJSON *json = event_new("drag_begin");
+	cJSON_AddNumberToObject(json, "origin_x", carry.x0);
+	cJSON_AddNumberToObject(json, "origin_y", carry.y0);
+	ipc_desktop_event(json);
 	server.cursor_mode = CurDesktopDrag;
 	return 0;
 }
 
+// which icons the drag carries: their ids, separated by spaces or commas
+int32_t canvas_desktop_carry(const Arg *arg) {
+	if (!carry.active || !arg->v)
+		return 0;
+	const char *p = arg->v;
+	while (*p) {
+		char *end;
+		unsigned long id = strtoul(p, &end, 10);
+		if (end == p) {
+			p++;
+			continue;
+		}
+		uint32_t *grown =
+			realloc(carry.ids, (carry.n + 1) * sizeof(*carry.ids));
+		if (!grown)
+			break;
+		carry.ids = grown;
+		carry.ids[carry.n++] = (uint32_t)id;
+		p = end;
+	}
+	place_carried();
+	return 0;
+}
+
+// a pointer event: the frame hook places the icons with the latest shift, once
+// a frame however many events came, so ask for a frame and nothing more
 void canvas_desktop_drag_motion(void) {
-	ipc_desktop_event(event_new("drag_motion"));
+	double x, y;
+	pointer_canvas(&x, &y);
+	carry.dx = x - carry.x0, carry.dy = y - carry.y0;
+	if (!carry.n)
+		return;
+	Monitor *m;
+	wl_list_for_each(m, &server.monitors, link) if (m->wlr_output->enabled)
+		wlr_output_schedule_frame(m->wlr_output);
 }
 
 bool canvas_desktop_drag_release(void) {
 	if (server.cursor_mode != CurDesktopDrag)
 		return false;
+	canvas_desktop_drag_motion();
+	place_carried(); // the final shift, without waiting for a frame
+	carry.active = false;
+	carry.ending = carry.n > 0; // until each icon commits its new margins
 	ipc_desktop_event(event_new("drag_end"));
 	server.cursor_mode = CurNormal;
 	return true;
