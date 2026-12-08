@@ -134,6 +134,8 @@ void canvas_desktop_carry_committed(const void *surface) {
 	carry.done[carry.ndone++] = surface;
 }
 
+static void carry_ids(const char *p);
+
 // a mouse drag of icons: a grab that hands the client the pointer at each
 // motion, before the frame, so the icons can keep up with it
 int32_t canvas_desktop_drag(const Arg *arg) {
@@ -144,24 +146,30 @@ int32_t canvas_desktop_drag(const Arg *arg) {
 	carry.active = true;
 	// from the press point, given by a client that waited for a drag
 	// threshold first, so the icon stays under the point that grabbed it
+	double px, py;
+	pointer_canvas(&px, &py);
 	if (arg && arg->i)
 		carry.x0 = arg->f, carry.y0 = arg->f2;
 	else
-		pointer_canvas(&carry.x0, &carry.y0);
+		carry.x0 = px, carry.y0 = py;
+	// past a drag threshold the pointer is away from the origin already: the
+	// icons start there, not one motion later
+	carry.dx = px - carry.x0, carry.dy = py - carry.y0;
 	cJSON *json = event_new("drag_begin");
 	cJSON_AddNumberToObject(json, "origin_x", carry.x0);
 	cJSON_AddNumberToObject(json, "origin_y", carry.y0);
 	ipc_desktop_event(json);
 	server.cursor_mode = CurDesktopDrag;
+	// a client that knows its icons names them here, so they move from the
+	// first frame and not one round trip later
+	if (arg && arg->v)
+		carry_ids(arg->v);
 	return 0;
 }
 
-// which icons the drag carries: their ids, separated by spaces or commas
-int32_t canvas_desktop_carry(const Arg *arg) {
-	if (!carry.active || !arg->v)
-		return 0;
-	const char *p = arg->v;
-	while (*p) {
+// the drag carries these icons: their ids, separated by spaces or commas
+static void carry_ids(const char *p) {
+	while (p && *p) {
 		char *end;
 		unsigned long id = strtoul(p, &end, 10);
 		if (end == p) {
@@ -177,6 +185,12 @@ int32_t canvas_desktop_carry(const Arg *arg) {
 		p = end;
 	}
 	place_carried();
+	canvas_desktop_group_begin();
+}
+
+int32_t canvas_desktop_carry(const Arg *arg) {
+	if (carry.active && arg->v)
+		carry_ids(arg->v);
 	return 0;
 }
 
@@ -197,7 +211,8 @@ bool canvas_desktop_drag_release(void) {
 	if (server.cursor_mode != CurDesktopDrag)
 		return false;
 	canvas_desktop_drag_motion();
-	place_carried(); // the final shift, without waiting for a frame
+	canvas_desktop_group_end(); // the icons themselves again, shifted
+	place_carried();			// the final shift, without waiting for a frame
 	carry.active = false;
 	carry.ending = carry.n > 0; // until each icon commits its new margins
 	ipc_desktop_event(event_new("drag_end"));

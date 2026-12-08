@@ -194,8 +194,12 @@ icons in between: the client answers `drag_begin` with
 their namespace, `dragonfruit-desktop:<id>`). Each one is shifted by how far
 the pointer went from `origin_x`, `origin_y`, once a frame, until it commits
 its new margins after `drag_end`. A client that starts a drag after a drag
-threshold passes its press point, `dispatch canvas_desktop_drag,<x>,<y>`, so
-the icons stay under the point that grabbed them.
+threshold passes its press point and the ids,
+`dispatch canvas_desktop_drag,<x>,<y>,<ids>`, so the icons stay under the
+point that grabbed them and move from the first frame. While a drag carries
+two or more icons on a monitor, the ones on screen are drawn once into one
+buffer that moves in their place, so a frame draws one quad however many
+there are. `DRAGONFRUIT_DEBUG_GROUP=1` logs each such group.
 
 ### The select band
 

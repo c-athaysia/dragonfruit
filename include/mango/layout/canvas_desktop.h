@@ -50,6 +50,11 @@ void canvas_desktop_frame(LayerSurface *l);
 double canvas_desktop_input_scale(struct wlr_surface *surface);
 // canvas_bind_on=desktop: is this layer surface an icon
 bool canvas_desktop_is_icon(LayerSurface *l);
+// a drag's carried icons on screen drawn as one buffer per monitor, one quad
+// to draw a frame however many there are: made when the icons are named,
+// gone at the release
+void canvas_desktop_group_begin(void);
+void canvas_desktop_group_end(void);
 
 #else
 
@@ -71,6 +76,8 @@ static inline bool canvas_desktop_is_icon(LayerSurface *l) {
 	(void)l;
 	return false;
 }
+static inline void canvas_desktop_group_begin(void) {}
+static inline void canvas_desktop_group_end(void) {}
 
 #endif
 #endif
