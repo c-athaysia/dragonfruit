@@ -1065,7 +1065,8 @@ void canvas_drop_preview(Client *c) {
 }
 
 // multi select
-// a move bind on empty canvas draws a rubber band
+// a canvas_select bind draws a rubber band (a move bind did too before the
+// select migration, migrate_select.c)
 // windows it touches join live or only fully inside with
 // canvas_select_mode=contain dragging a selected window moves them all and a
 // plain click clears it

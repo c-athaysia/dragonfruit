@@ -1,5 +1,6 @@
 #include "mango/config/internal.h"
 #include "mango/config/migrate_borders.h"
+#include "mango/config/migrate_select.h"
 #include "mango/config/parse.h"
 #include "mango/draw/borders.h"
 
@@ -59,6 +60,7 @@ static int current_file_index = -1;
 static int current_line;
 // set while a config that was just migrated is read again
 static bool borders_migrated;
+static bool select_migrated;
 
 void config_note_border_key(int key) {
 	if (current_file_index >= 0)
@@ -443,6 +445,8 @@ bool parse_config(void) {
 	// checks, it must never touch files
 	bool old = !server.cli_check_only && !borders_migrated &&
 			   migrate_borders_pending(filename);
+	bool old_select = !server.cli_check_only && !select_migrated &&
+					  migrate_select_pending(filename);
 	config.borders_append = !old;
 	parse_correct = parse_config_file(&config, filename, true);
 	config.borders_append = false;
@@ -466,6 +470,11 @@ bool parse_config(void) {
 		borders_migrated = true;
 		result = parse_config();
 		borders_migrated = false;
+	} else if (old_select && migrate_select(filename, &config) > 0) {
+		// a move bind no longer draws the select box, canvas_select does
+		select_migrated = true;
+		result = parse_config();
+		select_migrated = false;
 	}
 	migrate_borders_forget();
 	return result;

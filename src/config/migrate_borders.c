@@ -61,7 +61,7 @@ static bool superseded(int i) {
 	return !same_place(&defs[i], &defs[last]);
 }
 
-static char *slurp(const char *path, size_t *len) {
+char *migrate_slurp(const char *path, size_t *len) {
 	FILE *f = fopen(path, "r");
 	if (!f)
 		return NULL;
@@ -84,7 +84,7 @@ static char *slurp(const char *path, size_t *len) {
 	return data;
 }
 
-static bool spill(const char *path, const char *data, size_t len) {
+bool migrate_spill(const char *path, const char *data, size_t len) {
 	FILE *f = fopen(path, "w");
 	if (!f)
 		return false;
@@ -167,11 +167,11 @@ static bool rewrite(const char *path) {
 	char backup[1100];
 	snprintf(backup, sizeof(backup), "%s.bak-borders", path);
 	size_t len = 0;
-	char *original = slurp(path, &len);
+	char *original = migrate_slurp(path, &len);
 	if (!original)
 		return false;
 	if (access(path, W_OK) != 0 ||
-		(access(backup, F_OK) != 0 && !spill(backup, original, len))) {
+		(access(backup, F_OK) != 0 && !migrate_spill(backup, original, len))) {
 		free(original);
 		return false;
 	}
@@ -264,7 +264,7 @@ int migrate_borders(const char *config_path, const Config *config) {
 		// a read only config directory just means this runs again
 		char marker[1100];
 		marker_path(marker, sizeof(marker), config_path);
-		spill(marker, "", 0);
+		migrate_spill(marker, "", 0);
 	}
 	return changed;
 }
