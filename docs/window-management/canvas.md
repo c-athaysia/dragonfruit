@@ -108,6 +108,11 @@ Bind these like any other dispatch.
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_select_window` | `[toggle\|add\|remove\|only\|none]` | Change the selection with the focused window (or `client,<id>`). Default `toggle`. `none` clears it. On a `mousebind`, the clicked window is the focused one |
 | `canvas_select` | — | The selectbox, from a `mousebind`. It starts at the pointer, even over a window. It is the only bind that draws the box |
+| `canvas_desktop_select` | `only\|toggle\|add\|remove\|all\|none` | Change which [desktop icons](#desktop-icons) are selected. `only`, `toggle`, `add` and `remove` act on the icon under the pointer, so bind them with `canvas_bind_on=desktop`. Default `only` |
+| `canvas_desktop_move` | `<dx>,<dy>` | Move the [desktop icons](#desktop-icons) by canvas units |
+| `canvas_desktop_drag` | — | From a `mousebind`: the [desktop icons](#desktop-icons) follow the pointer until the button is released |
+| `canvas_desktop_open` | — | Open the [desktop icons](#desktop-icons) with their default app |
+| `canvas_desktop_spawn` | `<command>` | Run a shell command on the [desktop icons](#desktop-icons)' files, which it gets as `"$@"`, in the desktop folder |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
 | `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `mousebind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
 | `canvas_pinch_zoom` | — | For a `gesturebind` on a pinch with direction `alldir`: zoom follows the fingers, and moving them while pinching pans |
@@ -178,9 +183,10 @@ its tag go with it and keep their places relative to it.
 | `everywhere` (default) | anything |
 | `canvas` | empty canvas (the wallpaper counts) |
 | `window` | a window |
+| `desktop` | a [desktop icon](#desktop-icons) (`-Dcanvas_desktop=true` builds) |
 
 It covers `bind`, `mousebind`, `axisbind` and `gesturebind`. A bar or panel is
-neither canvas nor window. A bind that does not match is skipped, so the input
+neither canvas nor window, and a desktop icon is neither either. A bind that does not match is skipped, so the input
 goes on to the next bind or to the app. The same input can have one `canvas`
 bind and one `window` bind:
 
@@ -194,6 +200,33 @@ canvas_bind_on=everywhere
 
 As with `key_mode`, set it back to `everywhere` after the group, also before a
 `source` line.
+
+## Desktop icons
+
+With dragonfruit-desktop running on a `-Dcanvas_desktop=true` build, the
+`canvas_desktop_*` dispatches act on its icons. From a `mousebind`, an action is
+for the icon under the pointer if that icon is not selected, else for every
+selected icon, as in a file manager. From a key bind it is for the selected
+icons. A click on an icon that no bind takes keeps the built-in behaviour:
+select it, Ctrl+click to add or remove, double-click to open, drag to move or
+to hand the files to an app.
+
+```ini
+canvas_bind_on=desktop
+mousebind=NONE,btn_middle,canvas_desktop_select,toggle
+mousebind=SUPER,btn_left,canvas_desktop_drag
+mousebind=SUPER,btn_right,canvas_desktop_open
+canvas_bind_on=everywhere
+bind=SUPER+CTRL,a,canvas_desktop_select,all
+bind=SUPER+CTRL,Left,canvas_desktop_move,-50,0
+bind=SUPER+CTRL,Right,canvas_desktop_move,50,0
+bind=SUPER,Delete,canvas_desktop_spawn,gio trash -- "$@"
+bind=SUPER,c,canvas_desktop_spawn,wl-copy -- "$*"
+```
+
+`canvas_desktop_spawn` runs `sh -c <command> sh <files>`, so `"$@"` is the files
+whatever their names, and `$1` the first. It runs in the desktop folder, also
+with no file selected. Commas in the command are kept.
 
 ## Dragspawn from a launcher
 

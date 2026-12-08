@@ -2,6 +2,7 @@
 #include "mango/config/parse.h"
 #include "mango/config/preset.h"
 #include "mango/layout/canvas.h"
+#include "mango/layout/canvas_desktop.h"
 
 #include <ctype.h>
 #include <stdbool.h>
@@ -915,6 +916,29 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		}
 	} else if (strcmp(func_name, "canvas_select") == 0) {
 		func = canvas_select;
+	} else if (strcmp(func_name, "canvas_desktop_select") == 0) {
+		// no argument is only, like a plain click
+		if (strcmp(arg_value, "0") == 0 || arg_value[0] == '\0')
+			func = canvas_desktop_select;
+		for (int i = 0; i < CANVAS_DESKTOP_SELECT_MODES; i++) {
+			if (strcmp(arg_value, canvas_desktop_select_modes[i]) == 0) {
+				func = canvas_desktop_select;
+				(*arg).ui = i;
+			}
+		}
+	} else if (strcmp(func_name, "canvas_desktop_move") == 0) {
+		func = canvas_desktop_move;
+		(*arg).i = atoi(arg_value);
+		(*arg).i2 = atoi(arg_value2);
+	} else if (strcmp(func_name, "canvas_desktop_open") == 0) {
+		func = canvas_desktop_open;
+	} else if (strcmp(func_name, "canvas_desktop_drag") == 0) {
+		func = canvas_desktop_drag;
+	} else if (strcmp(func_name, "canvas_desktop_spawn") == 0) {
+		func = canvas_desktop_spawn;
+		char *values[] = {arg_value, arg_value2, arg_value3, arg_value4,
+						  arg_value5};
+		(*arg).v = combine_args_until_empty(values, 5);
 	} else if (strcmp(func_name, "canvas_pinch_zoom") == 0) {
 		func = canvas_pinch_zoom;
 	} else if (strcmp(func_name, "canvas_dragspawn") == 0) {

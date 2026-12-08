@@ -1212,6 +1212,8 @@ bool canvas_bind_on_matches(uint8_t on) {
 				  NULL, NULL);
 	toplevel_from_wlr_surface(surface, &hc, &hl);
 	bool window = c || hc || (bar && bar->node_data);
+	if (on == CANVAS_BIND_DESKTOP)
+		return !window && hl && canvas_desktop_is_icon(hl);
 	if (on == CANVAS_BIND_WINDOW)
 		return window;
 	return !window && !bar &&
@@ -1508,6 +1510,7 @@ static uint32_t grab_button;
 static bool canvas_grab_active(void) {
 	return server.cursor_mode == CurCanvasSelect ||
 		   server.cursor_mode == CurCanvasPan ||
+		   server.cursor_mode == CurDesktopDrag ||
 		   (server.cursor_mode == CurCanvasSpawn && dsp.m);
 }
 
@@ -1520,6 +1523,8 @@ void canvas_grab_press(uint32_t button) {
 		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
 	} else if (server.cursor_mode == CurCanvasSpawn && dsp.m) {
 		dragspawn_stop(); // a second button cancels the box
+	} else if (server.cursor_mode == CurDesktopDrag) {
+		canvas_desktop_drag_release();
 	}
 	grab_button = button;
 }

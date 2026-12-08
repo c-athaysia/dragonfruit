@@ -1241,6 +1241,8 @@ bool handle_watch_command(int fd, const char *cmd,
 		type = IPC_WATCH_SELECTION;
 	} else if (strcmp(cmd, "watch dnd") == 0) {
 		type = IPC_WATCH_DND;
+	} else if (strcmp(cmd, "watch desktop") == 0) {
+		type = IPC_WATCH_DESKTOP;
 	} else if (strcmp(cmd, "watch last_open_surface") == 0 ||
 			   strncmp(cmd, "watch last_open_surface ", 24) == 0) {
 		type = IPC_WATCH_LAST_OPEN_SURFACE;
@@ -1364,6 +1366,7 @@ bool handle_watch_command(int fd, const char *cmd,
 		json = build_selection_json();
 		break;
 	case IPC_WATCH_CANVAS_SELECT: // events only, nothing to say on connect
+	case IPC_WATCH_DESKTOP:
 		break;
 	case IPC_WATCH_DND:
 		json = cJSON_CreateObject();
@@ -1660,6 +1663,14 @@ struct ipc_dnd {
 	struct wl_listener destroy;
 	struct wlr_drag *drag;
 };
+
+void ipc_desktop_event(cJSON *json) {
+	struct ipc_watch_client *wc, *tmp;
+	wl_list_for_each_safe(wc, tmp, &ipc_watch_clients,
+						  link) if (wc->type == IPC_WATCH_DESKTOP)
+		ipc_notify_json_to_fd(wc->fd, json);
+	cJSON_Delete(json);
+}
 
 static void ipc_dnd_push(cJSON *json) {
 	struct ipc_watch_client *wc, *tmp;

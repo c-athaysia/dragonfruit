@@ -129,6 +129,8 @@ void canvas_desktop_frame(LayerSurface *l) {
 		wlr_scene_node_for_each_buffer(&l->scene->node, scale_buffer, &z);
 }
 
+bool canvas_desktop_is_icon(LayerSurface *l) { return is_desktop(l); }
+
 double canvas_desktop_input_scale(struct wlr_surface *surface) {
 	struct wlr_layer_surface_v1 *ls =
 		surface ? wlr_layer_surface_v1_try_from_wlr_surface(surface) : NULL;

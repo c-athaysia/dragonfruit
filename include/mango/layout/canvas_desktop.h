@@ -11,6 +11,19 @@
 // dragonfruit-desktop maps one such surface per icon
 #define CANVAS_DESKTOP_NAMESPACE "dragonfruit-desktop"
 
+// binds for the icons, forwarded to the client (canvas_desktop_binds.c)
+#include "mango/dispatch/bind.h"
+#define CANVAS_DESKTOP_SELECT_MODES 6
+extern const char *const canvas_desktop_select_modes[];
+int32_t canvas_desktop_select(const Arg *arg);
+int32_t canvas_desktop_move(const Arg *arg);
+int32_t canvas_desktop_open(const Arg *arg);
+int32_t canvas_desktop_spawn(const Arg *arg);
+int32_t canvas_desktop_drag(const Arg *arg);
+void canvas_desktop_drag_motion(void);
+// true if it ended a desktop drag
+bool canvas_desktop_drag_release(void);
+
 #ifdef DRAGONFRUIT_CANVAS_DESKTOP
 
 // arrange_layer(): configure and place a desktop surface, true if it was one
@@ -24,6 +37,8 @@ void canvas_desktop_place_all(Monitor *m);
 void canvas_desktop_frame(LayerSurface *l);
 // pointer focus: surface local coordinates are divided by this
 double canvas_desktop_input_scale(struct wlr_surface *surface);
+// canvas_bind_on=desktop: is this layer surface an icon
+bool canvas_desktop_is_icon(LayerSurface *l);
 
 #else
 
@@ -40,6 +55,10 @@ static inline void canvas_desktop_frame(LayerSurface *l) { (void)l; }
 static inline double canvas_desktop_input_scale(struct wlr_surface *surface) {
 	(void)surface;
 	return 1.0;
+}
+static inline bool canvas_desktop_is_icon(LayerSurface *l) {
+	(void)l;
+	return false;
 }
 
 #endif
