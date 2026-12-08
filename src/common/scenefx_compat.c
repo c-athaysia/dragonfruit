@@ -1,5 +1,5 @@
 /*
- * The holed-rect ring for builds without scenefx (meson -Dscenefx=disabled).
+ * The holed-rect border for builds without scenefx (meson -Dscenefx=disabled).
  * See include/mango/common/scenefx_compat.h. With scenefx this file is empty.
  */
 #define SCENEFX_COMPAT_IMPL
@@ -11,37 +11,37 @@
 #include <string.h>
 #include <wlr/util/addon.h>
 
-enum { RING_TOP, RING_BOTTOM, RING_LEFT, RING_RIGHT, RING_STRIPS };
+enum { HOLLOW_TOP, HOLLOW_BOTTOM, HOLLOW_LEFT, HOLLOW_RIGHT, HOLLOW_STRIPS };
 
-struct ring_strip {
+struct hollow_strip {
 	struct wlr_scene_rect *rect; /* NULL once destroyed */
 	struct wl_listener destroy;
 };
 
-struct ring {
+struct hollow {
 	struct wlr_addon addon;
 	struct wlr_scene_rect *rect;
-	struct ring_strip strip[RING_STRIPS];
+	struct hollow_strip strip[HOLLOW_STRIPS];
 	struct wlr_box hole; /* rect-local; empty draws the rect solid */
 	float color[4];		 /* the color the caller set */
 };
 
-static void ring_addon_destroy(struct wlr_addon *addon);
+static void hollow_addon_destroy(struct wlr_addon *addon);
 
-static const struct wlr_addon_interface ring_impl = {
-	.name = "dragonfruit_ring",
-	.destroy = ring_addon_destroy,
+static const struct wlr_addon_interface hollow_impl = {
+	.name = "dragonfruit_hollow",
+	.destroy = hollow_addon_destroy,
 };
 
-static struct ring *ring_from_node(struct wlr_scene_node *node) {
+static struct hollow *hollow_from_node(struct wlr_scene_node *node) {
 	if (!node || node->type != WLR_SCENE_NODE_RECT)
 		return NULL;
-	struct wlr_addon *addon = wlr_addon_find(&node->addons, node, &ring_impl);
-	return addon ? wl_container_of(addon, (struct ring *)NULL, addon) : NULL;
+	struct wlr_addon *addon = wlr_addon_find(&node->addons, node, &hollow_impl);
+	return addon ? wl_container_of(addon, (struct hollow *)NULL, addon) : NULL;
 }
 
-static void ring_strip_destroy(struct wl_listener *listener, void *data) {
-	struct ring_strip *strip = wl_container_of(listener, strip, destroy);
+static void hollow_strip_destroy(struct wl_listener *listener, void *data) {
+	struct hollow_strip *strip = wl_container_of(listener, strip, destroy);
 	wl_list_remove(&strip->destroy.link);
 	strip->rect = NULL;
 }
@@ -51,26 +51,26 @@ static void ring_strip_destroy(struct wl_listener *listener, void *data) {
  * destroys its children in list order, so the strips go before the rect and
  * are already gone (pointers cleared) when the rect's addon runs.
  */
-static void ring_sync(struct ring *ring) {
-	struct wlr_scene_rect *r = ring->rect;
+static void hollow_sync(struct hollow *hollow) {
+	struct wlr_scene_rect *r = hollow->rect;
 	struct wlr_box full = {0, 0, r->width, r->height};
 	struct wlr_box h;
-	bool holed = wlr_box_intersection(&h, &ring->hole, &full);
+	bool holed = wlr_box_intersection(&h, &hollow->hole, &full);
 	static const float clear[4] = {0, 0, 0, 0};
 
-	wlr_scene_rect_set_color(r, holed ? clear : ring->color);
+	wlr_scene_rect_set_color(r, holed ? clear : hollow->color);
 
-	struct wlr_box box[RING_STRIPS] = {
-		[RING_TOP] = {0, 0, full.width, h.y},
-		[RING_BOTTOM] = {0, h.y + h.height, full.width,
-						 full.height - h.y - h.height},
-		[RING_LEFT] = {0, h.y, h.x, h.height},
-		[RING_RIGHT] = {h.x + h.width, h.y, full.width - h.x - h.width,
-						h.height},
+	struct wlr_box box[HOLLOW_STRIPS] = {
+		[HOLLOW_TOP] = {0, 0, full.width, h.y},
+		[HOLLOW_BOTTOM] = {0, h.y + h.height, full.width,
+						   full.height - h.y - h.height},
+		[HOLLOW_LEFT] = {0, h.y, h.x, h.height},
+		[HOLLOW_RIGHT] = {h.x + h.width, h.y, full.width - h.x - h.width,
+						  h.height},
 	};
 
-	for (int i = 0; i < RING_STRIPS; i++) {
-		struct wlr_scene_rect *s = ring->strip[i].rect;
+	for (int i = 0; i < HOLLOW_STRIPS; i++) {
+		struct wlr_scene_rect *s = hollow->strip[i].rect;
 		if (!s)
 			continue;
 		if (s->node.parent != r->node.parent)
@@ -83,79 +83,79 @@ static void ring_sync(struct ring *ring) {
 		wlr_scene_node_set_position(&s->node, r->node.x + box[i].x,
 									r->node.y + box[i].y);
 		wlr_scene_rect_set_size(s, box[i].width, box[i].height);
-		wlr_scene_rect_set_color(s, ring->color);
+		wlr_scene_rect_set_color(s, hollow->color);
 	}
 }
 
-static void ring_addon_destroy(struct wlr_addon *addon) {
-	struct ring *ring = wl_container_of(addon, ring, addon);
-	for (int i = 0; i < RING_STRIPS; i++) {
-		struct wlr_scene_rect *s = ring->strip[i].rect;
+static void hollow_addon_destroy(struct wlr_addon *addon) {
+	struct hollow *hollow = wl_container_of(addon, hollow, addon);
+	for (int i = 0; i < HOLLOW_STRIPS; i++) {
+		struct wlr_scene_rect *s = hollow->strip[i].rect;
 		if (!s)
 			continue;
-		wl_list_remove(&ring->strip[i].destroy.link);
+		wl_list_remove(&hollow->strip[i].destroy.link);
 		wlr_scene_node_destroy(&s->node);
 	}
 	wlr_addon_finish(addon);
-	free(ring);
+	free(hollow);
 }
 
 void wlr_scene_rect_set_clipped_region(struct wlr_scene_rect *r,
 									   struct clipped_region region) {
-	struct ring *ring = ring_from_node(&r->node);
-	if (!ring) {
+	struct hollow *hollow = hollow_from_node(&r->node);
+	if (!hollow) {
 		if (wlr_box_empty(&region.area))
 			return;
-		ring = calloc(1, sizeof(*ring));
-		if (!ring)
+		hollow = calloc(1, sizeof(*hollow));
+		if (!hollow)
 			return;
-		ring->rect = r;
-		memcpy(ring->color, r->color, sizeof(ring->color));
-		for (int i = 0; i < RING_STRIPS; i++) {
-			struct ring_strip *strip = &ring->strip[i];
+		hollow->rect = r;
+		memcpy(hollow->color, r->color, sizeof(hollow->color));
+		for (int i = 0; i < HOLLOW_STRIPS; i++) {
+			struct hollow_strip *strip = &hollow->strip[i];
 			strip->rect =
-				wlr_scene_rect_create(r->node.parent, 0, 0, ring->color);
+				wlr_scene_rect_create(r->node.parent, 0, 0, hollow->color);
 			if (!strip->rect)
 				continue;
-			strip->destroy.notify = ring_strip_destroy;
+			strip->destroy.notify = hollow_strip_destroy;
 			wl_signal_add(&strip->rect->node.events.destroy, &strip->destroy);
 		}
-		wlr_addon_init(&ring->addon, &r->node.addons, &r->node, &ring_impl);
+		wlr_addon_init(&hollow->addon, &r->node.addons, &r->node, &hollow_impl);
 	}
-	ring->hole = region.area;
-	ring_sync(ring);
+	hollow->hole = region.area;
+	hollow_sync(hollow);
 }
 
 bool scenefx_compat_rect_hole_contains(struct wlr_scene_rect *r, double x,
 									   double y) {
-	struct ring *ring = ring_from_node(&r->node);
-	return ring && !wlr_box_empty(&ring->hole) &&
-		   wlr_box_contains_point(&ring->hole, x, y);
+	struct hollow *hollow = hollow_from_node(&r->node);
+	return hollow && !wlr_box_empty(&hollow->hole) &&
+		   wlr_box_contains_point(&hollow->hole, x, y);
 }
 
 void scenefx_compat_rect_set_color(struct wlr_scene_rect *r,
 								   const float color[static 4]) {
-	struct ring *ring = ring_from_node(&r->node);
-	if (!ring) {
+	struct hollow *hollow = hollow_from_node(&r->node);
+	if (!hollow) {
 		wlr_scene_rect_set_color(r, color);
 		return;
 	}
-	memcpy(ring->color, color, sizeof(ring->color));
-	ring_sync(ring);
+	memcpy(hollow->color, color, sizeof(hollow->color));
+	hollow_sync(hollow);
 }
 
 void scenefx_compat_rect_set_size(struct wlr_scene_rect *r, int w, int h) {
 	wlr_scene_rect_set_size(r, w, h);
-	struct ring *ring = ring_from_node(&r->node);
-	if (ring)
-		ring_sync(ring);
+	struct hollow *hollow = hollow_from_node(&r->node);
+	if (hollow)
+		hollow_sync(hollow);
 }
 
 #define SYNC_AFTER(node)                                                       \
 	do {                                                                       \
-		struct ring *ring_ = ring_from_node(node);                             \
-		if (ring_)                                                             \
-			ring_sync(ring_);                                                  \
+		struct hollow *hollow_ = hollow_from_node(node);                       \
+		if (hollow_)                                                           \
+			hollow_sync(hollow_);                                              \
 	} while (0)
 
 void scenefx_compat_node_set_enabled(struct wlr_scene_node *n, bool enabled) {
@@ -184,15 +184,15 @@ void scenefx_compat_node_place_above(struct wlr_scene_node *n,
 	SYNC_AFTER(n);
 }
 
-/* Below a ringed rect means below its strips too. The lowest strip is the
- * first one that exists: ring_sync stacks them 0..3 below the rect. */
+/* Below a bordered rect means below its strips too. The lowest strip is the
+ * first one that exists: hollow_sync stacks them 0..3 below the rect. */
 void scenefx_compat_node_place_below(struct wlr_scene_node *n,
 									 struct wlr_scene_node *sibling) {
-	struct ring *ring = ring_from_node(sibling);
-	if (ring) {
-		for (int i = 0; i < RING_STRIPS; i++) {
-			if (ring->strip[i].rect) {
-				sibling = &ring->strip[i].rect->node;
+	struct hollow *hollow = hollow_from_node(sibling);
+	if (hollow) {
+		for (int i = 0; i < HOLLOW_STRIPS; i++) {
+			if (hollow->strip[i].rect) {
+				sibling = &hollow->strip[i].rect->node;
 				break;
 			}
 		}

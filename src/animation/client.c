@@ -3,6 +3,7 @@
 #include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
+#include "mango/draw/borders.h"
 #include "mango/draw/title-message-bar.h"
 #include "mango/input/seat.h"
 #include "mango/layout/canvas.h"
@@ -718,67 +719,62 @@ void client_draw_split_border(Client *c, bool hit_no_border,
 	wlr_scene_node_set_position(&c->splitindicator[1]->node, border_right_x,
 								border_right_y);
 }
-// inner ring and gap for a border bw wide, iw 0 when there is one ring
-int32_t inner_ring_width(int32_t bw, int32_t *gap) {
-	*gap = 0;
-	if (config.inner_borderpx == 0 || config.borderpx == 0 || bw <= 0)
-		return 0;
-	double f = (double)bw / (double)config.borderpx;
-	int32_t iw = (int32_t)lround(config.inner_borderpx * f);
-	*gap = (int32_t)lround(config.inner_border_gap * f);
-	if (iw < 1 || bw - iw - *gap < 1)
-		return *gap = 0;
-	return iw;
-}
-
-// double border. the outer ring stays c->border with its hole grown out to
-// its own inner edge, the inner ring is a rect of its own around the content
-// and the gap between them shows through. widths follow c->bw like the border
-// does at zoom, too thin for both rings and it is one border again
+// borders 1.. each a rect of its own around the next one, the gaps between them
+// show through. widths follow c->bw like the border does at zoom
 // outer is c->border's clipped region, rect-local with the rect at left, top
-static void client_draw_inner_border(Client *c, struct wlr_box cur, int32_t bw,
-									 struct ivec2 offsets,
-									 struct clipped_region *outer) {
-	if (!c->border_inner)
-		return;
-	int32_t gap;
-	int32_t iw = inner_ring_width(bw, &gap);
+static void client_draw_inner_borders(Client *c, struct wlr_box cur, int32_t bw,
+									  struct ivec2 offsets,
+									  struct clipped_region *outer) {
+	client_sync_inner_borders(c);
+	int count = border_count_at(bw);
 	int32_t left = offsets.x, right = offsets.width, top = offsets.y,
 			bottom = offsets.height;
-	// inner ring from bw - iw in, cut to the part of the window still shown
-	int32_t in = bw - iw;
-	int32_t x0 = MANGO_MAX(in, left), y0 = MANGO_MAX(in, top);
-	int32_t x1 = MANGO_MIN(cur.width - in, cur.width - right);
-	int32_t y1 = MANGO_MIN(cur.height - in, cur.height - bottom);
-	if (iw == 0 || x1 <= x0 || y1 <= y0) {
-		if (c->border_inner->node.enabled)
-			wlr_scene_node_set_enabled(&c->border_inner->node, false);
-		return;
-	}
-	if (!c->border_inner->node.enabled)
-		wlr_scene_node_set_enabled(&c->border_inner->node, true);
-
-	// content box in client coords, the inner ring's hole
+	// content box in client coords, the innermost border's hole
 	struct wlr_box cb = outer->area;
 	cb.x += left;
 	cb.y += top;
-	struct clipped_region hole = {
-		.area = {cb.x - x0, cb.y - y0, cb.width, cb.height},
-		.corners = outer->corners,
-	};
-	wlr_scene_rect_set_size(c->border_inner, x1 - x0, y1 - y0);
-	wlr_scene_node_set_position(&c->border_inner->node, x0, y0);
-	wlr_scene_rect_set_corner_radii(c->border_inner, outer->corners);
-	wlr_scene_rect_set_clipped_region(c->border_inner, hole);
 
-	// with no gap the two antialiased edges meet and the background showed
-	// through them on the corner arcs (r+b 224-240 of 255), so the outer ring
-	// reaches 1px under the inner one, which draws over it
-	int32_t d = gap + iw - (gap == 0 ? 1 : 0);
-	outer->area.x -= d;
-	outer->area.y -= d;
-	outer->area.width += 2 * d;
-	outer->area.height += 2 * d;
+	for (int i = 1; i <= c->inner_borders_n; i++) {
+		struct wlr_scene_rect *rect = c->inner_borders[i - 1].rect;
+		int32_t in = 0, width = 0, overlap = 0;
+		if (i < count)
+			border_geom(bw, i, &in, &width, &overlap);
+		// cut to the part of the window still shown
+		int32_t x0 = MANGO_MAX(in, left), y0 = MANGO_MAX(in, top);
+		int32_t x1 = MANGO_MIN(cur.width - in, cur.width - right);
+		int32_t y1 = MANGO_MIN(cur.height - in, cur.height - bottom);
+		bool on = i < count && x1 > x0 && y1 > y0;
+		if (rect->node.enabled != on)
+			wlr_scene_node_set_enabled(&rect->node, on);
+		if (!on)
+			continue;
+
+		int32_t h = in + width + overlap;
+		struct wlr_box hole =
+			i == count - 1 ? cb
+						   : (struct wlr_box){h, h, GEZERO(cur.width - 2 * h),
+											  GEZERO(cur.height - 2 * h)};
+		wlr_scene_rect_set_size(rect, x1 - x0, y1 - y0);
+		wlr_scene_node_set_position(&rect->node, x0, y0);
+		wlr_scene_rect_set_corner_radii(rect, outer->corners);
+		wlr_scene_rect_set_clipped_region(
+			rect,
+			(struct clipped_region){
+				.area = {hole.x - x0, hole.y - y0, hole.width, hole.height},
+				.corners = outer->corners,
+			});
+	}
+
+	// the outer border's hole grows out to its own inner edge
+	if (count > 1) {
+		int32_t in, width, overlap;
+		border_geom(bw, 0, &in, &width, &overlap);
+		int32_t d = bw - width - overlap;
+		outer->area.x -= d;
+		outer->area.y -= d;
+		outer->area.width += 2 * d;
+		outer->area.height += 2 * d;
+	}
 }
 
 void client_draw_border(Client *c, struct ivec2 offsets) {
@@ -790,8 +786,7 @@ void client_draw_border(Client *c, struct ivec2 offsets) {
 			wlr_scene_node_set_enabled(&c->splitindicator[0]->node, false);
 			wlr_scene_node_set_enabled(&c->splitindicator[1]->node, false);
 			wlr_scene_node_set_enabled(&c->border->node, false);
-			if (c->border_inner)
-				wlr_scene_node_set_enabled(&c->border_inner->node, false);
+			client_hide_inner_borders(c);
 			wlr_scene_node_set_position(&c->scene_surface->node, 0, 0);
 		}
 		return;
@@ -837,7 +832,7 @@ void client_draw_border(Client *c, struct ivec2 offsets) {
 		.corners = current_corner_location,
 	};
 
-	client_draw_inner_border(c, cur, bw, offsets, &clipped_region);
+	client_draw_inner_borders(c, cur, bw, offsets, &clipped_region);
 
 	wlr_scene_node_set_position(&c->scene_surface->node, c->bw, c->bw);
 	wlr_scene_rect_set_size(c->border, rect_width, rect_height);
@@ -1127,9 +1122,9 @@ static void client_set_surface_clip(Client *c, const struct wlr_box *clip) {
 }
 
 static bool client_clip_surface_to_monitor(Client *c, struct wlr_box *clip) {
-	bool needs_monitor_clip =
-		c->animation.running || c->animation.tagining ||
-		c->animation.tagouting || !client_is_ignore_output_clip(c);
+	bool needs_monitor_clip = c->animation.running || c->animation.tagining ||
+							  c->animation.tagouting ||
+							  !client_is_ignore_output_clip(c);
 	if (!needs_monitor_clip)
 		return true;
 
@@ -1305,55 +1300,45 @@ void client_set_clip(Client *c, float factor) {
 	buffer_set_effect(c, buffer_data);
 }
 
-// the snapshot copies buffers only, so the ghost draws its own rings. outer
-// ring from the full box, inner ring (double border) inset by bw - iw, both
-// holes follow the ghost size so they shrink with the zoom
+// the snapshot copies buffers only, so the ghost draws its own borders from the
+// full box, the holes follow the ghost size so they shrink with the zoom
 static void fadeout_draw_border(Client *c, int32_t width, int32_t height,
 								double opacity) {
 	if (!c->border || width <= 0 || height <= 0)
 		return;
-	int32_t bw = c->bw, gap;
-	int32_t iw = inner_ring_width(bw, &gap);
+	client_sync_inner_borders(c);
+	int count = border_count_at(c->bw);
 	struct fx_corner_radii r = corner_radii_all(config.border_radius);
-	int32_t d = iw ? gap + iw - (gap == 0 ? 1 : 0) : 0;
-	struct clipped_region hole = {
-		.area = {bw - d, bw - d, GEZERO(width - 2 * (bw - d)),
-				 GEZERO(height - 2 * (bw - d))},
-		.corners = r,
-	};
-	float col[4];
-	memcpy(col, config.bordercolor, sizeof(col));
-	for (int i = 0; i < 4; i++)
-		col[i] *= opacity;
-	wlr_scene_rect_set_color(c->border, col);
-	// snapshot children keep the window's screen position, so do the rects
-	wlr_scene_node_set_position(&c->border->node, c->geom.x, c->geom.y);
-	wlr_scene_rect_set_size(c->border, width, height);
-	wlr_scene_rect_set_corner_radii(c->border, r);
-	wlr_scene_rect_set_clipped_region(c->border, hole);
-	if (!c->border_inner)
-		return;
-	int32_t in = bw - iw;
-	if (!iw || width <= 2 * in || height <= 2 * in) {
-		wlr_scene_node_set_enabled(&c->border_inner->node, false);
-		return;
+	for (int i = 0; i <= c->inner_borders_n; i++) {
+		struct wlr_scene_rect *rect =
+			i ? c->inner_borders[i - 1].rect : c->border;
+		int32_t in = 0, w = c->bw, overlap = 0;
+		if (i < count)
+			border_geom(c->bw, i, &in, &w, &overlap);
+		if (i > 0) {
+			bool on = i < count && width > 2 * in && height > 2 * in;
+			wlr_scene_node_set_enabled(&rect->node, on);
+			if (!on)
+				continue;
+		}
+		float col[4];
+		memcpy(col, border_nth_color_unfocused(i), sizeof(col));
+		for (int k = 0; k < 4; k++)
+			col[k] *= opacity;
+		int32_t h = w + overlap;
+		struct clipped_region hole = {
+			.area = {h, h, GEZERO(width - 2 * (in + h)),
+					 GEZERO(height - 2 * (in + h))},
+			.corners = r,
+		};
+		wlr_scene_rect_set_color(rect, col);
+		// snapshot children keep the window's screen position, so do the rects
+		wlr_scene_node_set_position(&rect->node, c->geom.x + in,
+									c->geom.y + in);
+		wlr_scene_rect_set_size(rect, width - 2 * in, height - 2 * in);
+		wlr_scene_rect_set_corner_radii(rect, r);
+		wlr_scene_rect_set_clipped_region(rect, hole);
 	}
-	const float *ic = config.inner_bordercolor_set ? config.inner_bordercolor
-												   : config.bordercolor;
-	for (int i = 0; i < 4; i++)
-		col[i] = ic[i] * opacity;
-	struct clipped_region ihole = {
-		.area = {bw - in, bw - in, GEZERO(width - 2 * bw),
-				 GEZERO(height - 2 * bw)},
-		.corners = r,
-	};
-	wlr_scene_node_set_enabled(&c->border_inner->node, true);
-	wlr_scene_rect_set_color(c->border_inner, col);
-	wlr_scene_rect_set_size(c->border_inner, width - 2 * in, height - 2 * in);
-	wlr_scene_node_set_position(&c->border_inner->node, c->geom.x + in,
-								c->geom.y + in);
-	wlr_scene_rect_set_corner_radii(c->border_inner, r);
-	wlr_scene_rect_set_clipped_region(c->border_inner, ihole);
 }
 
 void fadeout_client_animation_next_tick(Client *c) {
@@ -1436,6 +1421,7 @@ void fadeout_client_animation_next_tick(Client *c) {
 		 */
 		workspace_overview_client_removed(c);
 		wlr_scene_node_destroy(&c->scene->node);
+		client_free_inner_borders(c);
 		free(c);
 	}
 }
@@ -1555,11 +1541,6 @@ void init_fadeout_client(Client *c) {
 		fadeout_client->border = wlr_scene_rect_create(fadeout_client->scene, 0,
 													   0, config.bordercolor);
 		wlr_scene_node_lower_to_bottom(&fadeout_client->border->node);
-		fadeout_client->border_inner = wlr_scene_rect_create(
-			fadeout_client->scene, 0, 0, config.bordercolor);
-		wlr_scene_node_place_above(&fadeout_client->border_inner->node,
-								   &fadeout_client->border->node);
-		wlr_scene_node_set_enabled(&fadeout_client->border_inner->node, false);
 		fadeout_draw_border(fadeout_client, c->animation.current.width,
 							c->animation.current.height, 1.0);
 	}
@@ -1950,21 +1931,16 @@ void client_start_focus_animation(Client *c, bool focused) {
 		focused ? c->focused_opacity : c->unfocused_opacity;
 	memcpy(c->opacity_animation.target_border_color, border_color,
 		   sizeof(c->opacity_animation.target_border_color));
-	memcpy(c->opacity_animation.target_inner_border_color,
-		   get_inner_border_color(c),
-		   sizeof(c->opacity_animation.target_inner_border_color));
 	memcpy(c->opacity_animation.target_dim_color, dim_color,
 		   sizeof(c->opacity_animation.target_dim_color));
 	c->opacity_animation.initial_opacity = c->opacity_animation.current_opacity;
 	memcpy(c->opacity_animation.initial_border_color,
 		   c->opacity_animation.current_border_color,
 		   sizeof(c->opacity_animation.initial_border_color));
-	memcpy(c->opacity_animation.initial_inner_border_color,
-		   c->opacity_animation.current_inner_border_color,
-		   sizeof(c->opacity_animation.initial_inner_border_color));
 	memcpy(c->opacity_animation.initial_dim_color,
 		   c->opacity_animation.current_dim_color,
 		   sizeof(c->opacity_animation.initial_dim_color));
+	client_inner_borders_retarget(c);
 	c->opacity_animation.time_started = get_now_in_ms();
 	c->opacity_animation.running = true;
 }
@@ -1972,6 +1948,7 @@ void client_start_focus_animation(Client *c, bool focused) {
 static void client_interpolate_focus_animation(Client *c,
 											   double linear_progress) {
 	double eased_progress = find_animation_curve_at(linear_progress, FOCUS);
+	client_inner_borders_interpolate(c, eased_progress);
 
 	c->opacity_animation.current_opacity =
 		c->opacity_animation.initial_opacity +
@@ -1984,11 +1961,6 @@ static void client_interpolate_focus_animation(Client *c,
 			c->opacity_animation.initial_border_color[i] +
 			(c->opacity_animation.target_border_color[i] -
 			 c->opacity_animation.initial_border_color[i]) *
-				eased_progress;
-		c->opacity_animation.current_inner_border_color[i] =
-			c->opacity_animation.initial_inner_border_color[i] +
-			(c->opacity_animation.target_inner_border_color[i] -
-			 c->opacity_animation.initial_inner_border_color[i]) *
 				eased_progress;
 		c->opacity_animation.current_dim_color[i] =
 			c->opacity_animation.initial_dim_color[i] +
@@ -2003,7 +1975,6 @@ bool client_step_focus_animation(Client *c, double linear_progress) {
 
 	client_set_opacity(c, c->opacity_animation.current_opacity);
 	client_set_state_colors(c, c->opacity_animation.current_border_color,
-							c->opacity_animation.current_inner_border_color,
 							c->opacity_animation.current_dim_color);
 
 	c->opacity_animation.running = linear_progress < 1.0;
@@ -2012,8 +1983,7 @@ bool client_step_focus_animation(Client *c, double linear_progress) {
 
 void client_set_unfocused_opacity_animation(Client *c) {
 	wlr_scene_node_raise_to_top(&c->border->node);
-	if (c->border_inner)
-		wlr_scene_node_place_above(&c->border_inner->node, &c->border->node);
+	client_stack_inner_borders(c);
 	if (!config.animations) {
 		client_update_border_color(c);
 		return;
@@ -2023,8 +1993,7 @@ void client_set_unfocused_opacity_animation(Client *c) {
 }
 void client_set_focused_opacity_animation(Client *c) {
 	wlr_scene_node_lower_to_bottom(&c->border->node);
-	if (c->border_inner)
-		wlr_scene_node_place_above(&c->border_inner->node, &c->border->node);
+	client_stack_inner_borders(c);
 
 	if (!config.animations) {
 		client_update_border_color(c);
@@ -2086,9 +2055,7 @@ bool client_set_focus_opacity(Client *c) {
 			memcpy(c->opacity_animation.current_border_color,
 				   c->opacity_animation.target_border_color,
 				   sizeof(c->opacity_animation.current_border_color));
-			memcpy(c->opacity_animation.current_inner_border_color,
-				   c->opacity_animation.target_inner_border_color,
-				   sizeof(c->opacity_animation.current_inner_border_color));
+			client_inner_borders_finish(c);
 			memcpy(c->opacity_animation.current_dim_color,
 				   c->opacity_animation.target_dim_color,
 				   sizeof(c->opacity_animation.current_dim_color));
@@ -2108,7 +2075,6 @@ bool client_set_focus_opacity(Client *c) {
 			wlr_scene_blur_set_alpha(c->blur, blur_val);
 		}
 		client_set_state_colors(c, c->opacity_animation.current_border_color,
-								c->opacity_animation.current_inner_border_color,
 								c->opacity_animation.current_dim_color);
 	} else if (config.animations && c->opacity_animation.running) {
 		struct timespec now;
@@ -2128,9 +2094,7 @@ bool client_set_focus_opacity(Client *c) {
 		c->opacity_animation.current_opacity = c->focused_opacity;
 		memcpy(c->opacity_animation.current_border_color, border_color,
 			   sizeof(c->opacity_animation.current_border_color));
-		memcpy(c->opacity_animation.current_inner_border_color,
-			   get_inner_border_color(c),
-			   sizeof(c->opacity_animation.current_inner_border_color));
+		client_inner_borders_reset_colors(c);
 		memcpy(c->opacity_animation.current_dim_color, get_dim_color(c),
 			   sizeof(c->opacity_animation.current_dim_color));
 		client_set_opacity(c, c->focused_opacity);
@@ -2139,9 +2103,7 @@ bool client_set_focus_opacity(Client *c) {
 		c->opacity_animation.current_opacity = c->unfocused_opacity;
 		memcpy(c->opacity_animation.current_border_color, border_color,
 			   sizeof(c->opacity_animation.current_border_color));
-		memcpy(c->opacity_animation.current_inner_border_color,
-			   get_inner_border_color(c),
-			   sizeof(c->opacity_animation.current_inner_border_color));
+		client_inner_borders_reset_colors(c);
 		memcpy(c->opacity_animation.current_dim_color, get_dim_color(c),
 			   sizeof(c->opacity_animation.current_dim_color));
 		client_set_opacity(c, c->unfocused_opacity);

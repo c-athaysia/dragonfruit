@@ -5,6 +5,7 @@
 #include "mango/common/server.h"
 #include "mango/common/types.h"
 #include "mango/common/util.h"
+#include "mango/draw/borders.h"
 #include "mango/ext-protocol/xdg-activation.h"
 #include "mango/input/pointer.h"
 #include "mango/input/seat.h"
@@ -657,7 +658,10 @@ typedef struct {
 	struct wlr_scene_tree *tree;
 	struct wlr_scene_shadow *shadow;
 	struct wlr_scene_blur *blur;
-	struct wlr_scene_rect *fill, *border, *inner;
+	struct wlr_scene_rect *fill, *border;
+	struct wlr_scene_rect *
+		*inner_borders; // the borders inside border, grown on use
+	int inner_borders_n;
 } canvas_box;
 
 static canvas_box selbox;
@@ -697,7 +701,6 @@ static void canvas_box_ensure(canvas_box *b, struct wlr_scene_tree *parent) {
 		b->blur = wlr_scene_blur_create(b->tree, 0, 0);
 		b->fill = wlr_scene_rect_create(b->tree, 0, 0, config.dropcolor);
 		b->border = wlr_scene_rect_create(b->tree, 0, 0, config.focuscolor);
-		b->inner = wlr_scene_rect_create(b->tree, 0, 0, config.focuscolor);
 	} else if (b->tree->node.parent != parent) {
 		wlr_scene_node_reparent(&b->tree->node, parent);
 	}
@@ -715,7 +718,7 @@ static void premultiply(const float in[4], float out[4]) {
 }
 
 // draws a box of w x h screen pixels in a canvas_box_style
-// same scenefx pieces as a window a fill a border ring a shadow and a backdrop
+// same scenefx pieces as a window a fill a border a shadow and a backdrop
 // blur placed and clipped like client_draw_border() and client_draw_shadow()
 // unset style fields use the window option and border width and radius follow
 // zoom
@@ -723,22 +726,20 @@ static void canvas_box_decorate(canvas_box *b, const canvas_box_style *st,
 								double zoom, int32_t w, int32_t h) {
 	const float *fill = st->fill_set ? st->fill : config.dropcolor;
 	double z = zoom > 0.0 && zoom < 1.0 ? zoom : 1.0;
-	// border_width is the outer ring like border_px, inner_border_px and
-	// inner_border_gap add a second ring inside it the same as on a window
-	int32_t bw = st->border_width, iw = 0, gap = 0;
-	if (bw > 0) {
-		bw = MANGO_MAX(1, (int32_t)lround(bw * z));
-		if (config.inner_borderpx > 0) {
-			iw = MANGO_MAX(1, (int32_t)lround(config.inner_borderpx * z));
-			gap = (int32_t)lround(config.inner_border_gap * z);
-		}
-	}
+	// border_width is the outer border like border_px. more definitions of the
+	// preview width or color add borders inside it the same as on a window
+	int count = st->border_width > 0 ? border_preview_count() : 0;
+	int32_t gap = (int32_t)lround(config.inner_border_gap * z);
 	int32_t r = st->radius >= 0 ? st->radius : (int32_t)config.border_radius;
 	r = (int32_t)lround(r * z);
-	if (bw + gap + iw > MANGO_MIN(w, h) / 2)
-		iw = gap = 0; // too small for two rings, one border like a window
-	bw = MANGO_MIN(bw, MANGO_MIN(w, h) / 2);
-	int32_t tw = bw + gap + iw; // fill starts inside both rings
+	int32_t tw = 0; // the fill starts inside every border
+	for (int i = 0; i < count; i++)
+		tw += border_preview_width(i, z) + (i ? gap : 0);
+	if (tw > MANGO_MIN(w, h) / 2 && count > 1) {
+		count = 1; // too small for every border, one border like a window
+		tw = border_preview_width(0, z);
+	}
+	tw = MANGO_MIN(tw, MANGO_MIN(w, h) / 2);
 	struct fx_corner_radii corners = corner_radii_all(r);
 
 	float col[4];
@@ -748,37 +749,46 @@ static void canvas_box_decorate(canvas_box *b, const canvas_box_style *st,
 	wlr_scene_rect_set_size(b->fill, w - 2 * tw, h - 2 * tw);
 	wlr_scene_rect_set_corner_radii(b->fill, corners);
 
-	const float *outer =
-		st->border_color_set ? st->border_color : config.focuscolor;
-	wlr_scene_node_set_enabled(&b->border->node, bw > 0);
-	if (bw > 0) {
-		premultiply(outer, col);
-		wlr_scene_rect_set_color(b->border, col);
-		wlr_scene_rect_set_size(b->border, w, h);
-		wlr_scene_rect_set_corner_radii(b->border, corners);
-		wlr_scene_rect_set_clipped_region(
-			b->border, (struct clipped_region){
-						   .area = {bw, bw, w - 2 * bw, h - 2 * bw},
-						   .corners = corners,
-					   });
+	while (b->inner_borders_n < count - 1) {
+		struct wlr_scene_rect **grown =
+			realloc(b->inner_borders,
+					(b->inner_borders_n + 1) * sizeof(*b->inner_borders));
+		if (!grown)
+			break;
+		b->inner_borders = grown;
+		struct wlr_scene_rect *rect =
+			wlr_scene_rect_create(b->tree, 0, 0, config.focuscolor);
+		if (!rect)
+			break;
+		// above the border outside it
+		wlr_scene_node_place_above(
+			&rect->node, b->inner_borders_n
+							 ? &b->inner_borders[b->inner_borders_n - 1]->node
+							 : &b->border->node);
+		b->inner_borders[b->inner_borders_n++] = rect;
 	}
 
-	wlr_scene_node_set_enabled(&b->inner->node, iw > 0);
-	if (iw > 0) {
-		int32_t in = bw + gap;
-		premultiply(st->inner_border_color_set	  ? st->inner_border_color
-					: config.inner_focuscolor_set ? config.inner_focuscolor
-												  : outer,
-					col);
-		wlr_scene_rect_set_color(b->inner, col);
-		wlr_scene_node_set_position(&b->inner->node, in, in);
-		wlr_scene_rect_set_size(b->inner, w - 2 * in, h - 2 * in);
-		wlr_scene_rect_set_corner_radii(b->inner, corners);
+	wlr_scene_node_set_enabled(&b->border->node, count > 0);
+	int32_t inset = 0;
+	for (int i = 0; i <= b->inner_borders_n; i++) {
+		struct wlr_scene_rect *rect = i ? b->inner_borders[i - 1] : b->border;
+		if (i > 0)
+			wlr_scene_node_set_enabled(&rect->node, i < count);
+		if (i >= count)
+			continue;
+		int32_t width = count == 1 ? tw : border_preview_width(i, z);
+		premultiply(border_preview_color(i), col);
+		wlr_scene_rect_set_color(rect, col);
+		wlr_scene_node_set_position(&rect->node, inset, inset);
+		wlr_scene_rect_set_size(rect, w - 2 * inset, h - 2 * inset);
+		wlr_scene_rect_set_corner_radii(rect, corners);
 		wlr_scene_rect_set_clipped_region(
-			b->inner, (struct clipped_region){
-						  .area = {iw, iw, w - 2 * tw, h - 2 * tw},
-						  .corners = corners,
-					  });
+			rect, (struct clipped_region){
+					  .area = {width, width, w - 2 * (inset + width),
+							   h - 2 * (inset + width)},
+					  .corners = corners,
+				  });
+		inset += width + gap;
 	}
 
 	wlr_scene_node_set_enabled(&b->shadow->node, st->shadow);

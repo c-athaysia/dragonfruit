@@ -7,6 +7,7 @@
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/dispatch/bind.h"
+#include "mango/draw/borders.h"
 #include "mango/draw/title-message-bar.h"
 #include "mango/ext-protocol/foreign-toplevel.h"
 #include "mango/ext-protocol/text-input.h"
@@ -406,11 +407,9 @@ void client_set_border_color(Client *c, const float color[4]) {
 }
 
 void client_set_state_colors(Client *c, const float border_color[4],
-							 const float inner_color[4],
 							 const float dim_color[4]) {
 	client_set_border_color(c, border_color);
-	if (c->border_inner)
-		wlr_scene_rect_set_color(c->border_inner, inner_color);
+	client_inner_borders_apply(c);
 
 	if (c->dim_node) {
 		mango_dim_node_set_color(c->dim_node, dim_color);
@@ -1398,22 +1397,6 @@ float *get_border_color(Client *c) {
 	}
 }
 
-// inner ring of a double border, its own focused and unfocused colors
-// each one unset follows the outer ring so urgent, selected and the rest
-// still show there
-float *get_inner_border_color(Client *c) {
-	if (c->canvas_selected && config.canvas_select_window_inner_color_set)
-		return config.canvas_select_window_inner_color;
-	bool focused = server.selected_monitor &&
-				   c->mon == server.selected_monitor &&
-				   c == server.selected_monitor->sel;
-	if (focused && config.inner_focuscolor_set)
-		return config.inner_focuscolor;
-	if (!focused && config.inner_bordercolor_set)
-		return config.inner_bordercolor;
-	return get_border_color(c);
-}
-
 float *get_dim_color(Client *c) {
 
 	if (server.selected_monitor && server.selected_monitor->sel == c) {
@@ -2346,12 +2329,6 @@ void init_client_properties(Client *c) {
 		   sizeof(c->opacity_animation.initial_border_color));
 	memcpy(c->opacity_animation.current_border_color, config.bordercolor,
 		   sizeof(c->opacity_animation.current_border_color));
-	float *inner = config.inner_bordercolor_set ? config.inner_bordercolor
-												: config.bordercolor;
-	memcpy(c->opacity_animation.initial_inner_border_color, inner,
-		   sizeof(c->opacity_animation.initial_inner_border_color));
-	memcpy(c->opacity_animation.current_inner_border_color, inner,
-		   sizeof(c->opacity_animation.current_inner_border_color));
 	memcpy(c->opacity_animation.initial_dim_color, config.dim_unfocused_color,
 		   sizeof(c->opacity_animation.initial_dim_color));
 	memcpy(c->opacity_animation.current_dim_color, config.dim_unfocused_color,
@@ -2499,12 +2476,9 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 									corner_radii_all(config.border_radius));
 	wlr_scene_node_set_enabled(&c->border->node, true);
 
-	// made always so a reload can turn the double border on, client_draw_border
-	// enables it
-	c->border_inner = wlr_scene_rect_create(
-		c->scene, 0, 0, c->opacity_animation.current_inner_border_color);
-	wlr_scene_node_place_above(&c->border_inner->node, &c->border->node);
-	wlr_scene_node_set_enabled(&c->border_inner->node, false);
+	// a remapped client gets a new scene tree, the old rects went with it
+	client_free_inner_borders(c);
+	client_sync_inner_borders(c);
 
 	c->shadow =
 		wlr_scene_shadow_create(c->scene, 0, 0, config.border_radius,
@@ -2912,6 +2886,7 @@ void handle_client_destroy(struct wl_listener *listener, void *data) {
 	workspace_overview_client_removed(c);
 	pointer_client_destroyed(c);
 	client_tag_states_remove(c);
+	client_free_inner_borders(c);
 	free(c);
 }
 
@@ -4074,17 +4049,14 @@ void client_update_border_color(Client *c) {
 		return;
 
 	float *border_color = get_border_color(c);
-	float *inner_color = get_inner_border_color(c);
 	float *dim_color = get_dim_color(c);
 	memcpy(c->opacity_animation.target_border_color, border_color,
 		   sizeof(c->opacity_animation.target_border_color));
-	memcpy(c->opacity_animation.target_inner_border_color, inner_color,
-		   sizeof(c->opacity_animation.target_inner_border_color));
-	memcpy(c->opacity_animation.current_inner_border_color, inner_color,
-		   sizeof(c->opacity_animation.current_inner_border_color));
+	client_inner_borders_retarget(c);
+	client_inner_borders_finish(c);
 	memcpy(c->opacity_animation.target_dim_color, dim_color,
 		   sizeof(c->opacity_animation.target_dim_color));
-	client_set_state_colors(c, border_color, inner_color, dim_color);
+	client_set_state_colors(c, border_color, dim_color);
 }
 
 void client_add_dim_node(Client *c) {

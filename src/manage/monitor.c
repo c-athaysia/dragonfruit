@@ -7,6 +7,7 @@
 #include "mango/common/server.h"
 #include "mango/common/util.h"
 #include "mango/dispatch/bind.h"
+#include "mango/draw/borders.h"
 #include "mango/draw/shader_bg.h"
 #include "mango/draw/title-message-bar.h"
 #include "mango/ext-protocol/ext-workspace.h"
@@ -959,6 +960,7 @@ void handle_output_destroy(struct wl_listener *listener, void *data) {
 		}
 		wl_list_remove(&c->fadeout_link);
 		wlr_scene_node_destroy(&c->scene->node);
+		client_free_inner_borders(c);
 		free(c);
 	}
 	wl_list_for_each_safe(l, tmp, &server.fadeout_layers, fadeout_link) {

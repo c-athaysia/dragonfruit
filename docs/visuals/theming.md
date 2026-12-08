@@ -9,7 +9,7 @@ Control the sizing of window borders and gaps.
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `border_px` | `4` | Border width in pixels. With a double border, this is the width of the outer ring. |
+| `border_px` | `4` | Border width in pixels. Define it more than once for [multiple borders](#multiple-borders). |
 | `gap_inner_horizontal` | `5` | Horizontal inner gap (between windows). |
 | `gap_inner_vertical` | `5` | Vertical inner gap. |
 | `gap_outer_horizontal` | `10` | Horizontal outer gap (between windows and screen edges). |
@@ -87,28 +87,31 @@ on two lines. The width follows the switcher panel.
 
 Control the appearance of window borders.
 
-### Double borders
+### Multiple borders
 
-A double border adds a second ring inside the normal border. A transparent gap can separate the two rings. The inner ring and the gap add to `border_px`, so the outer ring keeps its width and the window frame gets larger.
+A window can have more than one border. Every extra definition of a border color or of `border_px` adds one more border. The first definition is the innermost border, next to the window. Each later one sits outside the one before it.
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `inner_border_px` | `0` | Width of the inner ring in pixels. `0` gives a single border. The inner ring needs `border_px` above `0`. |
-| `inner_border_gap` | `0` | Width of the transparent gap between the two rings, in pixels. |
-| `inner_border_color` | outer color | Color of the inner ring on a window that does not have focus. |
-| `inner_focus_color` | outer color | Color of the inner ring on the window that has focus. |
-
-If you do not set an inner color, the inner ring uses the same color as the outer ring in that state. Thus urgent, scratchpad and selected windows show their state color on both rings. If you set an inner color, the inner ring shows only the focus state, and the outer ring shows the other states.
+| `border_px` | `4` | Width of a border in pixels. Define it again to give the next border its own width. |
+| `inner_border_gap` | `0` | Width of the transparent gap between borders, in pixels. |
 
 ```ini
+border_px=2
 border_px=3
 inner_border_gap=2
-inner_border_px=2
-inner_border_color=0x222222ff
-inner_focus_color=0xc66b25ff
+focus_color=0x222222ff
+focus_color=0xc66b25ff
+border_color=0x444444ff
 ```
 
-On the canvas, the rings get thinner when you zoom out, as a single border does. When the border is too thin for two rings, it shows as one ring. Floating windows do not change size when you zoom, so their borders also stay at full width.
+This gives two borders: a dark 2 pixel one next to the window and an orange 3 pixel one outside it. A window without focus shows both in `0x444444ff`: a key with fewer definitions than there are borders repeats its last one, so the frame keeps the same width in every state.
+
+Extra borders come from `border_color`, `focus_color`, `urgent_color`, `maximized_screen_color`, `scratchpad_color`, `global_color`, `overlay_color` and `canvas_select_window_color`. `canvas_preview_border_width` and `canvas_preview_border_color` add borders to the preview boxes in the same way. A repeat in a file added with `source=` counts too. TOML files cannot repeat a key. `setoption` replaces a value, it never adds a border.
+
+On the canvas, the borders get thinner when you zoom out, as a single border does. When the border is too thin for all of them, it shows as one border. Floating windows do not change size when you zoom, so their borders also stay at full width.
+
+**Upgrading.** Repeated keys replace the double border keys (`inner_border_px`, `inner_border_color`, `inner_focus_color`, `canvas_select_window_inner_color`, `canvas_preview_inner_border_color`), and a repeated key used to mean that the last one won. The first time Dragonfruit reads a config, it rewrites it so that it looks as before: it comments out earlier repeats and the double border keys, and writes the second border as a repeat of the real key. It saves each changed file as `<file>.bak-borders` and writes `<config>.borders-ok` so that this happens only once. The double border keys still work if you write them again.
 
 ## Cursor Theme
 

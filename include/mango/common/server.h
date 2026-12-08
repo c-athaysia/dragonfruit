@@ -182,6 +182,7 @@ struct MangoServer {
 	char cli_config_path[1024];
 	int active_capture_count;
 	bool cli_debug_log;
+	bool cli_check_only; // -p, must not write anything
 	uint32_t last_hold_keycode;
 	uint32_t tagmask; /* default 9 tags; updated with config.tag_num */
 	uint32_t next_client_id;

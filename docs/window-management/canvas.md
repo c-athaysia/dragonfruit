@@ -47,12 +47,10 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_select_enabled` | `1` | The move bind on empty canvas draws a multi-select rubber band |
 | `canvas_select_mode` | `intersect` | Select windows the band touches (`intersect`) or wholly contains (`contain`) |
 | `canvas_select_clear_on_click` | `1` | A plain click (no drag) on empty canvas clears the selection |
-| `canvas_select_window_color` | `canvas_preview_border_color`, else `urgent_color` | Border colour of selected windows |
-| `canvas_select_window_inner_color` | inner ring colour as usual | Inner ring of selected windows when `inner_border_px` is set |
+| `canvas_select_window_color` | `canvas_preview_border_color`, else `urgent_color` | Border colour of selected windows. Define it again for [more borders](../visuals/theming.md#multiple-borders) |
 | `canvas_preview_color` | `drop_color` | Fill of every preview box |
-| `canvas_preview_border_width` | `0` | Border around the boxes (follows zoom) |
+| `canvas_preview_border_width` | `0` | Border around the boxes (follows zoom). Define it or the colour again for [more borders](../visuals/theming.md#multiple-borders) |
 | `canvas_preview_border_color` | `focus_color` | Its colour |
-| `canvas_preview_inner_border_color` | `inner_focus_color`, else the border colour | Inner ring when `inner_border_px` is set, with `inner_border_gap` between the rings, like a window |
 | `canvas_preview_border_radius` | `border_radius` | Corner radius (follows zoom) |
 | `canvas_preview_shadow` | `0` | Shadow under the boxes |
 | `canvas_preview_shadow_size` / `_blur` / `_color` / `_position_x` / `_position_y` | the `shadows_*` values | Shadow details, same as for windows |

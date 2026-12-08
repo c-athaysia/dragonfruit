@@ -114,7 +114,7 @@ static bool scene_node_accepts_input(struct wlr_scene_node *node, double *rx,
 			return false;
 		}
 #else
-		/* The transparent rect of a ring (see scenefx_compat.c) lets the hole
+		/* The transparent rect of a border (see scenefx_compat.c) lets the hole
 		 * through, like scenefx's clipped region. */
 		if (scenefx_compat_rect_hole_contains(wlr_scene_rect_from_node(node),
 											  *rx, *ry)) {

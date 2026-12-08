@@ -101,8 +101,9 @@ struct Client {
 	Monitor *mon;
 	struct wlr_scene_tree *scene;
 	struct wlr_scene_rect *border; /* top, bottom, left, right */
-	// double border inner ring, made at map, disabled while it is off
-	struct wlr_scene_rect *border_inner;
+	// borders inside c->border, see borders.h
+	struct inner_border *inner_borders;
+	int inner_borders_n;
 	struct wlr_scene_rect *droparea;
 	struct wlr_scene_rect *splitindicator[4];
 	struct wlr_scene_shadow *shadow;
@@ -335,7 +336,6 @@ void client_notify_enter(struct wlr_surface *s, struct wlr_keyboard *kb);
 void client_send_close(Client *c);
 void client_set_border_color(Client *c, const float color[4]);
 void client_set_state_colors(Client *c, const float border_color[4],
-							 const float inner_color[4],
 							 const float dim_color[4]);
 void client_set_scale(struct wlr_surface *s, float scale);
 
@@ -390,8 +390,6 @@ Client *direction_select(const Arg *arg);
 Client *client_focus_top(Monitor *m);
 Client *get_next_stack_client(Client *c, bool reverse);
 float *get_border_color(Client *c);
-float *get_inner_border_color(Client *c);
-int32_t inner_ring_width(int32_t bw, int32_t *gap);
 float *get_dim_color(Client *c);
 
 int32_t is_single_bit_set(uint32_t x);

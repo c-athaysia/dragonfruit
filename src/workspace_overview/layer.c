@@ -114,7 +114,7 @@ void wsov_layer_preview_add(struct wsov_cell *cell,
 	struct wlr_fbox src_box = source->src_box;
 	if (wlr_fbox_empty(&src_box))
 		src_box = (struct wlr_fbox){0, 0, source->buffer->width,
-								   source->buffer->height};
+									source->buffer->height};
 	if (!client_source_box_clamp(&src_box, source->buffer->width,
 								 source->buffer->height)) {
 		wlr_scene_node_destroy(&node->node);
