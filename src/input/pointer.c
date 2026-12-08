@@ -1458,6 +1458,10 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 		canvas_select_motion(server.cursor->x, server.cursor->y);
 		return;
 	}
+	if (server.cursor_mode == CurDesktopDrag) {
+		canvas_desktop_drag_motion();
+		return;
+	}
 	if (server.cursor_mode == CurCanvasSpawn) {
 		canvas_dragspawn_motion(server.cursor->x, server.cursor->y);
 		return;
@@ -2018,6 +2022,8 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 			canvas_select_end();
 			return true;
 		}
+		if (canvas_desktop_drag_release())
+			return true;
 		if (canvas_dragspawn_release())
 			return true;
 		// canvas pan has no grab client so end it before the move resize

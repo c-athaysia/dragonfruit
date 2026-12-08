@@ -71,6 +71,7 @@ Subscribes the client to real-time updates. When the state changes, the server p
 * `watch selection` — the `get selection` object when the set of selected windows changes
 * `watch canvas-select` — the select band: begin, motion, end and clear, in canvas units (see [The select band](#the-select-band))
 * `watch dnd` — Wayland drag and drop starting and ending (see [Drag and drop](#drag-and-drop))
+* `watch desktop` — the `canvas_desktop_*` binds, for dragonfruit-desktop (see [Desktop icons](#desktop-icons))
 
 *Example:*
 ```bash
@@ -165,6 +166,23 @@ connect, then one when a drag starts and one when it ends, and nothing else.
 * On `end`, `dropped` is true when the pointer let go over a surface that took
   the drag, false when it was cancelled. `active` stays true if another drag
   still runs.
+
+### Desktop icons
+
+`watch desktop` gets the `canvas_desktop_*` dispatches, for dragonfruit-desktop
+to carry out. Nothing is sent on connect. Each line has the `action`, whether a
+mouse press ran it (`pointer`), and the pointer's monitor and canvas point:
+
+```json
+{"action":"select","pointer":true,"monitor":"DP-1","x":420,"y":260,"mode":"toggle"}
+{"action":"move","pointer":false,"monitor":"DP-1","x":900,"y":500,"dx":50,"dy":0}
+{"action":"spawn","pointer":false,"monitor":"DP-1","x":900,"y":500,"command":"gio trash -- \"$@\""}
+{"action":"drag_begin","pointer":true,"monitor":"DP-1","x":420,"y":260}
+```
+
+`open` has no more fields. A `canvas_desktop_drag` sends `drag_begin`, a
+`drag_motion` for each pointer event (before the frame is drawn) and
+`drag_end` on release.
 
 ### The select band
 

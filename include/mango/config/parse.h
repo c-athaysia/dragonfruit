@@ -221,7 +221,12 @@ typedef struct {
 } KeySymCode;
 
 // where the pointer has to be for a bind, canvas_bind_on
-enum { CANVAS_BIND_EVERYWHERE, CANVAS_BIND_CANVAS, CANVAS_BIND_WINDOW };
+enum {
+	CANVAS_BIND_EVERYWHERE,
+	CANVAS_BIND_CANVAS,
+	CANVAS_BIND_WINDOW,
+	CANVAS_BIND_DESKTOP, // over a dragonfruit-desktop icon
+};
 
 typedef struct {
 	uint32_t mod;

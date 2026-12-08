@@ -27,6 +27,7 @@ enum ipc_watch_type {
 	IPC_WATCH_DND = 1 << 13,
 	IPC_WATCH_CANVAS_SELECT = 1 << 14,
 	IPC_WATCH_SELECTION = 1 << 15,
+	IPC_WATCH_DESKTOP = 1 << 16,
 };
 
 #define IPC_WATCH_ARRANGGE                                                     \
@@ -90,6 +91,8 @@ void ipc_canvas_frame(Monitor *m);
 void ipc_dnd_start(struct wlr_drag *drag);
 void ipc_canvas_select(const char *event, Monitor *m, const double *rect,
 					   bool click);
+// a canvas_desktop_* bind for dragonfruit-desktop, takes json
+void ipc_desktop_event(cJSON *json);
 /* ---------- Watch mode support ---------- */
 void ipc_notify_json_to_fd(int fd, cJSON *json);
 

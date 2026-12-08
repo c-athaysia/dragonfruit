@@ -213,10 +213,12 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 			config->canvas_bind_on = CANVAS_BIND_CANVAS;
 		} else if (strcmp(value, "window") == 0) {
 			config->canvas_bind_on = CANVAS_BIND_WINDOW;
+		} else if (strcmp(value, "desktop") == 0) {
+			config->canvas_bind_on = CANVAS_BIND_DESKTOP;
 		} else {
 			mango_error(false, WLR_ERROR,
-						"Invalid canvas_bind_on, want canvas, window or "
-						"everywhere: \033[1m\033[31m%s\033[0m\n",
+						"Invalid canvas_bind_on, want canvas, window, desktop "
+						"or everywhere: \033[1m\033[31m%s\033[0m\n",
 						value);
 			return false;
 		}
