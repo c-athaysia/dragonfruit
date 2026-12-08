@@ -4,12 +4,15 @@
 
 #include "mango/layout/canvas_desktop.h"
 #include "mango/common/server.h"
+#include "mango/config/parse.h"
 #include "mango/input/pointer.h"
 #include "mango/layout/canvas.h"
 #include "mango/manage/layer.h"
 #include "mango/manage/monitor.h"
+#include "mango/workspace_overview/workspace_overview.h"
 #include <math.h>
 #include <string.h>
+#include <time.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_scene.h>
@@ -28,29 +31,48 @@ static double zoom_of(Monitor *m) { return m && m->zoom > 0.0 ? m->zoom : 1.0; }
 
 // the client draws at canvas size, the buffer is shown at that size times the
 // zoom like a window
+// the client draws at canvas size, the buffer is shown at that size times the
+// zoom like a window, and faded while an overview takes the icons out
+struct look {
+	double z;
+	float alpha;
+};
+
 static void scale_buffer(struct wlr_scene_buffer *buffer, int sx, int sy,
 						 void *data) {
 	(void)sx, (void)sy;
-	double z = *(double *)data;
+	const struct look *look = data;
 	struct wlr_scene_surface *ss = wlr_scene_surface_try_from_buffer(buffer);
 	if (!ss || !ss->surface)
 		return;
-	if (z == 1.0) {
+	wlr_scene_buffer_set_opacity(buffer, look->alpha);
+	if (look->z == 1.0) {
 		wlr_scene_buffer_set_dest_size(buffer, 0, 0);
 		return;
 	}
-	int w = (int)ceil(ss->surface->current.width * z - 1e-6);
-	int h = (int)ceil(ss->surface->current.height * z - 1e-6);
+	int w = (int)ceil(ss->surface->current.width * look->z - 1e-6);
+	int h = (int)ceil(ss->surface->current.height * look->z - 1e-6);
 	if (w > 0 && h > 0)
 		wlr_scene_buffer_set_dest_size(buffer, w, h);
 }
 
-// the canvas overview compresses the plane, an icon has no place in it
+// how far an overview has taken the icons out, 0 to 1: the canvas overview
+// compresses the plane and the workspace overview shows tags, the icons have
+// no place in either, so they fade and shrink as either opens
+static double exit_of(Monitor *m) {
+	double e = fmax(m->ov_blend, workspace_overview_progress_on(m));
+	if (m->canvas_overview && !(m->ov_blend > 0.0) && !config.animations)
+		e = 1.0;
+	return fmax(0.0, fmin(1.0, e));
+}
+
+#define EXIT_SCALE 0.3 // fully out, an icon is this much smaller
+
 static bool visible(LayerSurface *l) {
 	Monitor *m = l->mon;
 	struct wlr_layer_surface_v1 *ls = l->layer_surface;
 	return m && ls->surface->mapped && ls->surface->buffer &&
-		   canvas_active(m) && !m->canvas_overview && !(m->ov_blend > 0.0);
+		   canvas_active(m) && exit_of(m) < 1.0;
 }
 
 static void place(LayerSurface *l) {
@@ -60,15 +82,21 @@ static void place(LayerSurface *l) {
 	wlr_scene_node_set_enabled(&l->scene->node, show);
 	if (!show)
 		return;
+	double e = exit_of(m), s = 1.0 - EXIT_SCALE * e;
+	struct look look = {zoom_of(m) * s, (float)(1.0 - e)};
 	double z = zoom_of(m);
+	double w = ls->surface->current.width, h = ls->surface->current.height;
+	// shrunk about its own centre
+	double cx = m->m.x + (ls->current.margin.left + w / 2.0 - m->cam_x) * z;
+	double cy = m->m.y + (ls->current.margin.top + h / 2.0 - m->cam_y) * z;
 	struct wlr_box box = {
-		.x = m->m.x + (int32_t)lround((ls->current.margin.left - m->cam_x) * z),
-		.y = m->m.y + (int32_t)lround((ls->current.margin.top - m->cam_y) * z),
-		.width = (int32_t)ceil(ls->surface->current.width * z - 1e-6),
-		.height = (int32_t)ceil(ls->surface->current.height * z - 1e-6),
+		.width = (int32_t)ceil(w * look.z - 1e-6),
+		.height = (int32_t)ceil(h * look.z - 1e-6),
 	};
+	box.x = (int32_t)lround(cx - w * look.z / 2.0);
+	box.y = (int32_t)lround(cy - h * look.z / 2.0);
 	wlr_scene_node_set_position(&l->scene->node, box.x, box.y);
-	wlr_scene_node_for_each_buffer(&l->scene->node, scale_buffer, &z);
+	wlr_scene_node_for_each_buffer(&l->scene->node, scale_buffer, &look);
 	// what the rest of the layer code reads as its place on screen
 	l->geom = l->current = l->pending = l->animainit_geom = box;
 	l->animation.current = box;
@@ -121,12 +149,19 @@ void canvas_desktop_place_all(Monitor *m) {
 	}
 }
 
+// each output frame: a commit resets dest_size, and an overview's open and
+// close move ov_blend or the workspace overview's progress without an arrange.
+// every setter returns early when nothing changed, an idle frame costs nothing
 void canvas_desktop_frame(LayerSurface *l) {
-	if (!is_desktop(l) || !l->mapped || !l->scene->node.enabled)
+	if (!is_desktop(l) || !l->mapped || l->being_unmapped)
 		return;
-	double z = zoom_of(l->mon);
-	if (z != 1.0)
-		wlr_scene_node_for_each_buffer(&l->scene->node, scale_buffer, &z);
+	place(l);
+	// the scene sends frame callbacks only to what is on screen, so an icon
+	// off screen held its redraw (a resize, a selection) until it scrolled
+	// into view and showed one stale frame then. sends only what it asked for
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	wlr_surface_send_frame_done(l->layer_surface->surface, &now);
 }
 
 bool canvas_desktop_is_icon(LayerSurface *l) { return is_desktop(l); }

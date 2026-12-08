@@ -358,6 +358,12 @@ bool workspace_overview_is_active_on(const Monitor *m) {
 		   m->workspace_overview->root;
 }
 
+// how far the overview is open on m, 0 to 1, for what fades with it
+double workspace_overview_progress_on(const Monitor *m) {
+	return workspace_overview_is_active_on(m) ? m->workspace_overview->progress
+											  : 0.0;
+}
+
 bool workspace_overview_is_closing_on(const Monitor *m) {
 	return m && m->workspace_overview && m->workspace_overview->closing;
 }

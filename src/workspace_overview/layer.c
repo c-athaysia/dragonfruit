@@ -1,3 +1,4 @@
+#include "mango/layout/canvas_desktop.h"
 #include "mango/workspace_overview/workspace_overview_internal.h"
 
 typedef struct {
@@ -172,6 +173,9 @@ void wsov_create_layer_previews_for_layer(struct wsov_cell *cell,
 										  int layer_index) {
 	if (!wsov_layer_has_preview(layer_index) || !cell || !layer ||
 		!layer->scene || !layer->scene->node.enabled)
+		return;
+	// desktop icons belong to no tag, they fade out of the live view instead
+	if (canvas_desktop_is_icon(layer))
 		return;
 	wsov_layer_iter_data iter = {
 		.cell = cell,
