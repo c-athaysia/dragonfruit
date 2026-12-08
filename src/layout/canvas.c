@@ -10,6 +10,7 @@
 #include "mango/input/seat.h"
 #include "mango/ipc/ipc.h"
 #include "mango/layout/arrange.h"
+#include "mango/layout/canvas_desktop.h"
 #include "mango/layout/canvas_pack.h"
 #include "mango/layout/canvas_precompute.h"
 #include "mango/layout/layout.h"
@@ -1742,6 +1743,7 @@ void canvas(Monitor *m) {
 	if (seeded && config.canvas_follow_new_windows && !m->canvas_overview)
 		canvas_follow_fly(seeded);
 	canvas_precompute_note(m);
+	canvas_desktop_place_all(m);
 }
 
 // interactive pan

@@ -96,6 +96,10 @@ if libscenefx_dep.found()
   c_args += '-DMANGO_SCENEFX'
 endif
 
+if get_option('canvas_desktop')
+  c_args += '-DDRAGONFRUIT_CANVAS_DESKTOP'
+endif
+
 # add debug args only when debug option is enabled
 if get_option('asan')
   c_args += [

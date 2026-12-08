@@ -376,6 +376,18 @@ The renderer is the one wlroots picks (`WLR_RENDERER` chooses). The
 background shader works on the GLES2 and Vulkan renderers (on Vulkan it takes
 the copy path). The pixman renderer has no GPU, so the shader stays off.
 
+### Desktop icons
+
+```bash
+meson setup build --prefix=/usr -Dcanvas_desktop=true
+```
+
+dragonfruit-desktop shows the files of your desktop folder as icons on the
+canvas. It needs this option: with it, the compositor places the icons'
+surfaces on the canvas, so they pan and zoom with the windows in the same
+frame. It is off by default, and a build without it works the same as before. `dfmsg get version` lists
+`canvas_desktop` under `features` when it is on.
+
 ### Build
 
 ```bash

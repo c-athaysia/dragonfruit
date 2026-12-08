@@ -13,6 +13,7 @@
 #include "mango/ipc/ipc.h"
 #include "mango/layout/arrange.h"
 #include "mango/layout/canvas.h"
+#include "mango/layout/canvas_desktop.h"
 #include "mango/layout/layout.h"
 #include "mango/manage/client.h"
 #include "mango/manage/drag_drop.h"
@@ -1625,6 +1626,11 @@ void pointer_focus(Client *c, struct wlr_surface *surface, double sx, double sy,
 	if (c && c->mon && canvas_zoomed(c->mon) && c->mon->zoom > 0.0) {
 		sx /= c->mon->zoom;
 		sy /= c->mon->zoom;
+	}
+	if (!c) {
+		double dz = canvas_desktop_input_scale(surface);
+		sx /= dz;
+		sy /= dz;
 	}
 
 	struct wlr_surface *old_focus = server.seat->pointer_state.focused_surface;

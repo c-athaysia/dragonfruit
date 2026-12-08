@@ -16,7 +16,8 @@ In \fBwatch\fR mode it stays connected and keeps printing updates.
 All \fBget\fR commands print a single JSON object and then close the connection.
 .TP
 \fBget version\fR
-Return compositor version.
+Return compositor version, and in \fBfeatures\fR the build options a client
+can depend on (\fBcanvas_desktop\fR).
 .TP
 \fBget cursorpos\fR
 Return the global pointer position (\fBx\fR, \fBy\fR) and the monitor under it

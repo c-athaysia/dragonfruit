@@ -10,6 +10,7 @@
 #include "mango/input/pointer.h"
 #include "mango/ipc/ipc.h"
 #include "mango/layout/arrange.h"
+#include "mango/layout/canvas_desktop.h"
 #include "mango/manage/client.h"
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
@@ -36,6 +37,8 @@ void arrange_layer(Monitor *m, struct wl_list *list,
 		if (l->being_unmapped)
 			continue;
 
+		if (canvas_desktop_arrange(l))
+			continue;
 		wlr_scene_layer_surface_v1_configure(l->scene_layer, &full_area,
 											 usable_area);
 		wlr_scene_node_set_position(&l->popups->node, l->scene->node.x,
@@ -314,6 +317,9 @@ void handle_layer_surface_commit(struct wl_listener *listener, void *data) {
 		}
 		return;
 	}
+
+	if (canvas_desktop_commit(l))
+		return;
 
 	// Checks whether the surface has a buffer.
 	// Empty buffer: only hides; the mapped state is unchanged.

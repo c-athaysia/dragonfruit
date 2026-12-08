@@ -23,7 +23,7 @@ description: Talk to Dragonfruit from scripts with dfmsg.
 ### GET (One-Shot Queries)
 | Command | Description |
 | :--- | :--- |
-| `get version` | Returns the current version of the compositor. |
+| `get version` | Returns the current version of the compositor, and under `features` the build options a client can depend on (`canvas_desktop`). |
 | `get cursorpos` | Returns the global pointer position (`x`, `y`), the monitor under it and the same point in canvas units (`canvas_x`, `canvas_y`). |
 | `get keymode` | Returns the current active keyboard mode (e.g., normal, insert). |
 | `get keyboardlayout` | Returns the active XKB layout (abbreviated). |
