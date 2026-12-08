@@ -10,13 +10,22 @@
 #include "mango/manage/layer.h"
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
+#include <drm_fourcc.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <wlr/render/allocator.h>
+#include <wlr/render/drm_format_set.h>
+#include <wlr/render/pass.h>
+#include <wlr/render/wlr_renderer.h>
+#include <wlr/render/wlr_texture.h>
+#include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_scene.h>
+#include <wlr/util/box.h>
 
 // a client that sets no size gets one icon cell
 #define DESKTOP_DEFAULT_SIZE 96
@@ -87,9 +96,227 @@ static bool visible(LayerSurface *l) {
 		   canvas_active(m) && exit_of(m) < 1.0;
 }
 
+// ---- a drag's icons as one buffer ----
+// drawing 60 icons is 60 quads a frame. while a drag carries them they do not
+// change, so the ones on screen are drawn once into one buffer per monitor,
+// which moves instead. icons off screen at the start stay themselves, the
+// scene skips them until they come into view
+struct group {
+	Monitor *m;
+	struct wlr_scene_buffer *node;
+	double cx, cy, cw, ch;	// the buffer on the plane without the drag's shift
+	double z;				// the zoom it was drawn at
+	LayerSurface **members; // compared, never read: one may go mid drag
+	int n;
+};
+static struct group *groups;
+static int ngroups;
+
+static bool in_group(LayerSurface *l, struct group **g) {
+	for (int i = 0; i < ngroups; i++)
+		for (int j = 0; j < groups[i].n; j++)
+			if (groups[i].members[j] == l) {
+				if (g)
+					*g = &groups[i];
+				return true;
+			}
+	return false;
+}
+
+static const struct wlr_drm_format *group_format(void) {
+	const struct wlr_drm_format_set *formats = wlr_renderer_get_texture_formats(
+		server.renderer, server.allocator->buffer_caps);
+	static const uint32_t want[] = {DRM_FORMAT_ARGB8888, DRM_FORMAT_ABGR8888};
+	for (size_t i = 0; formats && i < sizeof(want) / sizeof(want[0]); i++) {
+		const struct wlr_drm_format *f =
+			wlr_drm_format_set_get(formats, want[i]);
+		if (f)
+			return f;
+	}
+	return NULL;
+}
+
+// the texture of what a surface shows now
+static struct wlr_texture *surface_texture(struct wlr_scene_buffer *b,
+										   bool *owned) {
+	*owned = false;
+	struct wlr_client_buffer *cb =
+		b->buffer ? wlr_client_buffer_get(b->buffer) : NULL;
+	if (cb && cb->texture)
+		return cb->texture;
+	if (b->WLR_PRIVATE.texture)
+		return b->WLR_PRIVATE.texture;
+	if (!b->buffer)
+		return NULL;
+	*owned = true;
+	return wlr_texture_from_buffer(server.renderer, b->buffer);
+}
+
+struct group_draw {
+	struct wlr_render_pass *pass;
+	int ox, oy; // the buffer's top left in the layout
+};
+
+static void group_draw_buffer(struct wlr_scene_buffer *b, int sx, int sy,
+							  void *data) {
+	struct group_draw *d = data;
+	bool owned;
+	struct wlr_texture *t = surface_texture(b, &owned);
+	if (!t)
+		return;
+	int w = b->dst_width > 0 ? b->dst_width : t->width;
+	int h = b->dst_height > 0 ? b->dst_height : t->height;
+	wlr_render_pass_add_texture(
+		d->pass, &(struct wlr_render_texture_options){
+					 .texture = t,
+					 .dst_box = {sx - d->ox, sy - d->oy, w, h},
+					 .alpha = &b->opacity,
+					 .filter_mode = WLR_SCALE_FILTER_BILINEAR,
+					 .blend_mode = WLR_RENDER_BLEND_MODE_PREMULTIPLIED,
+				 });
+	if (owned)
+		wlr_texture_destroy(t);
+}
+
+static void group_make(Monitor *m) {
+	struct group g = {.m = m, .z = zoom_of(m)};
+	struct wlr_box box = {0};
+	LayerSurface *l;
+	wl_list_for_each(l, &m->layers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM], link) {
+		double dx, dy;
+		struct wlr_box on;
+		if (!is_desktop(l) || !l->mapped || !l->scene->node.enabled ||
+			!canvas_desktop_carry_offset(icon_id(l), l, &dx, &dy) ||
+			!wlr_box_intersection(&on, &l->geom, &m->m))
+			continue;
+		LayerSurface **grown = realloc(g.members, (g.n + 1) * sizeof(*grown));
+		if (!grown)
+			break;
+		g.members = grown;
+		g.members[g.n++] = l;
+		if (g.n == 1) {
+			box = l->geom;
+		} else { // grows to hold it
+			int x2 = MAX(box.x + box.width, l->geom.x + l->geom.width);
+			int y2 = MAX(box.y + box.height, l->geom.y + l->geom.height);
+			box.x = MIN(box.x, l->geom.x), box.y = MIN(box.y, l->geom.y);
+			box.width = x2 - box.x, box.height = y2 - box.y;
+		}
+	}
+	struct wlr_box clipped;
+	if (g.n < 2 || !wlr_box_intersection(&clipped, &box, &m->m)) {
+		free(g.members); // one icon is one quad already
+		return;
+	}
+	const struct wlr_drm_format *format = group_format();
+	struct wlr_buffer *buf =
+		format ? wlr_allocator_create_buffer(server.allocator, clipped.width,
+											 clipped.height, format)
+			   : NULL;
+	struct wlr_render_pass *pass =
+		buf ? wlr_renderer_begin_buffer_pass(server.renderer, buf, NULL) : NULL;
+	if (!pass) {
+		if (buf)
+			wlr_buffer_drop(buf);
+		free(g.members);
+		return;
+	}
+	wlr_render_pass_add_rect(pass,
+							 &(struct wlr_render_rect_options){
+								 .box = {0, 0, clipped.width, clipped.height},
+								 .color = {0, 0, 0, 0},
+								 .blend_mode = WLR_RENDER_BLEND_MODE_NONE,
+							 });
+	struct group_draw d = {pass, clipped.x, clipped.y};
+	for (int i = 0; i < g.n; i++) {
+		wlr_scene_node_for_each_buffer(&g.members[i]->scene->node,
+									   group_draw_buffer, &d);
+	}
+	if (!wlr_render_pass_submit(pass)) {
+		wlr_buffer_drop(buf);
+		free(g.members);
+		return;
+	}
+	g.node = wlr_scene_buffer_create(server.layers[LyrBottom], buf);
+	wlr_buffer_drop(buf); // the node holds it
+	if (!g.node) {
+		free(g.members);
+		return;
+	}
+	wlr_scene_node_raise_to_top(&g.node->node); // above the icons left behind
+	if (getenv("DRAGONFRUIT_DEBUG_GROUP"))
+		fprintf(stderr, "desktop group: %d icons in %dx%d on %s\n", g.n,
+				clipped.width, clipped.height, m->wlr_output->name);
+	double dx = 0, dy = 0;
+	canvas_desktop_carry_offset(icon_id(g.members[0]), g.members[0], &dx, &dy);
+	g.cx = (clipped.x - m->m.x) / g.z + m->cam_x - dx;
+	g.cy = (clipped.y - m->m.y) / g.z + m->cam_y - dy;
+	g.cw = clipped.width / g.z, g.ch = clipped.height / g.z;
+	struct group *grown = realloc(groups, (ngroups + 1) * sizeof(*groups));
+	if (!grown) {
+		wlr_scene_node_destroy(&g.node->node);
+		free(g.members);
+		return;
+	}
+	groups = grown;
+	groups[ngroups++] = g;
+}
+
+static void group_place(struct group *g) {
+	Monitor *m = g->m;
+	double dx = 0, dy = 0;
+	if (g->n)
+		canvas_desktop_carry_offset(icon_id(g->members[0]), g->members[0], &dx,
+									&dy);
+	bool show = canvas_active(m) && exit_of(m) == 0.0;
+	wlr_scene_node_set_enabled(&g->node->node, show);
+	if (!show)
+		return;
+	double z = zoom_of(m);
+	wlr_scene_node_set_position(
+		&g->node->node, m->m.x + (int32_t)lround((g->cx + dx - m->cam_x) * z),
+		m->m.y + (int32_t)lround((g->cy + dy - m->cam_y) * z));
+	if (z == g->z)
+		wlr_scene_buffer_set_dest_size(g->node, 0, 0);
+	else
+		wlr_scene_buffer_set_dest_size(g->node, (int)ceil(g->cw * z - 1e-6),
+									   (int)ceil(g->ch * z - 1e-6));
+}
+
+void canvas_desktop_group_begin(void) {
+	canvas_desktop_group_end();
+	Monitor *m;
+	wl_list_for_each(m, &server.monitors, link) {
+		if (m->wlr_output->enabled && canvas_active(m))
+			group_make(m);
+	}
+	for (int i = 0; i < ngroups; i++) {
+		for (int j = 0; j < groups[i].n; j++)
+			wlr_scene_node_set_enabled(&groups[i].members[j]->scene->node,
+									   false);
+		group_place(&groups[i]);
+	}
+}
+
+void canvas_desktop_group_end(void) {
+	for (int i = 0; i < ngroups; i++) {
+		wlr_scene_node_destroy(&groups[i].node->node);
+		free(groups[i].members);
+	}
+	free(groups);
+	groups = NULL;
+	ngroups = 0;
+}
+
 static void place(LayerSurface *l) {
 	Monitor *m = l->mon;
 	struct wlr_layer_surface_v1 *ls = l->layer_surface;
+	struct group *g;
+	if (ngroups && in_group(l, &g)) {
+		wlr_scene_node_set_enabled(&l->scene->node, false);
+		group_place(g);
+		return;
+	}
 	bool show = visible(l);
 	wlr_scene_node_set_enabled(&l->scene->node, show);
 	if (!show)

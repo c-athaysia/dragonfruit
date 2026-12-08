@@ -940,6 +940,11 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 			(*arg).f = atof(arg_value);
 			(*arg).f2 = atof(arg_value2);
 		}
+		// and the ids of the icons to carry, like canvas_desktop_carry
+		if (arg_value3[0] && strcmp(arg_value3, "0") != 0) {
+			char *values[] = {arg_value3, arg_value4, arg_value5};
+			(*arg).v = combine_args_until_empty(values, 3);
+		}
 	} else if (strcmp(func_name, "canvas_desktop_carry") == 0) {
 		func = canvas_desktop_carry;
 		char *values[] = {arg_value, arg_value2, arg_value3, arg_value4,
