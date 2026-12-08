@@ -863,6 +863,12 @@ void handle_command(int client_fd, const char *cmd_raw) {
 	if (strcmp(cmd, "get version") == 0) {
 		resp = cJSON_CreateObject();
 		cJSON_AddStringToObject(resp, "version", VERSION);
+		// build options a client may depend on
+		cJSON *features = cJSON_AddArrayToObject(resp, "features");
+#ifdef DRAGONFRUIT_CANVAS_DESKTOP
+		cJSON_AddItemToArray(features, cJSON_CreateString("canvas_desktop"));
+#endif
+		(void)features;
 	} else if (strcmp(cmd, "get cursorpos") == 0) {
 		resp = cJSON_CreateObject();
 		cJSON_AddNumberToObject(resp, "x", server.cursor->x);

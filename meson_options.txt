@@ -1,3 +1,4 @@
 option('xwayland', type : 'feature', value : 'enabled')
 option('scenefx', type : 'feature', value : 'enabled', description : 'Window effects (blur, shadow, rounded corners) through scenefx. Disabled builds on plain wlroots.')
 option('asan', type : 'boolean', value : false)
+option('canvas_desktop', type : 'boolean', value : false, description : 'Place dragonfruit-desktop icon surfaces on the canvas, so they pan and zoom with the windows. dragonfruit-desktop needs it.')
