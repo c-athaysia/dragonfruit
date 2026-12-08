@@ -376,6 +376,12 @@ static struct wlr_scene_tree *layer_surface_tree(LayerSurface *l) {
 
 	struct wlr_scene_node *node;
 	wl_list_for_each(node, &l->scene->children, link) {
+		// without scenefx the blur and shadow are empty trees too, lowered
+		// below the surface: taken for it, set_clip asserted on the first
+		// animated top layer (a bar sliding in) and the compositor aborted
+		if ((l->blur && node == &l->blur->node) ||
+			(l->shadow && node == &l->shadow->node))
+			continue;
 		if (node->type == WLR_SCENE_NODE_TREE) {
 			return wlr_scene_tree_from_node(node);
 		}
