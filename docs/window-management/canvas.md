@@ -55,6 +55,10 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_preview_shadow` | `0` | Shadow under the boxes |
 | `canvas_preview_shadow_size` / `_blur` / `_color` / `_position_x` / `_position_y` | the `shadows_*` values | Shadow details, same as for windows |
 | `canvas_preview_blur` | `0` | Blur what is behind the boxes (global `blur_params_*`) |
+| `canvas_desktop_icon_size` | `48` | Size of [desktop icons](#desktop-icons) in canvas units (16 to 512). The cell around each is twice as wide (at least 96) and 48 taller, for the name |
+| `canvas_desktop_grid_snap` | `0` | A desktop icon that comes to rest (a drag, a key move, a drop, a new file) goes to the nearest free point of a grid from the canvas origin. A key move goes at least one grid step, past taken points |
+| `canvas_desktop_grid_width` | `0` | Grid step across, canvas units. `0` is the icon cell's width |
+| `canvas_desktop_grid_height` | `0` | Grid step down. `0` is the icon cell's height |
 | `canvas_dragspawn_snap` | `1` | Each edge of the `canvas_dragspawn` box snaps to a nearby window: a tiling gap outside it, or in line with its edge on the same side. The reach is `snap_distance` canvas units. This key alone turns it on or off; `enable_floating_snap` does not affect it |
 
 ## Preview boxes
@@ -208,8 +212,11 @@ With dragonfruit-desktop running on a `-Dcanvas_desktop=true` build, the
 for the icon under the pointer if that icon is not selected, else for every
 selected icon, as in a file manager. From a key bind it is for the selected
 icons. A click on an icon that no bind takes keeps the built-in behaviour:
-select it, Ctrl+click to add or remove, double-click to open, drag to move or
-to hand the files to an app.
+select it, Ctrl+click to add or remove, double-click to open, drag to move the
+selected icons themselves, Shift+drag to hand the files to an app. A drag is
+run by the compositor, so the icons follow the pointer in the same frame.
+While the canvas overview or the workspace overview opens, the icons shrink
+and fade out, and they come back as it closes.
 
 ```ini
 canvas_bind_on=desktop

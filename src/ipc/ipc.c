@@ -5,6 +5,7 @@
 #include "mango/ext-protocol/ext-workspace.h"
 #include "mango/input/device.h"
 #include "mango/input/keyboard.h"
+#include "mango/layout/canvas_desktop.h"
 #include "mango/layout/layout.h"
 #include "mango/manage/client.h"
 #include "mango/manage/layer.h"
@@ -1366,7 +1367,9 @@ bool handle_watch_command(int fd, const char *cmd,
 		json = build_selection_json();
 		break;
 	case IPC_WATCH_CANVAS_SELECT: // events only, nothing to say on connect
-	case IPC_WATCH_DESKTOP:
+		break;
+	case IPC_WATCH_DESKTOP: // the settings, the binds come as events
+		json = canvas_desktop_config_json();
 		break;
 	case IPC_WATCH_DND:
 		json = cJSON_CreateObject();

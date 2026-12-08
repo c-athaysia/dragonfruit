@@ -29,6 +29,7 @@
 #include "mango/input/pointer.h"
 #include "mango/ipc/ipc.h"
 #include "mango/layout/arrange.h"
+#include "mango/layout/canvas_desktop.h"
 #include "mango/layout/layout.h"
 #include "mango/layout/tag_ratio.h"
 #include "mango/manage/client.h"
@@ -571,6 +572,7 @@ int32_t reload_config(const Arg *arg) {
 	update_seat_capabilities();
 	apply_primary_selection();
 	printstatus(IPC_WATCH_ARRANGGE);
+	ipc_desktop_event(canvas_desktop_config_json()); // new desktop settings
 	config_watcher_update();
 	return 1;
 }

@@ -170,8 +170,15 @@ connect, then one when a drag starts and one when it ends, and nothing else.
 ### Desktop icons
 
 `watch desktop` gets the `canvas_desktop_*` dispatches, for dragonfruit-desktop
-to carry out. Nothing is sent on connect. Each line has the `action`, whether a
-mouse press ran it (`pointer`), and the pointer's monitor and canvas point:
+to carry out. On connect, and again after each `reload_config`, it sends the
+`canvas_desktop_*` settings:
+
+```json
+{"action":"config","icon_size":48,"grid_snap":false,"grid_width":0,"grid_height":0}
+```
+
+Each other line has the `action`, whether a mouse press ran it (`pointer`), and
+the pointer's monitor and canvas point:
 
 ```json
 {"action":"select","pointer":true,"monitor":"DP-1","x":420,"y":260,"mode":"toggle"}

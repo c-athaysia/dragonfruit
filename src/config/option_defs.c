@@ -1124,6 +1124,14 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 										 : CANVAS_SELECT_INTERSECT;
 	} else if (strcmp(key, "canvas_select_clear_on_click") == 0) {
 		config->canvas_select_clear_on_click = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_desktop_icon_size") == 0) {
+		config->canvas_desktop_icon_size = CLAMP_INT(atoi(value), 16, 512);
+	} else if (strcmp(key, "canvas_desktop_grid_snap") == 0) {
+		config->canvas_desktop_grid_snap = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_desktop_grid_width") == 0) {
+		config->canvas_desktop_grid_width = CLAMP_INT(atoi(value), 0, 4096);
+	} else if (strcmp(key, "canvas_desktop_grid_height") == 0) {
+		config->canvas_desktop_grid_height = CLAMP_INT(atoi(value), 0, 4096);
 	} else if (strcmp(key, "canvas_select_enabled") == 0) {
 		config->canvas_select_enabled = CLAMP_INT(atoi(value), 0, 1);
 	} else if (strcmp(key, "canvas_dragspawn_snap") == 0) {
@@ -2747,6 +2755,10 @@ void set_value_default() {
 	config.canvas_overview_spacing = 24.0;
 	config.canvas_overview_margin = 12.0;
 	config.canvas_select_enabled = 1;
+	config.canvas_desktop_icon_size = 48;
+	config.canvas_desktop_grid_snap = 0;
+	config.canvas_desktop_grid_width = 0;
+	config.canvas_desktop_grid_height = 0;
 	config.canvas_select_clear_on_click = 1;
 	config.canvas_select_mode = CANVAS_SELECT_INTERSECT;
 	config.canvas_select_window_color_set = false;
