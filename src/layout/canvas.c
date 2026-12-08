@@ -2030,6 +2030,10 @@ bool canvas_camera_tick(Monitor *m) {
 		m->zoom = m->zoom_from + (m->zoom_target - m->zoom_from) * f;
 		m->ov_blend =
 			m->ov_blend_from + (m->ov_blend_to - m->ov_blend_from) * f;
+		// the curve ends a hair short of 1, a closed overview kept a blend
+		// of 9e-10 and every arrange after it ran the overview layout
+		if (!m->zoom_animating)
+			m->ov_blend = m->ov_blend_to;
 		// interpolating the anchor too lets this do a pure camera move
 		// with zoom_from == zoom_target the view glides to a new centre and
 		// doesnt snap
