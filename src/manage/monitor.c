@@ -1469,7 +1469,7 @@ void handle_output_frame(struct wl_listener *listener, void *data) {
 		layer_list = &m->layers[i];
 		wl_list_for_each_safe(l, tmpl, layer_list, link) {
 			need_more_frames = layer_draw_frame(l) || need_more_frames;
-			canvas_desktop_frame(l);
+			need_more_frames = canvas_desktop_frame(l) || need_more_frames;
 		}
 	}
 	wl_list_for_each_safe(c, tmp, &server.fadeout_clients, fadeout_link) {

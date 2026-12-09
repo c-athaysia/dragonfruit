@@ -59,6 +59,9 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_desktop_grid_snap` | `0` | A desktop icon that comes to rest (a drag, a key move, a drop, a new file) goes to the nearest free point of a grid from the canvas origin. A key move goes at least one grid step, past taken points |
 | `canvas_desktop_grid_width` | `0` | Grid step across, canvas units. `0` is the icon cell's width |
 | `canvas_desktop_grid_height` | `0` | Grid step down. `0` is the icon cell's height |
+| `canvas_desktop_animation_duration_exit` / `_curve_exit` | `animation_*_move` | How desktop icons leave while the canvas or workspace overview opens: they shrink and fade. A curve is a cubic bezier like `animation_curve_move`. An overshoot dips them past the end, where they are already gone |
+| `canvas_desktop_animation_duration_enter` / `_curve_enter` | `animation_*_move` | How they come back as it closes. An overshoot grows them past their size and back |
+| `canvas_desktop_animation_duration_move` / `_curve_move` | `animation_*_move` | How an icon glides to a new spot: a grid snap at the end of a drag, a key move. During a drag it follows the pointer exactly. `animations=0` turns all three off |
 | `canvas_dragspawn_snap` | `1` | Each edge of the `canvas_dragspawn` box snaps to a nearby window: a tiling gap outside it, or in line with its edge on the same side. The reach is `snap_distance` canvas units. This key alone turns it on or off; `enable_floating_snap` does not affect it |
 
 ## Preview boxes
@@ -218,7 +221,8 @@ run by the compositor, so the icons follow the pointer in the same frame, and
 the dragged icons on screen are drawn as one buffer, so dragging many costs
 about as much as dragging one.
 While the canvas overview or the workspace overview opens, the icons shrink
-and fade out, and they come back as it closes.
+and fade out, and they come back as it closes. Both, and an icon gliding to
+its spot, are timed by the `canvas_desktop_animation_*` keys.
 
 ```ini
 canvas_bind_on=desktop
