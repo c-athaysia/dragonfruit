@@ -443,11 +443,13 @@ bool parse_config(void) {
 	migrate_borders_forget();
 	// a config from before multiple borders is read the old way first. -p only
 	// checks, it must never touch files
-	bool old = !server.cli_check_only && !borders_migrated &&
-			   migrate_borders_pending(filename);
+	bool may_fix = !server.cli_check_only && !borders_migrated;
+	bool old = may_fix && migrate_borders_pending(filename);
 	bool old_select = !server.cli_check_only && !select_migrated &&
 					  migrate_select_pending(filename);
 	config.borders_append = !old;
+	config.placement_old = may_fix && migrate_placement_pending(filename);
+	bool fix = old || config.placement_old;
 	parse_correct = parse_config_file(&config, filename, true);
 	config.borders_append = false;
 	border_apply_old_inner(&config);
@@ -466,7 +468,7 @@ bool parse_config(void) {
 	config_error_store_end();
 	config_error_nag_update();
 
-	if (old && migrate_borders(filename, &config) > 0) {
+	if (fix && migrate_borders(filename, &config) > 0) {
 		borders_migrated = true;
 		result = parse_config();
 		borders_migrated = false;

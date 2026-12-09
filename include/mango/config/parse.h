@@ -30,6 +30,8 @@ enum border_key {
 	BR_OLD_FOCUS,
 	BR_OLD_SELECT,
 	BR_OLD_PREVIEW,
+	// not a border key, canvas_placement=center from before its rename
+	OLD_PLACE_CENTER,
 	BR_KEYS,
 };
 
@@ -80,7 +82,7 @@ enum {
 
 enum {
 	// viewport centre then nudged off neighbours
-	CANVAS_PLACE_CENTER = 0,
+	CANVAS_PLACE_SEMIAUTO_CENTER = 0,
 	// auto or auto-focused - next to the focused window
 	CANVAS_PLACE_FOCUSED = 1,
 	// auto-recent - next to the window you were last working in
@@ -709,6 +711,7 @@ typedef struct {
 	struct width_list widths, preview_widths;
 	struct old_inner_border old_inner;
 	bool borders_append;	   // true while the config files are read
+	bool placement_old;		   // this config predates semiauto-center
 	uint32_t inner_border_gap; // transparent space between borders
 	uint32_t group_bar_height;
 	uint32_t tab_bar_height;

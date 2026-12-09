@@ -240,7 +240,7 @@ void canvas_seed_client(Client *c, Monitor *m) {
 	// precomputed and no free border means best spot by any window then the
 	// spiral below
 	int mode = config.canvas_placement;
-	if (mode != CANVAS_PLACE_CENTER) {
+	if (mode != CANVAS_PLACE_SEMIAUTO_CENTER) {
 		Client *anchor =
 			m->sel && m->sel != c && canvas_on_plane(m->sel) ? m->sel : NULL;
 		if (mode == CANVAS_PLACE_RECENT) {
@@ -289,10 +289,9 @@ void canvas_seed_client(Client *c, Monitor *m) {
 		}
 	}
 
-	// center mode is the view middle then a spiral out in steps of window size
-	// step must scale with the window
-	// a fixed 48px nudge is smaller than any window so it all piled on the
-	// fallback
+	// semiauto-center is the view middle then a spiral out in steps of window
+	// size step must scale with the window a fixed 48px nudge is smaller than
+	// any window so it all piled on the fallback
 	double sx = w + canvas_gap_h(m), sy = h + canvas_gap_v(m);
 	for (int ring = 0; ring < 6; ring++) {
 		for (int dy = -ring; dy <= ring; dy++) {

@@ -1109,7 +1109,10 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 				? CANVAS_PLACE_FOCUSED
 			: strcmp(value, "auto-recent") == 0	 ? CANVAS_PLACE_RECENT
 			: strcmp(value, "auto-compact") == 0 ? CANVAS_PLACE_COMPACT
-												 : CANVAS_PLACE_CENTER;
+												 : CANVAS_PLACE_SEMIAUTO_CENTER;
+		// what semiauto-center was called, the one time fix renames it
+		if (config->placement_old && strcmp(value, "center") == 0)
+			config_note_border_key(OLD_PLACE_CENTER);
 	} else if (strcmp(key, "canvas_shader") == 0) {
 		snprintf(config->canvas_shader, sizeof(config->canvas_shader), "%s",
 				 value);
@@ -2769,7 +2772,7 @@ void set_value_default() {
 	config.canvas_zoom_step = 112.0;
 	config.canvas_spawn_width = 0.0;
 	config.canvas_spawn_height = 0.0;
-	config.canvas_placement = CANVAS_PLACE_CENTER;
+	config.canvas_placement = CANVAS_PLACE_SEMIAUTO_CENTER;
 	config.canvas_follow_focus = 0;
 	config.canvas_follow_focus_delay = 0;
 	config.canvas_follow_new_windows = 0;

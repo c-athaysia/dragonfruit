@@ -110,7 +110,20 @@ static const struct definition *last_of(int key) {
 	return NULL;
 }
 
-static bool goes(int i) { return defs[i].key >= BR_OLD_PX || superseded(i); }
+// what this run has to fix
+static bool fix_borders, fix_placement;
+
+// a line the fix comments out
+static bool goes(int i) {
+	if (defs[i].key == OLD_PLACE_CENTER)
+		return false;
+	return fix_borders && (defs[i].key >= BR_OLD_PX || superseded(i));
+}
+
+// a line the fix renames the placement mode on
+static bool renames(int i) {
+	return fix_placement && defs[i].key == OLD_PLACE_CENTER;
+}
 
 // the borders the double border keys made, as repeats of the real keys
 static void plan_borders(const Config *config) {
@@ -126,7 +139,7 @@ static void plan_borders(const Config *config) {
 		{BR_PREVIEW, "canvas_preview_border_color"},
 	};
 	const struct definition *anchor = last_of(BR_OLD_PX);
-	if (!anchor)
+	if (!fix_borders || !anchor)
 		return;
 	for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); k++) {
 		const struct width_list *w = keys[k].key == BR_WIDTH ? &config->widths
@@ -200,7 +213,15 @@ static bool rewrite(const char *path) {
 				break;
 			}
 		}
-		fputs(line, out);
+		char *value = NULL;
+		for (int i = 0; i < ndefs && !value; i++)
+			if (defs[i].line == n && strcmp(defs[i].path, path) == 0 &&
+				renames(i) && strchr(line, '='))
+				value = strstr(strchr(line, '='), "center");
+		if (value)
+			fprintf(out, "%.*ssemiauto-%s", (int)(value - line), line, value);
+		else
+			fputs(line, out);
 		bool newline = line[strlen(line) - 1] == '\n';
 		for (int i = 0; i < nadds; i++) {
 			if (adds[i].before || adds[i].line != n ||
@@ -218,25 +239,36 @@ static bool rewrite(const char *path) {
 	return fclose(out) == 0;
 }
 
-static void marker_path(char *marker, size_t size, const char *config_path) {
-	snprintf(marker, size, "%s.borders-ok", config_path);
+static void marker_path(char *marker, size_t size, const char *config_path,
+						const char *fix) {
+	snprintf(marker, size, "%s.%s-ok", config_path, fix);
+}
+
+static bool pending(const char *config_path, const char *fix) {
+	char marker[1100];
+	marker_path(marker, sizeof(marker), config_path, fix);
+	return access(marker, F_OK) != 0 && access(config_path, R_OK) == 0;
 }
 
 bool migrate_borders_pending(const char *config_path) {
-	char marker[1100];
-	marker_path(marker, sizeof(marker), config_path);
-	return access(marker, F_OK) != 0 && access(config_path, R_OK) == 0;
+	return pending(config_path, "borders");
+}
+
+bool migrate_placement_pending(const char *config_path) {
+	return pending(config_path, "placement");
 }
 
 // the file changes if a line of it goes or gets one added
 static bool touched(const char *path) {
 	for (int i = 0; i < ndefs; i++)
-		if (goes(i) && strcmp(defs[i].path, path) == 0)
+		if ((goes(i) || renames(i)) && strcmp(defs[i].path, path) == 0)
 			return true;
 	return false;
 }
 
 int migrate_borders(const char *config_path, const Config *config) {
+	fix_borders = migrate_borders_pending(config_path);
+	fix_placement = migrate_placement_pending(config_path);
 	plan_borders(config);
 	int changed = 0;
 	for (int i = 0; i < ndefs; i++) {
@@ -262,9 +294,12 @@ int migrate_borders(const char *config_path, const Config *config) {
 	nadds = 0;
 	if (changed >= 0) {
 		// a read only config directory just means this runs again
-		char marker[1100];
-		marker_path(marker, sizeof(marker), config_path);
-		migrate_spill(marker, "", 0);
+		static const char *fixes[] = {"borders", "placement"};
+		for (int i = 0; i < 2; i++) {
+			char marker[1100];
+			marker_path(marker, sizeof(marker), config_path, fixes[i]);
+			migrate_spill(marker, "", 0);
+		}
 	}
 	return changed;
 }
