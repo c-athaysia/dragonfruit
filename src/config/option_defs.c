@@ -1109,7 +1109,9 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 				? CANVAS_PLACE_FOCUSED
 			: strcmp(value, "auto-recent") == 0	 ? CANVAS_PLACE_RECENT
 			: strcmp(value, "auto-compact") == 0 ? CANVAS_PLACE_COMPACT
-												 : CANVAS_PLACE_SEMIAUTO_CENTER;
+			: strcmp(value, "semiauto-cursor") == 0
+				? CANVAS_PLACE_SEMIAUTO_CURSOR
+				: CANVAS_PLACE_SEMIAUTO_CENTER;
 		// what semiauto-center was called, the one time fix renames it
 		if (config->placement_old && strcmp(value, "center") == 0)
 			config_note_border_key(OLD_PLACE_CENTER);

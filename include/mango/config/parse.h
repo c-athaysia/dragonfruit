@@ -89,6 +89,8 @@ enum {
 	CANVAS_PLACE_RECENT = 2,
 	// auto-compact - wherever the cluster grows least
 	CANVAS_PLACE_COMPACT = 3,
+	// like semiauto-center but around the pointer
+	CANVAS_PLACE_SEMIAUTO_CURSOR = 4,
 };
 
 #include <stdbool.h>
