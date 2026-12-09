@@ -57,6 +57,7 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_preview_blur` | `0` | Blur what is behind the boxes (global `blur_params_*`) |
 | `canvas_desktop_icon_size` | `48` | Size of [desktop icons](#desktop-icons) in canvas units (16 to 512). The cell around each is twice as wide (at least 96) and 48 taller, for the name |
 | `canvas_desktop_grid_snap` | `0` | A desktop icon that comes to rest (a drag, a key move, a drop, a new file) goes to the nearest free point of a grid from the canvas origin. A key move goes at least one grid step, past taken points |
+| `canvas_desktop_select_unfocus` | `0` | While desktop icons are selected (a click, the select band, a bind), no window has keyboard focus, and a launcher in on-demand focus mode closes. A click on a window, or `sloppyfocus` as the pointer enters one, focuses it again |
 | `canvas_desktop_grid_width` | `0` | Grid step across, canvas units. `0` makes the grid square, the icon cell's longer side |
 | `canvas_desktop_grid_height` | `0` | Grid step down. `0` is the same square side |
 | `canvas_desktop_animation_duration_exit` / `_curve_exit` | `animation_*_move` | How desktop icons leave while the canvas or workspace overview opens: they shrink and fade. A curve is a cubic bezier like `animation_curve_move`. An overshoot dips them past the end, where they are already gone |

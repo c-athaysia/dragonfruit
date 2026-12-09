@@ -1128,6 +1128,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		config->canvas_desktop_icon_size = CLAMP_INT(atoi(value), 16, 512);
 	} else if (strcmp(key, "canvas_desktop_grid_snap") == 0) {
 		config->canvas_desktop_grid_snap = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_desktop_select_unfocus") == 0) {
+		config->canvas_desktop_select_unfocus = CLAMP_INT(atoi(value), 0, 1);
 	} else if (strcmp(key, "canvas_desktop_grid_width") == 0) {
 		config->canvas_desktop_grid_width = CLAMP_INT(atoi(value), 0, 4096);
 	} else if (strcmp(key, "canvas_desktop_grid_height") == 0) {
@@ -2790,6 +2792,7 @@ void set_value_default() {
 	config.canvas_select_enabled = 1;
 	config.canvas_desktop_icon_size = 48;
 	config.canvas_desktop_grid_snap = 0;
+	config.canvas_desktop_select_unfocus = 0;
 	config.canvas_desktop_grid_width = 0;
 	config.canvas_desktop_grid_height = 0;
 	config.canvas_desktop_animation_duration_exit = 0;

@@ -3,6 +3,7 @@
 // dispatchers only forward to it over `watch desktop`, with where the pointer
 // is on the canvas. built in every build so a config parses the same, the
 // canvas_bind_on=desktop scope needs -Dcanvas_desktop=true to ever match
+#include "mango/animation/client.h"
 #include "mango/common/server.h"
 #include "mango/config/parse.h"
 #include "mango/input/pointer.h"
@@ -10,12 +11,14 @@
 #include "mango/ipc/ipc.h"
 #include "mango/layout/canvas.h"
 #include "mango/layout/canvas_desktop.h"
+#include "mango/manage/client.h"
 #include "mango/manage/monitor.h"
 #include <cjson/cJSON.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_foreign_toplevel_management_v1.h>
 #include <wlr/types/wlr_output.h>
 
 const char *const canvas_desktop_select_modes[CANVAS_DESKTOP_SELECT_MODES] = {
@@ -70,6 +73,36 @@ int32_t canvas_desktop_spawn(const Arg *arg) {
 	cJSON *json = event_new("spawn");
 	cJSON_AddStringToObject(json, "command", arg->v);
 	ipc_desktop_event(json);
+	return 0;
+}
+
+// how many icons are selected, as the client last said
+static int selected;
+
+bool canvas_desktop_holds_focus(void) {
+	return config.canvas_desktop_select_unfocus && selected > 0;
+}
+
+// the client says it at each change of the selection and each press on an
+// icon. a launcher that takes focus on demand loses it too, and closes
+int32_t canvas_desktop_selected(const Arg *arg) {
+	selected = arg->i;
+	if (!canvas_desktop_holds_focus() || server.exclusive_focus ||
+		server.session_locked)
+		return 0;
+	Monitor *m = server.selected_monitor;
+	Client *c = m ? m->sel : NULL;
+	if (c) {
+		c->isfocusing = false;
+		client_set_unfocused_opacity_animation(c);
+		if (c->foreign_toplevel)
+			wlr_foreign_toplevel_handle_v1_set_activated(c->foreign_toplevel,
+														 false);
+	}
+	client_focus(NULL, 0);
+	if (m)
+		m->sel = NULL;
+	printstatus(IPC_WATCH_ARRANGGE);
 	return 0;
 }
 
