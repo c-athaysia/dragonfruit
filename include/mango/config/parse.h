@@ -91,6 +91,9 @@ enum {
 	CANVAS_PLACE_COMPACT = 3,
 	// like semiauto-center but around the pointer
 	CANVAS_PLACE_SEMIAUTO_CURSOR = 4,
+	// exactly at the view middle or the pointer, over whatever is there
+	CANVAS_PLACE_CENTER = 5,
+	CANVAS_PLACE_CURSOR = 6,
 };
 
 #include <stdbool.h>
