@@ -1132,6 +1132,39 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		config->canvas_desktop_grid_width = CLAMP_INT(atoi(value), 0, 4096);
 	} else if (strcmp(key, "canvas_desktop_grid_height") == 0) {
 		config->canvas_desktop_grid_height = CLAMP_INT(atoi(value), 0, 4096);
+	} else if (strcmp(key, "canvas_desktop_animation_duration_exit") == 0) {
+		config->canvas_desktop_animation_duration_exit = atoi(value);
+	} else if (strcmp(key, "canvas_desktop_animation_curve_exit") == 0) {
+		if (!parse_animation_curve_value(
+				&config->canvas_desktop_animation_curve_exit, value)) {
+			mango_error(false, WLR_ERROR,
+						"Failed to parse canvas_desktop_animation_curve_exit: "
+						"\033[1m\033[31m%s\033[0m\n",
+						value);
+			return false;
+		}
+	} else if (strcmp(key, "canvas_desktop_animation_duration_enter") == 0) {
+		config->canvas_desktop_animation_duration_enter = atoi(value);
+	} else if (strcmp(key, "canvas_desktop_animation_curve_enter") == 0) {
+		if (!parse_animation_curve_value(
+				&config->canvas_desktop_animation_curve_enter, value)) {
+			mango_error(false, WLR_ERROR,
+						"Failed to parse canvas_desktop_animation_curve_enter: "
+						"\033[1m\033[31m%s\033[0m\n",
+						value);
+			return false;
+		}
+	} else if (strcmp(key, "canvas_desktop_animation_duration_move") == 0) {
+		config->canvas_desktop_animation_duration_move = atoi(value);
+	} else if (strcmp(key, "canvas_desktop_animation_curve_move") == 0) {
+		if (!parse_animation_curve_value(
+				&config->canvas_desktop_animation_curve_move, value)) {
+			mango_error(false, WLR_ERROR,
+						"Failed to parse canvas_desktop_animation_curve_move: "
+						"\033[1m\033[31m%s\033[0m\n",
+						value);
+			return false;
+		}
 	} else if (strcmp(key, "canvas_select_enabled") == 0) {
 		config->canvas_select_enabled = CLAMP_INT(atoi(value), 0, 1);
 	} else if (strcmp(key, "canvas_dragspawn_snap") == 0) {
@@ -2759,6 +2792,13 @@ void set_value_default() {
 	config.canvas_desktop_grid_snap = 0;
 	config.canvas_desktop_grid_width = 0;
 	config.canvas_desktop_grid_height = 0;
+	config.canvas_desktop_animation_duration_exit = 0;
+	config.canvas_desktop_animation_duration_enter = 0;
+	config.canvas_desktop_animation_duration_move = 0;
+	set_bezier_curve(&config.canvas_desktop_animation_curve_exit, NAN, 0, 0, 0);
+	set_bezier_curve(&config.canvas_desktop_animation_curve_enter, NAN, 0, 0,
+					 0);
+	set_bezier_curve(&config.canvas_desktop_animation_curve_move, NAN, 0, 0, 0);
 	config.canvas_select_clear_on_click = 1;
 	config.canvas_select_mode = CANVAS_SELECT_INTERSECT;
 	config.canvas_select_window_color_set = false;
@@ -3152,6 +3192,23 @@ void override_config(void) {
 			*wsov_curves[i] = config.animation_curve_move;
 		if (!*wsov_durations[i])
 			*wsov_durations[i] = config.animation_duration_move;
+	}
+	// the desktop icons the same way: unset is the move animation
+	AnimationCurve *desk_curves[] = {
+		&config.canvas_desktop_animation_curve_exit,
+		&config.canvas_desktop_animation_curve_enter,
+		&config.canvas_desktop_animation_curve_move};
+	uint32_t *desk_durations[] = {
+		&config.canvas_desktop_animation_duration_exit,
+		&config.canvas_desktop_animation_duration_enter,
+		&config.canvas_desktop_animation_duration_move};
+	for (int i = 0; i < 3; i++) {
+		if (desk_curves[i]->type == ANIMATION_CURVE_BEZIER &&
+			isnan(desk_curves[i]->bezier[0]))
+			*desk_curves[i] = config.animation_curve_move;
+		if (!*desk_durations[i])
+			*desk_durations[i] = config.animation_duration_move;
+		*desk_durations[i] = CLAMP_INT(*desk_durations[i], 1, 50000);
 	}
 	config.animation_duration_wsov_open =
 		CLAMP_INT(config.animation_duration_wsov_open, 1, 50000);

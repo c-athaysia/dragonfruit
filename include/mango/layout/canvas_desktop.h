@@ -45,7 +45,7 @@ bool canvas_desktop_commit(LayerSurface *l);
 // canvas(): every desktop surface of the monitor through its camera
 void canvas_desktop_place_all(Monitor *m);
 // each output frame: a commit resets the buffer's dest_size, put the zoom back
-void canvas_desktop_frame(LayerSurface *l);
+bool canvas_desktop_frame(LayerSurface *l); // true: it animates
 // pointer focus: surface local coordinates are divided by this
 double canvas_desktop_input_scale(struct wlr_surface *surface);
 // canvas_bind_on=desktop: is this layer surface an icon
@@ -67,7 +67,10 @@ static inline bool canvas_desktop_commit(LayerSurface *l) {
 	return false;
 }
 static inline void canvas_desktop_place_all(Monitor *m) { (void)m; }
-static inline void canvas_desktop_frame(LayerSurface *l) { (void)l; }
+static inline bool canvas_desktop_frame(LayerSurface *l) {
+	(void)l;
+	return false;
+}
 static inline double canvas_desktop_input_scale(struct wlr_surface *surface) {
 	(void)surface;
 	return 1.0;

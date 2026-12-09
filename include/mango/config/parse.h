@@ -620,7 +620,16 @@ typedef struct {
 	int32_t canvas_desktop_grid_snap;
 	int32_t canvas_desktop_grid_width;	// 0: the icon cell
 	int32_t canvas_desktop_grid_height; // 0: the icon cell
-	int32_t canvas_select_mode;			// CANVAS_SELECT_*
+	// desktop icons leaving and coming back with an overview, and moving to
+	// a new spot (a grid snap, a key move). 0 and a NAN curve mean unset,
+	// override_config falls back to animation_*_move
+	uint32_t canvas_desktop_animation_duration_exit;
+	uint32_t canvas_desktop_animation_duration_enter;
+	uint32_t canvas_desktop_animation_duration_move;
+	AnimationCurve canvas_desktop_animation_curve_exit;
+	AnimationCurve canvas_desktop_animation_curve_enter;
+	AnimationCurve canvas_desktop_animation_curve_move;
+	int32_t canvas_select_mode; // CANVAS_SELECT_*
 	int32_t canvas_select_clear_on_click;
 	float canvas_select_window_color[4];
 	bool canvas_select_window_color_set;

@@ -3,6 +3,7 @@
 #ifdef DRAGONFRUIT_CANVAS_DESKTOP
 
 #include "mango/layout/canvas_desktop.h"
+#include "mango/animation/common.h"
 #include "mango/common/server.h"
 #include "mango/config/parse.h"
 #include "mango/input/pointer.h"
@@ -80,15 +81,158 @@ static void scale_buffer(struct wlr_scene_buffer *buffer, int sx, int sy,
 // how far an overview has taken the icons out, 0 to 1: the canvas overview
 // compresses the plane and the workspace overview shows tags, the icons have
 // no place in either, so they fade and shrink as either opens
+// ---- animations ----
+// icons leave (exit) and come back (enter) when an overview opens and closes,
+// and glide to a new spot (move: a grid snap, a key move), with the
+// canvas_desktop_animation_* durations and curves, the move animation's by
+// default. a curve that overshoots goes past the end and back
+
+static bool animating; // place() saw an animation still running
+
+static int64_t now_ms(void) {
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+// how far along, eased, or -1 when it has ended
+static double ease_at(int64_t start, uint32_t duration,
+					  const AnimationCurve *curve, int64_t now) {
+	if (!start || !config.animations)
+		return -1;
+	double t = (double)(now - start) / duration;
+	if (t >= 1.0)
+		return -1;
+	animating = true;
+	return animation_curve_ease(curve, fmax(t, 0.0));
+}
+
+// a monitor's icons in (0) or out (1)
+struct exit_anim {
+	const Monitor *m; // compared only
+	bool out;
+	double from;
+	int64_t start;
+};
+static struct exit_anim *exits;
+static int nexits;
+
+static bool overview_open(Monitor *m) {
+	return m->canvas_overview || (workspace_overview_is_active_on(m) &&
+								  !workspace_overview_is_closing_on(m));
+}
+
+static double exit_value(struct exit_anim *a, int64_t now) {
+	double to = a->out ? 1.0 : 0.0;
+	double f =
+		a->out
+			? ease_at(a->start, config.canvas_desktop_animation_duration_exit,
+					  &config.canvas_desktop_animation_curve_exit, now)
+			: ease_at(a->start, config.canvas_desktop_animation_duration_enter,
+					  &config.canvas_desktop_animation_curve_enter, now);
+	if (f < 0) {
+		a->start = 0;
+		return to;
+	}
+	return a->from + (to - a->from) * f;
+}
+
+// how far the icons have left: 0 in, 1 out, past either with an overshoot
 static double exit_of(Monitor *m) {
-	double e = fmax(m->ov_blend, workspace_overview_progress_on(m));
-	if (m->canvas_overview && !(m->ov_blend > 0.0) && !config.animations)
-		e = 1.0;
-	return fmax(0.0, fmin(1.0, e));
+	struct exit_anim *a = NULL;
+	for (int i = 0; i < nexits && !a; i++)
+		if (exits[i].m == m)
+			a = &exits[i];
+	bool out = overview_open(m);
+	if (!a) {
+		struct exit_anim *grown = realloc(exits, (nexits + 1) * sizeof(*exits));
+		if (!grown)
+			return out ? 1.0 : 0.0;
+		exits = grown;
+		a = &exits[nexits++];
+		*a = (struct exit_anim){m, out, out ? 1.0 : 0.0, 0};
+	}
+	int64_t now = now_ms();
+	if (out != a->out) {
+		// from where it is now, so an overview closed while opening turns
+		// the icons around instead of jumping
+		a->from = exit_value(a, now);
+		a->out = out;
+		a->start = now;
+		animating = true;
+	}
+	return exit_value(a, now);
+}
+
+// an icon gliding to its spot, by id: its surfaces on every monitor share it
+struct move_anim {
+	uint32_t id;
+	bool have;
+	double tx, ty; // where it goes, canvas units
+	double fx, fy; // where it went from
+	int64_t start;
+};
+static struct move_anim *moves;
+static int nmoves;
+
+static struct move_anim *move_of(uint32_t id) {
+	for (int i = 0; i < nmoves; i++)
+		if (moves[i].id == id)
+			return &moves[i];
+	struct move_anim *grown = realloc(moves, (nmoves + 1) * sizeof(*moves));
+	if (!grown)
+		return NULL;
+	moves = grown;
+	moves[nmoves] = (struct move_anim){.id = id};
+	return &moves[nmoves++];
+}
+
+// a new surface for an id is a new icon: nothing to glide from
+static void move_forget(uint32_t id) {
+	struct move_anim *a = id ? move_of(id) : NULL;
+	if (a)
+		a->have = false;
+}
+
+static void move_value(struct move_anim *a, int64_t now, double *x, double *y) {
+	double f = ease_at(a->start, config.canvas_desktop_animation_duration_move,
+					   &config.canvas_desktop_animation_curve_move, now);
+	if (f < 0) {
+		a->start = 0;
+		*x = a->tx, *y = a->ty;
+		return;
+	}
+	*x = a->fx + (a->tx - a->fx) * f;
+	*y = a->fy + (a->ty - a->fy) * f;
+}
+
+// where an icon whose spot is x, y is drawn now. a drag carries it exactly,
+// a new spot starts a glide from where it is drawn
+static void move_to(uint32_t id, Monitor *m, bool carried, double *x,
+					double *y) {
+	struct move_anim *a = id ? move_of(id) : NULL;
+	if (!a)
+		return;
+	int64_t now = now_ms();
+	if (carried || !a->have) {
+		*a = (struct move_anim){id, true, *x, *y, *x, *y, 0};
+		return;
+	}
+	if (fabs(*x - a->tx) > 0.5 || fabs(*y - a->ty) > 0.5) {
+		double cx, cy;
+		move_value(a, now, &cx, &cy);
+		a->fx = cx, a->fy = cy;
+		a->tx = *x, a->ty = *y;
+		a->start = config.animations ? now : 0;
+		if (m && m->wlr_output->enabled)
+			wlr_output_schedule_frame(m->wlr_output);
+	}
+	move_value(a, now, x, y);
 }
 
 #define EXIT_SCALE 0.3 // fully out, an icon is this much smaller
 
+// fully out, alpha is 0: past 1 with an overshoot it stays hidden
 static bool visible(LayerSurface *l) {
 	Monitor *m = l->mon;
 	struct wlr_layer_surface_v1 *ls = l->layer_surface;
@@ -268,7 +412,7 @@ static void group_place(struct group *g) {
 	if (g->n)
 		canvas_desktop_carry_offset(icon_id(g->members[0]), g->members[0], &dx,
 									&dy);
-	bool show = canvas_active(m) && exit_of(m) == 0.0;
+	bool show = canvas_active(m) && exit_of(m) <= 0.0;
 	wlr_scene_node_set_enabled(&g->node->node, show);
 	if (!show)
 		return;
@@ -311,6 +455,13 @@ void canvas_desktop_group_end(void) {
 static void place(LayerSurface *l) {
 	Monitor *m = l->mon;
 	struct wlr_layer_surface_v1 *ls = l->layer_surface;
+	double left = ls->current.margin.left, top = ls->current.margin.top;
+	double dx, dy; // a drag carrying it
+	bool carried = canvas_desktop_carry_offset(icon_id(l), l, &dx, &dy);
+	if (carried)
+		left += dx, top += dy;
+	// also while it is in a drag's group, so the drop glides from there
+	move_to(icon_id(l), m, carried, &left, &top);
 	struct group *g;
 	if (ngroups && in_group(l, &g)) {
 		wlr_scene_node_set_enabled(&l->scene->node, false);
@@ -322,14 +473,10 @@ static void place(LayerSurface *l) {
 	if (!show)
 		return;
 	double e = exit_of(m), s = 1.0 - EXIT_SCALE * e;
-	struct look look = {zoom_of(m) * s, (float)(1.0 - e)};
+	struct look look = {zoom_of(m) * s, (float)fmax(0.0, fmin(1.0, 1.0 - e))};
 	double z = zoom_of(m);
 	double w = ls->surface->current.width, h = ls->surface->current.height;
-	double left = ls->current.margin.left, top = ls->current.margin.top;
-	double dx, dy; // a drag carrying it
-	if (canvas_desktop_carry_offset(icon_id(l), l, &dx, &dy))
-		left += dx, top += dy;
-	// shrunk about its own centre
+	// shrunk (or with an overshoot, grown) about its own centre
 	double cx = m->m.x + (left + w / 2.0 - m->cam_x) * z;
 	double cy = m->m.y + (top + h / 2.0 - m->cam_y) * z;
 	struct wlr_box box = {
@@ -374,6 +521,8 @@ bool canvas_desktop_commit(LayerSurface *l) {
 	struct wlr_layer_surface_v1 *ls = l->layer_surface;
 	bool mapped_changed = l->mapped != ls->surface->mapped;
 	l->mapped = ls->surface->mapped;
+	if (mapped_changed)
+		move_forget(icon_id(l));
 	if (ls->current.committed & WLR_LAYER_SURFACE_V1_STATE_DESIRED_SIZE)
 		configure(l);
 	canvas_desktop_carry_committed(l);
@@ -396,9 +545,10 @@ void canvas_desktop_place_all(Monitor *m) {
 // each output frame: a commit resets dest_size, and an overview's open and
 // close move ov_blend or the workspace overview's progress without an arrange.
 // every setter returns early when nothing changed, an idle frame costs nothing
-void canvas_desktop_frame(LayerSurface *l) {
+bool canvas_desktop_frame(LayerSurface *l) {
 	if (!is_desktop(l) || !l->mapped || l->being_unmapped)
-		return;
+		return false;
+	animating = false;
 	place(l);
 	// the scene sends frame callbacks only to what is on screen, so an icon
 	// off screen held its redraw (a resize, a selection) until it scrolled
@@ -406,6 +556,7 @@ void canvas_desktop_frame(LayerSurface *l) {
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	wlr_surface_send_frame_done(l->layer_surface->surface, &now);
+	return animating; // another frame for it
 }
 
 bool canvas_desktop_is_icon(LayerSurface *l) { return is_desktop(l); }
