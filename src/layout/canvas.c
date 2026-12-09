@@ -228,7 +228,8 @@ void canvas_seed_client(Client *c, Monitor *m) {
 	int mode = config.canvas_placement;
 	double cx, cy;
 	canvas_view_centre(m, &cx, &cy);
-	if (mode == CANVAS_PLACE_SEMIAUTO_CURSOR && m->zoom > 0.0 &&
+	if ((mode == CANVAS_PLACE_SEMIAUTO_CURSOR || mode == CANVAS_PLACE_CURSOR) &&
+		m->zoom > 0.0 &&
 		wlr_box_contains_point(&m->m, server.cursor->x, server.cursor->y)) {
 		cx = m->cam_x + (server.cursor->x - m->m.x) / m->zoom;
 		cy = m->cam_y + (server.cursor->y - m->m.y) / m->zoom;
@@ -294,6 +295,12 @@ void canvas_seed_client(Client *c, Monitor *m) {
 			c->canvas_geom.y = py;
 			return;
 		}
+	}
+
+	if (mode == CANVAS_PLACE_CENTER || mode == CANVAS_PLACE_CURSOR) {
+		c->canvas_geom.x = cx;
+		c->canvas_geom.y = cy;
+		return;
 	}
 
 	// the semiauto modes try that point then spiral out in steps of window

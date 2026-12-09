@@ -1111,6 +1111,10 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 			: strcmp(value, "auto-compact") == 0 ? CANVAS_PLACE_COMPACT
 			: strcmp(value, "semiauto-cursor") == 0
 				? CANVAS_PLACE_SEMIAUTO_CURSOR
+			: strcmp(value, "cursor") == 0 ? CANVAS_PLACE_CURSOR
+			// in a config from before the rename center means semiauto-center
+			: strcmp(value, "center") == 0 && !config->placement_old
+				? CANVAS_PLACE_CENTER
 				: CANVAS_PLACE_SEMIAUTO_CENTER;
 		// what semiauto-center was called, the one time fix renames it
 		if (config->placement_old && strcmp(value, "center") == 0)
