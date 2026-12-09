@@ -89,6 +89,7 @@ cJSON *canvas_desktop_config_json(void) {
 // shift, or it would jump back for a frame
 static struct {
 	bool active, ending;
+	bool from_client; // its surface got the press, it can start a file drag
 	double x0, y0, dx, dy; // canvas units
 	uint32_t *ids;
 	int n;
@@ -144,6 +145,7 @@ int32_t canvas_desktop_drag(const Arg *arg) {
 	free(carry.ids), free(carry.done);
 	memset(&carry, 0, sizeof(carry));
 	carry.active = true;
+	carry.from_client = arg && arg->v;
 	// from the press point, given by a client that waited for a drag
 	// threshold first, so the icon stays under the point that grabbed it
 	double px, py;
@@ -205,6 +207,21 @@ void canvas_desktop_drag_motion(void) {
 	Monitor *m;
 	wl_list_for_each(m, &server.monitors, link) if (m->wlr_output->enabled)
 		wlr_output_schedule_frame(m->wlr_output);
+}
+
+// the pointer reached a window: the icons go back, and the client starts a
+// wayland drag of the files, with the button still held. only for a drag the
+// client asked for, a bind's press never reached it
+bool canvas_desktop_drag_out(void) {
+	if (server.cursor_mode != CurDesktopDrag || !carry.from_client)
+		return false;
+	canvas_desktop_group_end();
+	carry.active = carry.ending = false;
+	place_carried();
+	// the pointer focus stays on the icon, wlroots wants it there for the drag
+	server.cursor_mode = CurPressed;
+	ipc_desktop_event(event_new("drag_out"));
+	return true;
 }
 
 bool canvas_desktop_drag_release(void) {
