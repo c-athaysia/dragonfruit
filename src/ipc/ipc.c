@@ -647,9 +647,10 @@ cJSON *build_canvas_json(Monitor *m) {
 	// settings that change canvas behaviour so tools dont parse the config
 	cJSON *cfg = cJSON_CreateObject();
 	static const char *placement[] = {"semiauto-center", "auto-focused",
-									  "auto-recent", "auto-compact"};
+									  "auto-recent", "auto-compact",
+									  "semiauto-cursor"};
 	cJSON_AddStringToObject(cfg, "placement",
-							placement[config.canvas_placement & 3]);
+							placement[config.canvas_placement]);
 	cJSON_AddBoolToObject(cfg, "follow_focus", config.canvas_follow_focus != 0);
 	cJSON_AddNumberToObject(cfg, "follow_focus_delay",
 							config.canvas_follow_focus_delay);

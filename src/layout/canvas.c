@@ -223,9 +223,16 @@ void canvas_seed_client(Client *c, Monitor *m) {
 	// catches up
 	c->canvas_resize_pending = true;
 
-	// centred in the view in canvas units
+	// centred in the view in canvas units, or on the pointer for the cursor
+	// placement while it is on this monitor
+	int mode = config.canvas_placement;
 	double cx, cy;
 	canvas_view_centre(m, &cx, &cy);
+	if (mode == CANVAS_PLACE_SEMIAUTO_CURSOR && m->zoom > 0.0 &&
+		wlr_box_contains_point(&m->m, server.cursor->x, server.cursor->y)) {
+		cx = m->cam_x + (server.cursor->x - m->m.x) / m->zoom;
+		cy = m->cam_y + (server.cursor->y - m->m.y) / m->zoom;
+	}
 	cx -= w / 2.0;
 	cy -= h / 2.0;
 
@@ -239,8 +246,8 @@ void canvas_seed_client(Client *c, Monitor *m) {
 	// were working in and compact on any with a one step lookahead usually
 	// precomputed and no free border means best spot by any window then the
 	// spiral below
-	int mode = config.canvas_placement;
-	if (mode != CANVAS_PLACE_SEMIAUTO_CENTER) {
+	if (mode == CANVAS_PLACE_FOCUSED || mode == CANVAS_PLACE_RECENT ||
+		mode == CANVAS_PLACE_COMPACT) {
 		Client *anchor =
 			m->sel && m->sel != c && canvas_on_plane(m->sel) ? m->sel : NULL;
 		if (mode == CANVAS_PLACE_RECENT) {
@@ -289,9 +296,9 @@ void canvas_seed_client(Client *c, Monitor *m) {
 		}
 	}
 
-	// semiauto-center is the view middle then a spiral out in steps of window
-	// size step must scale with the window a fixed 48px nudge is smaller than
-	// any window so it all piled on the fallback
+	// the semiauto modes try that point then spiral out in steps of window
+	// size. step must scale with the window, a fixed 48px nudge is smaller
+	// than any window so it all piled on the fallback
 	double sx = w + canvas_gap_h(m), sy = h + canvas_gap_v(m);
 	for (int ring = 0; ring < 6; ring++) {
 		for (int dy = -ring; dy <= ring; dy++) {
