@@ -8,7 +8,9 @@ uniform vec2 u_camera;
 uniform float u_zoom;
 
 // grid spacing in canvas units, on screen its SPACING * zoom
-const float SPACING = 80.0;
+const float SPACING = 96.0;
+// grid origin shift in canvas units, 0 puts a node at the canvas origin
+const vec2 OFFSET = vec2(0.0, 0.0);
 // half a dot in screen pixels, 1.0 is a 2x2 dot
 const float DOT_HALF = 1.0;
 // under this on screen spacing the dots turn to noise so fade them
@@ -22,7 +24,7 @@ void main() {
     // nearest grid node, found in canvas space then moved back to screen space
     // thats why the size stays fixed, only the position gets scaled
     vec2 canvas = screen / zoom + u_camera;
-    vec2 node_canvas = floor(canvas / SPACING + 0.5) * SPACING;
+    vec2 node_canvas = floor((canvas - OFFSET) / SPACING + 0.5) * SPACING + OFFSET;
     vec2 node_screen = (node_canvas - u_camera) * zoom;
 
     vec2 d = abs(screen - node_screen);
