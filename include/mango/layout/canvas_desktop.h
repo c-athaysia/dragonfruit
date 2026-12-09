@@ -23,6 +23,7 @@ int32_t canvas_desktop_open(const Arg *arg);
 int32_t canvas_desktop_spawn(const Arg *arg);
 int32_t canvas_desktop_drag(const Arg *arg);
 int32_t canvas_desktop_carry(const Arg *arg);
+int32_t canvas_desktop_press(const Arg *arg);
 void canvas_desktop_drag_motion(void);
 // a drag moves its icons here, the client sets their margins only at the end:
 // how far to shift the icon with this id and surface, false for none

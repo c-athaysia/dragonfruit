@@ -97,6 +97,8 @@ bool canvas_dragspawn_release(void);
 // the press one runs before each press, the release one is true for a release
 // that belongs to no grab and is eaten
 void canvas_grab_press(uint32_t button);
+// the button of the last press
+uint32_t canvas_grab_button(void);
 bool canvas_grab_release_other(uint32_t button);
 
 // pan by hand, driven from pointer_process_motion

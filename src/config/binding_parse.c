@@ -950,6 +950,8 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		char *values[] = {arg_value, arg_value2, arg_value3, arg_value4,
 						  arg_value5};
 		(*arg).v = combine_args_until_empty(values, 5);
+	} else if (strcmp(func_name, "canvas_desktop_press") == 0) {
+		func = canvas_desktop_press;
 	} else if (strcmp(func_name, "canvas_desktop_spawn") == 0) {
 		func = canvas_desktop_spawn;
 		char *values[] = {arg_value, arg_value2, arg_value3, arg_value4,
