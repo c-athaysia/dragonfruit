@@ -6,12 +6,15 @@
 #include "mango/common/server.h"
 #include "mango/config/parse.h"
 #include "mango/input/pointer.h"
+#include "mango/input/seat.h"
 #include "mango/ipc/ipc.h"
+#include "mango/layout/canvas.h"
 #include "mango/layout/canvas_desktop.h"
 #include "mango/manage/monitor.h"
 #include <cjson/cJSON.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_output.h>
 
@@ -90,6 +93,8 @@ cJSON *canvas_desktop_config_json(void) {
 static struct {
 	bool active, ending;
 	bool from_client; // its surface got the press, it can start a file drag
+	bool want_press;  // a bind's drag left, the client may ask for the press
+	uint32_t button;  // the one that is dragging
 	double x0, y0, dx, dy; // canvas units
 	uint32_t *ids;
 	int n;
@@ -146,6 +151,7 @@ int32_t canvas_desktop_drag(const Arg *arg) {
 	memset(&carry, 0, sizeof(carry));
 	carry.active = true;
 	carry.from_client = arg && arg->v;
+	carry.button = canvas_grab_button();
 	// from the press point, given by a client that waited for a drag
 	// threshold first, so the icon stays under the point that grabbed it
 	double px, py;
@@ -210,18 +216,37 @@ void canvas_desktop_drag_motion(void) {
 }
 
 // the pointer reached a window: the icons go back, and the client starts a
-// wayland drag of the files, with the button still held. only for a drag the
-// client asked for, a bind's press never reached it
+// wayland drag of the files, with the button still held. that needs the serial
+// of a press its surface got. a bind took the press, so the client asks for it
+// (canvas_desktop_press) once it is ready to start the drag from it
 bool canvas_desktop_drag_out(void) {
-	if (server.cursor_mode != CurDesktopDrag || !carry.from_client)
+	if (server.cursor_mode != CurDesktopDrag || !carry.n)
 		return false;
 	canvas_desktop_group_end();
 	carry.active = carry.ending = false;
 	place_carried();
+	carry.want_press = !carry.from_client;
 	// the pointer focus stays on the icon, wlroots wants it there for the drag
 	server.cursor_mode = CurPressed;
-	ipc_desktop_event(event_new("drag_out"));
+	cJSON *json = event_new("drag_out");
+	cJSON_AddBoolToObject(json, "press", carry.want_press);
+	ipc_desktop_event(json);
 	return true;
+}
+
+int32_t canvas_desktop_press(const Arg *arg) {
+	(void)arg;
+	// not after the release: the client would hold a button that is up
+	if (!carry.want_press || server.cursor_mode != CurPressed ||
+		canvas_grab_button() != carry.button)
+		return 0;
+	carry.want_press = false;
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	mango_seat_pointer_notify_button(
+		server.seat, now.tv_sec * 1000 + now.tv_nsec / 1000000, carry.button,
+		WL_POINTER_BUTTON_STATE_PRESSED);
+	return 0;
 }
 
 bool canvas_desktop_drag_release(void) {

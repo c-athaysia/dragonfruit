@@ -1514,6 +1514,8 @@ static bool canvas_grab_active(void) {
 		   (server.cursor_mode == CurCanvasSpawn && dsp.m);
 }
 
+uint32_t canvas_grab_button(void) { return grab_button; }
+
 void canvas_grab_press(uint32_t button) {
 	if (server.cursor_mode == CurCanvasSelect) {
 		canvas_select_end();

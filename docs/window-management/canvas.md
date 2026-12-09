@@ -219,7 +219,7 @@ select it, Ctrl+click to add or remove, double-click to open, drag to move the
 selected icons themselves. When that drag reaches a window or a panel, the icons
 go back and it becomes a drag and drop of the files, to drop on the app.
 Shift+drag is a drag and drop from the start. A drag from a
-`canvas_desktop_drag` bind only moves the icons. Dragged icons are drawn over
+`canvas_desktop_drag` bind, on any button, reaches apps the same way. Dragged icons are drawn over
 windows. A drag is
 run by the compositor, so the icons follow the pointer in the same frame, and
 the dragged icons on screen are drawn as one buffer, so dragging many costs
