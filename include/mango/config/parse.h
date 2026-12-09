@@ -618,6 +618,7 @@ typedef struct {
 	// dragonfruit-desktop, sent to it over watch desktop
 	int32_t canvas_desktop_icon_size;
 	int32_t canvas_desktop_grid_snap;
+	int32_t canvas_desktop_select_unfocus; // selected icons take window focus
 	int32_t canvas_desktop_grid_width;	// 0: the icon cell
 	int32_t canvas_desktop_grid_height; // 0: the icon cell
 	// desktop icons leaving and coming back with an overview, and moving to

@@ -110,7 +110,11 @@ void reset_exclusive_layers_focus(Monitor *m) {
 	}
 
 	if (neet_change_focus_to_client) {
-		client_focus(client_focus_top(server.selected_monitor), 1);
+		// selected desktop icons keep the windows unfocused
+		client_focus(canvas_desktop_holds_focus()
+						 ? NULL
+						 : client_focus_top(server.selected_monitor),
+					 1);
 	}
 }
 
