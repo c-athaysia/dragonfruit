@@ -216,7 +216,11 @@ for the icon under the pointer if that icon is not selected, else for every
 selected icon, as in a file manager. From a key bind it is for the selected
 icons. A click on an icon that no bind takes keeps the built-in behaviour:
 select it, Ctrl+click to add or remove, double-click to open, drag to move the
-selected icons themselves, Shift+drag to hand the files to an app. A drag is
+selected icons themselves. When that drag reaches a window or a panel, the icons
+go back and it becomes a drag and drop of the files, to drop on the app.
+Shift+drag is a drag and drop from the start. A drag from a
+`canvas_desktop_drag` bind only moves the icons. Dragged icons are drawn over
+windows. A drag is
 run by the compositor, so the icons follow the pointer in the same frame, and
 the dragged icons on screen are drawn as one buffer, so dragging many costs
 about as much as dragging one.

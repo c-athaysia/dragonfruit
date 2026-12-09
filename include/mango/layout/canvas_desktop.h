@@ -32,6 +32,8 @@ bool canvas_desktop_carry_offset(uint32_t id, const void *surface, double *dx,
 void canvas_desktop_carry_committed(const void *surface);
 // the canvas_desktop_* settings as a watch desktop line
 cJSON *canvas_desktop_config_json(void);
+// the drag is over a window: true if it became a file drag in the client
+bool canvas_desktop_drag_out(void);
 // true if it ended a desktop drag
 bool canvas_desktop_drag_release(void);
 

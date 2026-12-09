@@ -1459,6 +1459,11 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 		return;
 	}
 	if (server.cursor_mode == CurDesktopDrag) {
+		// over a window or a panel the drag becomes a file drag
+		if ((c || (l && l->layer_surface->current.layer >=
+							ZWLR_LAYER_SHELL_V1_LAYER_TOP)) &&
+			canvas_desktop_drag_out())
+			return;
 		canvas_desktop_drag_motion();
 		return;
 	}

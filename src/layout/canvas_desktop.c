@@ -4,10 +4,12 @@
 
 #include "mango/layout/canvas_desktop.h"
 #include "mango/animation/common.h"
+#include "mango/common/scene_node.h"
 #include "mango/common/server.h"
 #include "mango/config/parse.h"
 #include "mango/input/pointer.h"
 #include "mango/layout/canvas.h"
+#include "mango/manage/client.h"
 #include "mango/manage/layer.h"
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
@@ -240,6 +242,22 @@ static bool visible(LayerSurface *l) {
 		   canvas_active(m) && exit_of(m) < 1.0;
 }
 
+// ---- dragged icons are over everything ----
+// while a drag carries them they live in a tree in the overlay layer, which
+// takes no input: the pointer sees what is under them
+static struct wlr_scene_tree *lift;
+
+static struct wlr_scene_tree *lift_tree(void) {
+	if (!lift) {
+		lift = wlr_scene_tree_create(server.layers[LyrOverlay]);
+		MangoSceneNode *data =
+			lift ? mango_scene_node_set(&lift->node, LayerShell, NULL) : NULL;
+		if (data)
+			data->ignore_hit = true;
+	}
+	return lift ? lift : server.layers[LyrOverlay];
+}
+
 // ---- a drag's icons as one buffer ----
 // drawing 60 icons is 60 quads a frame. while a drag carries them they do not
 // change, so the ones on screen are drawn once into one buffer per monitor,
@@ -381,7 +399,7 @@ static void group_make(Monitor *m) {
 		free(g.members);
 		return;
 	}
-	g.node = wlr_scene_buffer_create(server.layers[LyrBottom], buf);
+	g.node = wlr_scene_buffer_create(lift_tree(), buf);
 	wlr_buffer_drop(buf); // the node holds it
 	if (!g.node) {
 		free(g.members);
@@ -460,6 +478,10 @@ static void place(LayerSurface *l) {
 	bool carried = canvas_desktop_carry_offset(icon_id(l), l, &dx, &dy);
 	if (carried)
 		left += dx, top += dy;
+	struct wlr_scene_tree *parent =
+		carried ? lift_tree() : server.layers[LyrBottom];
+	if (l->scene->node.parent != parent)
+		wlr_scene_node_reparent(&l->scene->node, parent);
 	// also while it is in a drag's group, so the drop glides from there
 	move_to(icon_id(l), m, carried, &left, &top);
 	struct group *g;
