@@ -2392,6 +2392,7 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 		c->type == XDGShell
 			? wlr_scene_xdg_surface_create(c->scene, c->surface.xdg)
 			: wlr_scene_subsurface_tree_create(c->scene, client_surface(c));
+	c->surface_clip = (struct wlr_box){0};
 	mango_scene_node_set(&c->scene->node, c->type, c);
 
 	client_init_xwayland(c);
@@ -3781,6 +3782,11 @@ void client_set_maximize_screen(Client *c, int32_t maximizescreen,
 void reset_maximizescreen_size(Client *c) {
 	struct wlr_box geom;
 	int32_t gappoh, gappov;
+
+	/* Scroller positions maximized clients together with their stack. Resetting
+	 * them here would overwrite that geometry before the layout runs. */
+	if (!c || !c->mon || is_scroller_layout(c->mon))
+		return;
 
 	maximize_screen_gaps(c, &gappoh, &gappov);
 
