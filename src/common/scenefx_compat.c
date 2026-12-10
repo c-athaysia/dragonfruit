@@ -69,13 +69,18 @@ static void hollow_sync(struct hollow *hollow) {
 						  h.height},
 	};
 
-	for (int i = 0; i < HOLLOW_STRIPS; i++) {
+	// a fixed chain below the rect, strip 0 lowest, so a sync that changes
+	// nothing moves nothing. placing each strip right below the rect reordered
+	// all four every sync, and each move recomputes the whole scene
+	struct wlr_scene_node *above = &r->node;
+	for (int i = HOLLOW_STRIPS - 1; i >= 0; i--) {
 		struct wlr_scene_rect *s = hollow->strip[i].rect;
 		if (!s)
 			continue;
 		if (s->node.parent != r->node.parent)
 			wlr_scene_node_reparent(&s->node, r->node.parent);
-		wlr_scene_node_place_below(&s->node, &r->node);
+		wlr_scene_node_place_below(&s->node, above);
+		above = &s->node;
 		bool on = holed && r->node.enabled && !wlr_box_empty(&box[i]);
 		wlr_scene_node_set_enabled(&s->node, on);
 		if (!on)
