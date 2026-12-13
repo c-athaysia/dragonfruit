@@ -44,6 +44,15 @@ pangocairo_dep = dependency('pangocairo')
 gles2_dep = dependency('glesv2')
 egl_dep = dependency('egl')
 gbm_dep = dependency('gbm')
+# always the subproject: its patch adds the run-time limit (wrenSetBudget)
+# that a system wren does not have. the source is in subprojects/packagecache,
+# so a build needs no network
+wren_dep = dependency('', required : false)
+wren_proj = subproject('wren', required : get_option('wren'),
+  default_options : ['default_library=static', 'warning_level=0'])
+if wren_proj.found()
+  wren_dep = wren_proj.get_variable('wren_dep')
+endif
 
 # stock background shaders - installed so canvas_shader=dots works without a path
 # $DRAGONFRUIT_SHADER_DIR overrides for a build tree
@@ -94,6 +103,10 @@ c_args = [
 
 if libscenefx_dep.found()
   c_args += '-DMANGO_SCENEFX'
+endif
+
+if wren_dep.found()
+  c_args += '-DDRAGONFRUIT_WREN'
 endif
 
 if get_option('canvas_desktop')
@@ -151,6 +164,7 @@ executable('dragonfruit',
     gles2_dep,
     egl_dep,
     gbm_dep,
+    wren_dep,
     dependency('threads'),
   ],
   install : true,
