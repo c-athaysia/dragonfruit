@@ -14,3 +14,4 @@ util.o
 .envrc
 .direnv
 /subprojects/wren-0.4.0
+/subprojects/.wraplock
