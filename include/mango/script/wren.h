@@ -33,6 +33,9 @@ bool script_live(void);
 // Calls the "start" handlers (once, at session start) or, after a reload
 // that committed a new VM, the "reload" handlers.
 void script_run_event(const char *event);
+// The dispatcher of a config.wren bind (dispatcher name "wren_call"): calls
+// closure number arg->i of the live VM. Returns 0, like most dispatchers.
+int32_t script_bind_call(const Arg *arg);
 
 #else
 
@@ -49,6 +52,10 @@ static inline bool script_precheck(const char *path) {
 static inline void script_commit(void) {}
 static inline bool script_live(void) { return false; }
 static inline void script_run_event(const char *event) { (void)event; }
+static inline int32_t script_bind_call(const Arg *arg) {
+	(void)arg;
+	return 0;
+}
 
 #endif
 

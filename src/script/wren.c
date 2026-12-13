@@ -39,6 +39,8 @@ typedef struct {
 	WrenHandle *call; // "call()" for handlers
 	WrenHandle **handlers[EV_COUNT];
 	int handler_count[EV_COUNT];
+	WrenHandle **closures; // bind actions, numbered for "wren_call,<n>"
+	int closure_count;
 } Script;
 
 // what the foreign methods of the running VM act on
@@ -60,6 +62,11 @@ typedef struct {
 
 static Script live, building;
 static bool reload_pending;
+// A handler or bind can reload the config, which replaces the live VM while
+// that VM is still running the call: the old one is freed when the
+// outermost call returns.
+static int calls_running;
+static Script retired;
 
 static Run *run_of(WrenVM *vm) { return wrenGetUserData(vm); }
 
@@ -353,6 +360,36 @@ static void df_on(WrenVM *vm) {
 	s->handlers[ev][s->handler_count[ev]++] = wrenGetSlotHandle(vm, 2);
 }
 
+// Df.closure_(fn): keeps [fn] for a bind and returns its number
+static void df_closure(WrenVM *vm) {
+	Run *run = run_of(vm);
+	if (wrenGetSlotType(vm, 1) == WREN_TYPE_NULL) {
+		wrenSetSlotString(vm, 0, "A bind needs a function or a dispatcher name.");
+		wrenAbortFiber(vm, 0);
+		return;
+	}
+	if (!run->loading) {
+		wrenSetSlotString(vm, 0, "Binds are made while the config loads, not in a handler.");
+		wrenAbortFiber(vm, 0);
+		return;
+	}
+	if (!run->config || !run->script) { // precheck
+		wrenSetSlotDouble(vm, 0, 0);
+		return;
+	}
+	Script *s = run->script;
+	WrenHandle **grown =
+		realloc(s->closures, (s->closure_count + 1) * sizeof(WrenHandle *));
+	if (!grown) {
+		wrenSetSlotString(vm, 0, "Out of memory for a bind.");
+		wrenAbortFiber(vm, 0);
+		return;
+	}
+	s->closures = grown;
+	s->closures[s->closure_count] = wrenGetSlotHandle(vm, 1);
+	wrenSetSlotDouble(vm, 0, s->closure_count++);
+}
+
 static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
 										const char *class_name, bool is_static,
 										const char *signature) {
@@ -366,6 +403,8 @@ static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
 		return df_dispatch;
 	if (strcmp(signature, "on_(_,_)") == 0)
 		return df_on;
+	if (strcmp(signature, "closure_(_)") == 0)
+		return df_closure;
 	return NULL;
 }
 
@@ -377,6 +416,9 @@ static void script_free(Script *s) {
 			wrenReleaseHandle(s->vm, s->handlers[ev][i]);
 		free(s->handlers[ev]);
 	}
+	for (int i = 0; i < s->closure_count; i++)
+		wrenReleaseHandle(s->vm, s->closures[i]);
+	free(s->closures);
 	if (s->call)
 		wrenReleaseHandle(s->vm, s->call);
 	Run *run = wrenGetUserData(s->vm);
@@ -452,7 +494,13 @@ void script_commit(void) {
 		return;
 	}
 	reload_pending = live.vm != NULL;
-	script_free(&live);
+	if (calls_running > 0) {
+		// the old VM is on the stack: free it when the call returns
+		script_free(&retired);
+		retired = live;
+	} else {
+		script_free(&live);
+	}
 	live = building;
 	memset(&building, 0, sizeof(building));
 	live.call = wrenMakeCallHandle(live.vm, "call()");
@@ -466,6 +514,19 @@ void script_commit(void) {
 
 bool script_live(void) { return live.vm != NULL; }
 
+// calls the function [fn] of the script [s], with its own budget so one slow
+// call does not stop the next one
+static void call_handle(Script *s, WrenHandle *fn) {
+	calls_running++;
+	wrenSetBudget(s->vm, CALL_BUDGET, MAX_FRAMES);
+	// a runtime error drops the slot stack (wren 0.4.0)
+	wrenEnsureSlots(s->vm, 1);
+	wrenSetSlotHandle(s->vm, 0, fn);
+	wrenCall(s->vm, s->call);
+	if (--calls_running == 0)
+		script_free(&retired);
+}
+
 void script_run_event(const char *event) {
 	int ev = -1;
 	for (int i = 0; i < EV_COUNT; i++)
@@ -478,15 +539,25 @@ void script_run_event(const char *event) {
 			return;
 		reload_pending = false;
 	}
-	for (int i = 0; i < live.handler_count[ev]; i++) {
-		// each handler has its own budget, so one slow handler does not
-		// stop the next one
-		wrenSetBudget(live.vm, CALL_BUDGET, MAX_FRAMES);
-		// a runtime error drops the slot stack (wren 0.4.0)
-		wrenEnsureSlots(live.vm, 1);
-		wrenSetSlotHandle(live.vm, 0, live.handlers[ev][i]);
-		wrenCall(live.vm, live.call);
-	}
+	// a handler can reload: keep calling the handlers of this VM
+	Script s = live;
+	calls_running++; // the whole loop uses this VM
+	for (int i = 0; i < s.handler_count[ev]; i++)
+		call_handle(&s, s.handlers[ev][i]);
+	if (--calls_running == 0)
+		script_free(&retired);
+}
+
+int32_t script_bind_call(const Arg *arg) {
+	if (!live.vm || arg->i < 0 || arg->i >= live.closure_count)
+		return 0;
+	Script s = live;
+	uint32_t generation = config_generation;
+	call_handle(&s, s.closures[arg->i]);
+	// after a reload the caller's bind array is freed: 1 stops its loop, as
+	// reload_config's own 1 does (keyboard_run_keybindings reads the bind
+	// after a 0)
+	return generation != config_generation;
 }
 
 #endif

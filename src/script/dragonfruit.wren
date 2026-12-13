@@ -5,6 +5,8 @@
 // the compositor (src/script/wren.c). Scripts must not call them.
 
 class Df {
+  // keeps [fn] for a bind, returns its number
+  foreign static closure_(fn)
   // parse_option(key, value). Returns false for a bad key or value, after the
   // compositor reported it with the script line.
   foreign static option_(key, value)
@@ -120,6 +122,58 @@ class Settings {
   // a Mango key that has no setter: Dragonfruit.option("bind", "SUPER,q,killclient")
   option(key, value) { Df.option(key, value) }
 
+  // Binds, on Keys, Mouse, Axis, Gesture and Switch:
+  //   Keys.bind("SUPER+Return") { Spawn.run("foot") }
+  //   Keys.bind("SUPER+q", "killclient")
+  //   Keys.bind("SUPER+1", ["view", 1])
+  //   Keys.bind("SUPER+r", {"flags": "r"}) { ... }     flags of bind: slrpcn
+  //   Mouse.bind("SUPER+left", Mouse.canvas, "canvas_select")
+  //   Gesture.bind("SUPER+left", 3) { ... }            motion and fingers
+  //   Switch.bind("fold") { ... }
+  // An action is a function, a dispatcher name, or [name, args...]. Grabs
+  // (moveresize, canvas_drag, canvas_select) must be bound by name: the
+  // compositor looks for those dispatchers in the bind itself.
+  bind(combo, action) { bind(combo, {}, action) }
+  bind(combo, options, action) {
+    if (options is String) options = {"scope": options}
+    if (options is Num) options = {"fingers": options}
+    var kind = {"Keys": "bind", "Mouse": "mousebind", "Axis": "axisbind",
+                "Gesture": "gesturebind", "Switch": "switchbind"}[_name]
+    if (kind == null) Fiber.abort("%(_name) has no binds.")
+    var text = combo
+    if (_name != "Switch") {
+      var parts = combo.split("+")
+      var key = parts[-1]
+      var mods = parts.count > 1 ? parts[0...-1].join("+") : "NONE"
+      if (_name == "Mouse" && !key.startsWith("btn_")) key = "btn_" + key
+      text = "%(mods),%(key)"
+      if (_name == "Gesture") text = text + ",%(options["fingers"] || 3)"
+    }
+    if (_name == "Keys") kind = kind + (options["flags"] || "")
+    Df.option("canvas_bind_on", options["scope"] || "everywhere")
+    Df.option(kind, text + "," + action_(action))
+    Df.option("canvas_bind_on", "everywhere")
+  }
+
+  action_(action) {
+    if (action is Fn) return "wren_call,%(Df.closure_(action))"
+    if (action is List) return action.map {|v| Df.text(v) }.join(",")
+    return action
+  }
+
+  // the binds made in [fn] work in key mode [name]
+  mode(name, fn) {
+    Df.option("key_mode", name)
+    fn.call()
+    Df.option("key_mode", "default")
+  }
+
+  // bind scopes: where the pointer must be
+  canvas { "canvas" }
+  window { "window" }
+  desktop { "desktop" }
+  everywhere { "everywhere" }
+
   // generated: setters
   accelProfile=(v) { set_("accelProfile", "accel_profile", v) }
   accelSpeed=(v) { set_("accelSpeed", "accel_speed", v) }
@@ -138,8 +192,7 @@ class Settings {
   animationTypeOpen=(v) { set_("animationTypeOpen", "animation_type_open", v) }
   animations=(v) { set_("animations", "animations", v) }
   autoReloadConfig=(v) { set_("autoReloadConfig", "auto_reload_config", v) }
-  axisBindApplyTimeout=(v) { set_("axisBindApplyTimeout", "axis_bind_apply_timeout", v) }
-  axisScrollFactor=(v) { set_("axisScrollFactor", "axis_scroll_factor", v) }
+  bindApplyTimeout=(v) { set_("bindApplyTimeout", "bind_apply_timeout", v) }
   blur=(v) { set_("blur", "blur", v) }
   borderWidth=(v) { set_("borderWidth", "border_width", v) }
   buttonColor=(v) { set_("buttonColor", "button_color", v) }
@@ -391,6 +444,7 @@ class Settings {
 
 // generated: groups
 var Animation = Settings.new_("Animation", "animation_", {"enabled": "animations", "fadeInBeginOpacity": "fade_in_begin_opacity", "fadeOutBeginOpacity": "fade_out_begin_opacity", "zoomEndRatio": "zoom_end_ratio", "zoomInitialRatio": "zoom_initial_ratio"})
+var Axis = Settings.new_("Axis", "axis_", {})
 var Blur = Settings.new_("Blur", "blur_", {"enabled": "blur"})
 var Border = Settings.new_("Border", "border_", {})
 var Canvas = Settings.new_("Canvas", "canvas_", {})
@@ -424,3 +478,7 @@ var Trackpad = Settings.new_("Trackpad", "trackpad_", {"dragCorner": "drag_corne
 var WorkspaceOverview = Settings.new_("WorkspaceOverview", "workspace_overview_", {})
 var Xwayland = Settings.new_("Xwayland", "xwayland_", {})
 // end generated
+
+// binds without settings of their own
+var Keys = Settings.new_("Keys", "keys_", {})
+var Switch = Settings.new_("Switch", "switch_", {})
