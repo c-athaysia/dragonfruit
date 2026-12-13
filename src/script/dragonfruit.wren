@@ -106,6 +106,9 @@ class Spawn {
   static run(command) { Df.dispatch_("spawn_shell", command, null) }
 }
 
+// window class: the loader keeps the lines up to "end window class" only
+// for a script that names Window or has a function with a parameter ({|);
+// other scripts get an empty class Window (about 35 KiB less).
 // A window. Window.onOpen {|w| ... } runs once per window, before it is shown:
 // its setters are window_rule fields (w.isFloating = true, w.width = 600) and
 // mean what they mean there. onClose and onFocus get the window too, and so
@@ -200,6 +203,7 @@ class Window {
 
   toString { "Window %(_id) (%(appId))" }
 }
+// end window class
 
 // Settings: one object per group (Canvas, Border, Animation, ...), all of
 // one class. A property becomes the Mango key prefix + its name in

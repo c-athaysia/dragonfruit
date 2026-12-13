@@ -67,6 +67,8 @@ typedef struct {
 	// " name name ... ": the property names the script sets (scan_names)
 	char *used;
 	size_t used_len;
+	// the script names Window or has a function with a parameter
+	bool uses_window;
 } Run;
 
 static Script live, building;
@@ -187,6 +189,11 @@ static void add_used(Run *run, const char *name, size_t len) {
 // that only keeps a setter that is not needed.
 static void scan_names(Run *run, const char *text, int depth) {
 	for (const char *p = text; *p; p++) {
+		if ((*p == '{' && (p[1] == '|' || (p[1] == ' ' && p[2] == '|'))) ||
+			(strncmp(p, "Window", 6) == 0 &&
+			 (p == text || !(isalnum((unsigned char)p[-1]) || p[-1] == '_')) &&
+			 !(isalnum((unsigned char)p[6]) || p[6] == '_')))
+			run->uses_window = true;
 		if (*p == '.' && (isalpha((unsigned char)p[1]) || p[1] == '_')) {
 			const char *start = p + 1, *end = start;
 			while (isalnum((unsigned char)*end) || *end == '_')
@@ -222,17 +229,28 @@ static void scan_names(Run *run, const char *text, int depth) {
 // the prelude with only the setter lines of the names the script uses (the
 // format of the "generated: setters" block in dragonfruit.wren)
 static char *prelude_for(Run *run) {
-	size_t size = strlen(wren_prelude) + 1;
+	size_t size = strlen(wren_prelude) + 32; // + the empty class Window
 	char *out = malloc(size);
 	if (!out)
 		return NULL;
 	char *o = out;
-	bool in_setters = false;
+	bool in_setters = false, in_window = false;
 	for (const char *line = wren_prelude; *line;) {
 		const char *nl = strchr(line, '\n');
 		size_t len = nl ? (size_t)(nl - line + 1) : strlen(line);
 		bool keep = true;
-		if (strncmp(line, "  // generated: setters", 23) == 0)
+		if (!run->uses_window && strncmp(line, "// window class:", 16) == 0) {
+			// Df.fire_ names the class, so an empty one stays
+			static const char empty[] = "class Window {}\n";
+			memcpy(o, empty, sizeof(empty) - 1);
+			o += sizeof(empty) - 1;
+			in_window = true;
+		}
+		if (in_window) {
+			if (strncmp(line, "// end window class", 19) == 0)
+				in_window = false;
+			keep = false;
+		} else if (strncmp(line, "  // generated: setters", 23) == 0)
 			in_setters = true;
 		else if (in_setters && strncmp(line, "  // end generated", 18) == 0)
 			in_setters = false;
