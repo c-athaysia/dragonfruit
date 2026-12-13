@@ -38,6 +38,7 @@
 #include "mango/manage/monitor.h"
 #include "mango/manage/tab.h"
 #include "mango/switcher/switcher.h"
+#include "mango/script/wren.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <unistd.h>
 #include <wlr/backend/libinput.h>
@@ -574,5 +575,6 @@ int32_t reload_config(const Arg *arg) {
 	printstatus(IPC_WATCH_ARRANGGE);
 	ipc_desktop_event(canvas_desktop_config_json()); // new desktop settings
 	config_watcher_update();
+	script_run_event("reload"); // config.wren onReload handlers
 	return 1;
 }

@@ -138,6 +138,14 @@ endif
 find = find_program('find')
 dragonfruit_sources = files(run_command(find, 'src', '-name', '*.c', check: true).stdout().split())
 
+# config.wren's "dragonfruit" module, carried in the binary
+if wren_dep.found()
+  dragonfruit_sources += custom_target('wren-prelude',
+    input : 'src/script/dragonfruit.wren',
+    output : 'wren_prelude.c',
+    command : [find_program('python3'), files('src/script/embed.py'), '@INPUT@', '@OUTPUT@'])
+endif
+
 dragonfruit_inc = include_directories('.', 'include')
 
 executable('dragonfruit',
