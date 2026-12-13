@@ -1333,7 +1333,7 @@ Client *client_focus_top(Monitor *m) {
 	return NULL;
 }
 
-Client *get_next_stack_client(Client *c, bool reverse) {
+Client *get_next_stack_client(Client *c, bool reverse, bool skip_master) {
 	if (!c || !c->mon)
 		return NULL;
 
@@ -1346,7 +1346,8 @@ Client *get_next_stack_client(Client *c, bool reverse) {
 			if (next->isunglobal)
 				continue;
 
-			if (next != c && next->mon && VISIBLEON(next, c->mon))
+			if (next != c && next->mon && VISIBLEON(next, c->mon) &&
+				(!skip_master || !next->ismaster))
 				return next;
 		}
 	} else {
@@ -1357,7 +1358,8 @@ Client *get_next_stack_client(Client *c, bool reverse) {
 			if (next->isunglobal)
 				continue;
 
-			if (next != c && next->mon && VISIBLEON(next, c->mon))
+			if (next != c && next->mon && VISIBLEON(next, c->mon) &&
+				(!skip_master || !next->ismaster))
 				return next;
 		}
 	}
@@ -1660,6 +1662,7 @@ void apply_fixed_rule_properties(Client *c, const ConfigWinRule *r) {
 void apply_runtime_rule_properties(Client *c, const ConfigWinRule *r) {
 	APPLY_INT_PROP(c, r, isfloating);
 	APPLY_INT_PROP(c, r, isfullscreen);
+	APPLY_INT_PROP(c, r, ismaximizescreen);
 	APPLY_INT_PROP(c, r, isfakefullscreen);
 	APPLY_INT_PROP(c, r, isnamedscratchpad);
 	APPLY_INT_PROP(c, r, isglobal);
@@ -1900,6 +1903,7 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 
 	int32_t fullscreen_state_backup =
 		c->isfullscreen || client_wants_fullscreen(c);
+	int32_t maximized_state_backup = c->ismaximizescreen;
 
 	bool stay_focused_blocked = client_stay_focused_blocks(c);
 	bool should_init_get_focus =
@@ -1930,6 +1934,10 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 	}
 
 	client_set_fullscreen(c, fullscreen_state_backup, true);
+
+	if (!fullscreen_state_backup && maximized_state_backup) {
+		client_set_maximize_screen(c, 1, true);
+	}
 
 	if (c->isfakefullscreen) {
 		client_set_fake_fullscreen(c, 1);
@@ -2651,7 +2659,7 @@ static void client_tag_states_update(Client *old, Client *new, bool replace) {
 	}
 	if (replace && scroller_changed && old->mon)
 		scroller_sync_current(old->mon);
-	if (!replace && tab_changed && old->mon)
+	if (tab_changed && old->mon)
 		tab_sync_current(old->mon);
 }
 

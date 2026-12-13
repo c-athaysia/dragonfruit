@@ -471,9 +471,8 @@ void client_draw_group_bar(Client *c, struct ivec2 offsets) {
 	int32_t left_over = offsets.x;		  // left
 	int32_t right_over = offsets.width;	  // right
 
-	bool in_drag_card =
-		c->drag_card_tree &&
-		c->group_bar->scene->node.parent == c->drag_card_tree;
+	bool in_drag_card = c->drag_card_tree &&
+						c->group_bar->scene->node.parent == c->drag_card_tree;
 	if (in_drag_card) {
 		tab_x = 0;
 		tab_y = -(int32_t)config.group_bar_height;
@@ -1796,19 +1795,25 @@ void resize(Client *c, struct wlr_box geo, ResizeOpts opts) {
 	c->need_output_flush = true;
 	c->dirty = true;
 
-	// scale border with zoom
-	// client size comes from geom minus 2 bw so unscaled border skews
-	// everything always assign for canvas clients, only doing it when zoomed
-	// left bw stuck after zooming back to 100% every other bw write goes
-	// through canvas_border_width too
-	if (canvas_active(c->mon) && !c->no_border && !c->iskilling &&
-		!c->isfullscreen && !c->ismaximizescreen)
-		c->bw = canvas_client_border_width(c);
-
 	struct wlr_box *bbox = (opts.interact || c->isfloating || c->isfullscreen)
 							   ? &server.scene_geometry
 							   : &c->mon->w;
 	struct wlr_box clip;
+
+	/* Border state can change with the visible client set during arrange, so
+	 * resolve it before geometry normalization adds the border minimum. */
+	if (c->no_border || c->iskilling)
+		c->bw = 0;
+	else if (!c->isfullscreen)
+		c->bw = canvas_client_border_width(c);
+
+	bool hit_no_border = check_hit_no_border(c);
+	if (hit_no_border) {
+		c->bw = 0;
+		c->fake_no_border = true;
+	} else {
+		c->fake_no_border = false;
+	}
 
 	// client_apply_bounds pulls windows back on screen
 	// scroller skips it and canvas is the same thing in 2d
@@ -1867,19 +1872,6 @@ void resize(Client *c, struct wlr_box geo, ResizeOpts opts) {
 		set_client_open_animation(c, c->geom);
 	else
 		c->animainit_geom = c->animation.current;
-
-	if (c->no_border || c->iskilling)
-		c->bw = 0;
-	else if (!c->isfullscreen)
-		c->bw = canvas_client_border_width(c);
-
-	bool hit_no_border = check_hit_no_border(c);
-	if (hit_no_border) {
-		c->bw = 0;
-		c->fake_no_border = true;
-	} else {
-		c->fake_no_border = false;
-	}
 
 	// zoom must not resize the client
 	// a configure makes apps relayout at the zoomed size

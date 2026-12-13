@@ -74,8 +74,7 @@ wsov_render_drag_group_bar(Client *c, const struct wlr_box *source_box,
 	double scale_x = (double)width / source_box->width;
 	double scale_y = (double)height / source_box->height;
 	double scale = fmin(scale_x, scale_y);
-	*bar_height =
-		MANGO_MAX(1, (int)lround(config.group_bar_height * scale));
+	*bar_height = MANGO_MAX(1, (int)lround(config.group_bar_height * scale));
 
 	struct wlr_box saved = c->animation.current;
 	c->animation.current = *source_box;
@@ -94,8 +93,7 @@ wsov_render_drag_group_bar(Client *c, const struct wlr_box *source_box,
 
 	struct wsov_render_resources resources = {0};
 	resources.target = buffer;
-	wsov_add_rect(pass,
-				  (struct wlr_box){0, 0, width, *bar_height},
+	wsov_add_rect(pass, (struct wlr_box){0, 0, width, *bar_height},
 				  (float[4]){0, 0, 0, 0}, WLR_RENDER_BLEND_MODE_NONE);
 
 	pixman_region32_t clip;
@@ -342,9 +340,8 @@ bool wsov_begin_drag_live(struct wsov_item *item, double cursor_x,
 											 WLR_SCALE_FILTER_BILINEAR);
 			wlr_scene_buffer_set_dest_size(wsov.drag_group_bar, width,
 										   wsov.drag_group_bar_height);
-			wlr_scene_node_set_position(
-				&wsov.drag_group_bar->node, x,
-				y - wsov.drag_group_bar_height);
+			wlr_scene_node_set_position(&wsov.drag_group_bar->node, x,
+										y - wsov.drag_group_bar_height);
 			wlr_scene_node_raise_to_top(&wsov.drag_group_bar->node);
 		}
 	}
@@ -1115,11 +1112,10 @@ void workspace_overview_handle_normal_drag_motion(double x, double y) {
 	Monitor *drop_monitor = monitor_at_point(x, y);
 	bool over_wsov = workspace_overview_is_active_on(drop_monitor);
 	if (c->drag_card_tree) {
-		struct wlr_scene_tree *root =
-			server.layers[over_wsov ? LyrSpecialOverlay : LyrOverlay];
+		struct wlr_scene_tree *root = server.layers[LyrSpecialOverlay];
 		if (root && c->drag_card_tree->node.parent != root)
 			wlr_scene_node_reparent(&c->drag_card_tree->node, root);
-		if (over_wsov)
+		if (root)
 			wlr_scene_node_raise_to_top(&c->drag_card_tree->node);
 	}
 	Monitor *m;

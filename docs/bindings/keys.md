@@ -139,7 +139,7 @@ bindr=Super,Super_L,spawn,rofi -show run
 | `focusid` | - | Focus window (can target any window via IPC: `dfmsg dispatch focusid client,<id>`) |
 | `focusdir` | `left/right/up/down` | Focus window in direction. |
 | `focus_window_or_workspace` | `left/right/up/down` | Focus window in direction; otherwise jump to the nearest adjacent tag that has clients, falling back to the next/previous tag if none. |
-| `focusstack` | `next/prev` | Cycle focus within the stack. |
+| `focusstack` | `next/prev/stack_next/stack_prev` | Cycle focus within the stack. `stack_next` and `stack_prev` skip master windows. |
 | `overcircle` | `next/prev/current_next/current_prev` | Open the canvas overview when it is closed; while it is open, focus the next (`next`, `current_next`) or previous (`prev`, `current_prev`) window. |
 | `focuslast` | - | Focus the previously active window. |
 | `switcher` | `next/prev`, `all_tag_next/all_tag_prev`, `all_next/all_prev` | Open or cycle the thumbnail switcher. `next`/`prev` list the current tag's windows, `all_tag_next`/`all_tag_prev` list all tags on the current monitor, `all_next`/`all_prev` list all monitors and tags. Releasing any modifier key selects. |
