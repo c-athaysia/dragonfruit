@@ -86,8 +86,12 @@ static bool fire_gesture_motion(uint32_t motion, uint32_t fingers) {
 		if (gesture_binding_matches(g, motion, fingers, ji < n)) {
 			if (g->func == move_resize || g->func == canvas_drag)
 				continue;
+			uint32_t generation = config_generation;
 			g->func(&g->arg);
 			handled = true;
+			// a reload freed config.gesture_bindings, and n is the old count
+			if (generation != config_generation)
+				return handled;
 		}
 	}
 

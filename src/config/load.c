@@ -51,6 +51,7 @@
 #endif
 
 Config config;
+uint32_t config_generation;
 
 const char default_jump_labels[] = "HJKLASDFGQWERTYUIOPZXCVBNM";
 
@@ -356,6 +357,7 @@ bool parse_config(void) {
 	}
 
 	free_config();
+	config_generation++;
 
 	memset(&config, 0, sizeof(config));
 

@@ -917,6 +917,9 @@ void set_value_default();
 void set_default_key_bindings(Config *config);
 
 bool parse_config(void);
+// changes each time parse_config() frees the config: a bind loop that ran a
+// dispatcher must stop when it changed, its bind array is gone
+extern uint32_t config_generation;
 void config_note_border_key(int key);
 
 void reset_blur_params(void);
