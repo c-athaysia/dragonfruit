@@ -34,8 +34,19 @@ bool script_live(void);
 // that committed a new VM, the "reload" handlers.
 void script_run_event(const char *event);
 // The dispatcher of a config.wren bind (dispatcher name "wren_call"): calls
-// closure number arg->i of the live VM. Returns 0, like most dispatchers.
+// closure number arg->i of the live VM, with the focused window (arg->i2 0)
+// or the window under the pointer (1). Returns 1 after a reload, so the
+// bind loop stops, else 0.
 int32_t script_bind_call(const Arg *arg);
+// From the window rule pass: runs Window.onOpen once per window, then
+// returns the window rule its handlers set (c->script_rule) as a rule to
+// apply after the config's own, or NULL. Free it with
+// script_window_rule_free().
+ConfigWinRule *script_window_rule(Client *c);
+void script_window_rule_free(ConfigWinRule *rule);
+// "close" runs Window.onClose now; "focus" runs Window.onFocus when the
+// compositor is idle.
+void script_window_event(const char *event, Client *c);
 
 #else
 
@@ -55,6 +66,15 @@ static inline void script_run_event(const char *event) { (void)event; }
 static inline int32_t script_bind_call(const Arg *arg) {
 	(void)arg;
 	return 0;
+}
+static inline ConfigWinRule *script_window_rule(Client *c) {
+	(void)c;
+	return NULL;
+}
+static inline void script_window_rule_free(ConfigWinRule *rule) { (void)rule; }
+static inline void script_window_event(const char *event, Client *c) {
+	(void)event;
+	(void)c;
 }
 
 #endif

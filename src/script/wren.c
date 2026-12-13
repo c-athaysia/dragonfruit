@@ -20,6 +20,11 @@
 #include "mango/config/internal.h"
 #include "mango/config/parse.h"
 #include "mango/dispatch/bind.h"
+#include "mango/ipc/ipc.h"
+#include "mango/manage/client.h"
+#include "mango/manage/misc.h"
+#include "mango/manage/monitor.h"
+#include <wlr/types/wlr_cursor.h>
 
 extern const char wren_prelude[]; // generated from src/script/dragonfruit.wren
 
@@ -31,12 +36,16 @@ extern const char wren_prelude[]; // generated from src/script/dragonfruit.wren
 #define MAX_FRAMES 1000
 #define PRELUDE "dragonfruit"
 
-enum { EV_START, EV_RELOAD, EV_COUNT };
-static const char *event_names[EV_COUNT] = {"start", "reload"};
+enum { EV_START, EV_RELOAD, EV_OPEN, EV_CLOSE, EV_FOCUS, EV_COUNT };
+static const char *event_names[EV_COUNT] = {"start", "reload", "open", "close",
+											"focus"};
 
 typedef struct {
 	WrenVM *vm;
-	WrenHandle *call; // "call()" for handlers
+	// Df and "fire_(_,_)": every handler and bind closure is called through
+	// Df.fire_(fn, window id), which passes a Window to a function that takes
+	// one
+	WrenHandle *df, *fire;
 	WrenHandle **handlers[EV_COUNT];
 	int handler_count[EV_COUNT];
 	WrenHandle **closures; // bind actions, numbered for "wren_call,<n>"
@@ -67,6 +76,16 @@ static bool reload_pending;
 // outermost call returns.
 static int calls_running;
 static Script retired;
+
+// the window whose Window.onOpen handlers run now, and the window rule text
+// ("field:value,...") they set
+static Client *opening;
+static char *opening_rule;
+// a focus change waiting for the idle callback (0: none), and the window the
+// last onFocus was for: client_focus() runs often, arrange() can set sel
+// before it, so the change is found here
+static uint32_t focus_pending, focus_reported;
+static struct wl_event_source *focus_idle;
 
 static Run *run_of(WrenVM *vm) { return wrenGetUserData(vm); }
 
@@ -287,31 +306,56 @@ static void df_option(WrenVM *vm) {
 		report(run, module, line, "source is not read from config.wren: use import");
 		ok = false;
 	} else if (run->config) {
+		// parse_option() cuts the value up (strtok): report the original
+		char text[1400];
+		snprintf(text, sizeof(text), "%s = %s", key, value);
 		ok = parse_option(run->config, key, value, line);
-		if (!ok) {
-			char text[1400];
-			snprintf(text, sizeof(text), "%s = %s", key, value);
+		if (!ok)
 			report(run, module, line, text);
-		}
 	}
 	if (!ok)
 		run->failed = true;
 	wrenSetSlotBool(vm, 0, ok);
 }
 
-// Df.dispatch_(name, args): the comma separated args as in a bind
+static void abort_with(WrenVM *vm, const char *message) {
+	wrenSetSlotString(vm, 0, message);
+	wrenAbortFiber(vm, 0);
+}
+
+// the client of a window id in slot [slot], or NULL (also for a closed one)
+static Client *slot_client(WrenVM *vm, int slot) {
+	if (wrenGetSlotType(vm, slot) != WREN_TYPE_NUM)
+		return NULL;
+	uint32_t id = (uint32_t)wrenGetSlotDouble(vm, slot);
+	if (opening && opening->id == id)
+		return opening; // not in the client list yet at an initial commit
+	return client_by_id(id);
+}
+
+// Df.dispatch_(name, args, window id or null): the comma separated args as
+// in a bind; a window becomes the dispatcher's target (arg.tc)
 static void df_dispatch(WrenVM *vm) {
 	Run *run = run_of(vm);
 	if (run->loading) {
-		wrenSetSlotString(vm, 0,
-						  "Dragonfruit.dispatch runs in handlers, such as "
-						  "onStart, not while the config loads.");
-		wrenAbortFiber(vm, 0);
+		abort_with(vm, "Dragonfruit.dispatch runs in handlers, such as "
+					   "onStart, not while the config loads.");
 		return;
 	}
 	char name[256], args[1024];
 	snprintf(name, sizeof(name), "%s", wrenGetSlotString(vm, 1));
 	snprintf(args, sizeof(args), "%s", wrenGetSlotString(vm, 2));
+	// in the middle of a window's map only starting programs is safe
+	if (opening && strcmp(name, "spawn") != 0 &&
+		strcmp(name, "spawn_shell") != 0) {
+		abort_with(vm, "Window.onOpen sets window rules and can start "
+					   "programs; other actions go in onFocus or a bind.");
+		return;
+	}
+	Client *target = NULL;
+	if (wrenGetSlotType(vm, 3) != WREN_TYPE_NULL &&
+		!(target = slot_client(vm, 3)))
+		return; // the window is gone
 
 	char values[5][sizeof(args)] = {{0}};
 	char *rest = args;
@@ -326,10 +370,10 @@ static void df_dispatch(WrenVM *vm) {
 	FuncType func = parse_func_name(name, &arg, values[0], values[1],
 									values[2], values[3], values[4]);
 	if (!func) {
-		wrenSetSlotString(vm, 0, "Unknown dispatcher.");
-		wrenAbortFiber(vm, 0);
+		abort_with(vm, "Unknown dispatcher.");
 		return;
 	}
+	arg.tc = target;
 	func(&arg);
 	free(arg.v);
 	free(arg.v2);
@@ -390,6 +434,79 @@ static void df_closure(WrenVM *vm) {
 	wrenSetSlotDouble(vm, 0, s->closure_count++);
 }
 
+// Df.client_(id, field): a property of a window, null for a closed one
+static void df_client(WrenVM *vm) {
+	Client *c = slot_client(vm, 1);
+	const char *field = wrenGetSlotString(vm, 2);
+	if (!c) {
+		wrenSetSlotNull(vm, 0);
+	} else if (strcmp(field, "appId") == 0) {
+		const char *s = client_get_appid(c);
+		s ? wrenSetSlotString(vm, 0, s) : wrenSetSlotNull(vm, 0);
+	} else if (strcmp(field, "title") == 0) {
+		const char *s = client_get_title(c);
+		s ? wrenSetSlotString(vm, 0, s) : wrenSetSlotNull(vm, 0);
+	} else if (strcmp(field, "floating") == 0) {
+		wrenSetSlotBool(vm, 0, c->isfloating);
+	} else if (strcmp(field, "fullscreen") == 0) {
+		wrenSetSlotBool(vm, 0, c->isfullscreen);
+	} else if (strcmp(field, "focused") == 0) {
+		wrenSetSlotBool(vm, 0, c->mon && c->mon->sel == c);
+	} else if (strcmp(field, "tags") == 0) {
+		wrenSetSlotDouble(vm, 0, c->tags);
+	} else if (strcmp(field, "x") == 0) {
+		wrenSetSlotDouble(vm, 0, c->geom.x);
+	} else if (strcmp(field, "y") == 0) {
+		wrenSetSlotDouble(vm, 0, c->geom.y);
+	} else if (strcmp(field, "width") == 0) {
+		wrenSetSlotDouble(vm, 0, c->geom.width);
+	} else if (strcmp(field, "height") == 0) {
+		wrenSetSlotDouble(vm, 0, c->geom.height);
+	} else {
+		abort_with(vm, "Unknown window property.");
+	}
+}
+
+// Df.rule_(id, field, value): a window rule field, in Window.onOpen only
+static void df_rule(WrenVM *vm) {
+	Client *c = slot_client(vm, 1);
+	if (!opening || c != opening) {
+		abort_with(vm, "Window rules are set in Window.onOpen, on its window.");
+		return;
+	}
+	const char *field = wrenGetSlotString(vm, 2);
+	const char *value = wrenGetSlotString(vm, 3);
+	if (strchr(value, ',') || strchr(value, ':')) {
+		abort_with(vm, "A window rule value cannot hold , or :.");
+		return;
+	}
+	size_t old = opening_rule ? strlen(opening_rule) : 0;
+	size_t add = strlen(field) + strlen(value) + 3;
+	char *grown = realloc(opening_rule, old + add);
+	if (!grown)
+		return;
+	opening_rule = grown;
+	snprintf(opening_rule + old, add, "%s%s:%s", old ? "," : "", field, value);
+}
+
+// Df.focus_(id)
+static void df_focus(WrenVM *vm) {
+	if (opening) {
+		abort_with(vm, "Window.onOpen cannot move the focus; use onFocus or "
+					   "a bind.");
+		return;
+	}
+	Client *c = slot_client(vm, 1);
+	if (c)
+		client_focus(c, 1);
+}
+
+// Df.focused_: the focused window's id, or null
+static void df_focused(WrenVM *vm) {
+	Client *c = server.selected_monitor ? server.selected_monitor->sel : NULL;
+	c ? wrenSetSlotDouble(vm, 0, c->id) : wrenSetSlotNull(vm, 0);
+}
+
 static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
 										const char *class_name, bool is_static,
 										const char *signature) {
@@ -399,8 +516,16 @@ static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
 		return NULL;
 	if (strcmp(signature, "option_(_,_)") == 0)
 		return df_option;
-	if (strcmp(signature, "dispatch_(_,_)") == 0)
+	if (strcmp(signature, "dispatch_(_,_,_)") == 0)
 		return df_dispatch;
+	if (strcmp(signature, "client_(_,_)") == 0)
+		return df_client;
+	if (strcmp(signature, "rule_(_,_,_)") == 0)
+		return df_rule;
+	if (strcmp(signature, "focus_(_)") == 0)
+		return df_focus;
+	if (strcmp(signature, "focused_") == 0)
+		return df_focused;
 	if (strcmp(signature, "on_(_,_)") == 0)
 		return df_on;
 	if (strcmp(signature, "closure_(_)") == 0)
@@ -419,8 +544,10 @@ static void script_free(Script *s) {
 	for (int i = 0; i < s->closure_count; i++)
 		wrenReleaseHandle(s->vm, s->closures[i]);
 	free(s->closures);
-	if (s->call)
-		wrenReleaseHandle(s->vm, s->call);
+	if (s->df)
+		wrenReleaseHandle(s->vm, s->df);
+	if (s->fire)
+		wrenReleaseHandle(s->vm, s->fire);
 	Run *run = wrenGetUserData(s->vm);
 	wrenFreeVM(s->vm);
 	free(run);
@@ -503,7 +630,13 @@ void script_commit(void) {
 	}
 	live = building;
 	memset(&building, 0, sizeof(building));
-	live.call = wrenMakeCallHandle(live.vm, "call()");
+	// a script that never imports the module has no handlers to call
+	if (wrenHasModule(live.vm, PRELUDE)) {
+		wrenEnsureSlots(live.vm, 1);
+		wrenGetVariable(live.vm, PRELUDE, "Df", 0);
+		live.df = wrenGetSlotHandle(live.vm, 0);
+		live.fire = wrenMakeCallHandle(live.vm, "fire_(_,_)");
+	}
 	// the compiler's garbage would wait for the next collection
 	wrenCollectGarbage(live.vm);
 #ifdef __GLIBC__
@@ -514,15 +647,34 @@ void script_commit(void) {
 
 bool script_live(void) { return live.vm != NULL; }
 
-// calls the function [fn] of the script [s], with its own budget so one slow
-// call does not stop the next one
-static void call_handle(Script *s, WrenHandle *fn) {
+// calls the function [fn] of the script [s] through Df.fire_, with window
+// [id] (0: none), and with its own budget so one slow call does not stop the
+// next one
+static void call_handle(Script *s, WrenHandle *fn, uint32_t id) {
+	if (!s->fire)
+		return;
 	calls_running++;
 	wrenSetBudget(s->vm, CALL_BUDGET, MAX_FRAMES);
 	// a runtime error drops the slot stack (wren 0.4.0)
-	wrenEnsureSlots(s->vm, 1);
-	wrenSetSlotHandle(s->vm, 0, fn);
-	wrenCall(s->vm, s->call);
+	wrenEnsureSlots(s->vm, 3);
+	wrenSetSlotHandle(s->vm, 0, s->df);
+	wrenSetSlotHandle(s->vm, 1, fn);
+	if (id)
+		wrenSetSlotDouble(s->vm, 2, id);
+	else
+		wrenSetSlotNull(s->vm, 2);
+	wrenCall(s->vm, s->fire);
+	if (--calls_running == 0)
+		script_free(&retired);
+}
+
+// calls the handlers of [ev] in the live VM
+static void run_handlers(int ev, uint32_t id) {
+	// a handler can reload: keep calling the handlers of this VM
+	Script s = live;
+	calls_running++; // the whole loop uses this VM
+	for (int i = 0; i < s.handler_count[ev]; i++)
+		call_handle(&s, s.handlers[ev][i], id);
 	if (--calls_running == 0)
 		script_free(&retired);
 }
@@ -539,25 +691,94 @@ void script_run_event(const char *event) {
 			return;
 		reload_pending = false;
 	}
-	// a handler can reload: keep calling the handlers of this VM
-	Script s = live;
-	calls_running++; // the whole loop uses this VM
-	for (int i = 0; i < s.handler_count[ev]; i++)
-		call_handle(&s, s.handlers[ev][i]);
-	if (--calls_running == 0)
-		script_free(&retired);
+	run_handlers(ev, 0);
 }
 
 int32_t script_bind_call(const Arg *arg) {
 	if (!live.vm || arg->i < 0 || arg->i >= live.closure_count)
 		return 0;
+	Client *c = NULL;
+	if (arg->i2 == 1) // a mouse bind: the window under the pointer
+		node_at_point(server.cursor->x, server.cursor->y, NULL, &c, NULL, NULL,
+					  NULL, NULL);
+	else if (server.selected_monitor)
+		c = server.selected_monitor->sel;
 	Script s = live;
 	uint32_t generation = config_generation;
-	call_handle(&s, s.closures[arg->i]);
+	call_handle(&s, s.closures[arg->i], c ? c->id : 0);
 	// after a reload the caller's bind array is freed: 1 stops its loop, as
 	// reload_config's own 1 does (keyboard_run_keybindings reads the bind
 	// after a 0)
 	return generation != config_generation;
+}
+
+ConfigWinRule *script_window_rule(Client *c) {
+	if (!c->script_opened) {
+		c->script_opened = true; // once, even when no script runs
+		if (live.vm && live.handler_count[EV_OPEN] > 0) {
+			if (!c->id)
+				c->id = generate_client_id();
+			opening = c;
+			opening_rule = NULL;
+			run_handlers(EV_OPEN, c->id);
+			opening = NULL;
+			c->script_rule = opening_rule;
+			opening_rule = NULL;
+		}
+	}
+	if (!c->script_rule)
+		return NULL;
+	// the window_rule parser makes the rule, so each field means what it
+	// means in window_rule=
+	Config scratch;
+	memset(&scratch, 0, sizeof(scratch));
+	char key[] = "window_rule";
+	char value[1024];
+	snprintf(value, sizeof(value), "%s", c->script_rule);
+	parse_option(&scratch, key, value, 0);
+	if (scratch.window_rules_count != 1) {
+		for (int i = 0; i < scratch.window_rules_count; i++)
+			free_window_rule(&scratch.window_rules[i]);
+		free(scratch.window_rules);
+		return NULL;
+	}
+	return scratch.window_rules;
+}
+
+void script_window_rule_free(ConfigWinRule *rule) {
+	if (!rule)
+		return;
+	free_window_rule(rule);
+	free(rule);
+}
+
+static void run_focus(void *data) {
+	(void)data;
+	focus_idle = NULL;
+	uint32_t id = focus_pending;
+	focus_pending = 0;
+	if (id && live.vm && client_by_id(id)) {
+		focus_reported = id;
+		run_handlers(EV_FOCUS, id);
+	}
+}
+
+void script_window_event(const char *event, Client *c) {
+	if (!live.vm || !c)
+		return;
+	if (strcmp(event, "close") == 0) {
+		if (live.handler_count[EV_CLOSE] > 0 && c->id)
+			run_handlers(EV_CLOSE, c->id);
+	} else if (strcmp(event, "focus") == 0) {
+		// after client_focus() returns: a handler that moves the focus
+		// would re-enter it; many changes in one go fire once
+		if (live.handler_count[EV_FOCUS] == 0 || !c->id)
+			return;
+		focus_pending = c->id == focus_reported ? 0 : c->id;
+		if (!focus_idle)
+			focus_idle = wl_event_loop_add_idle(server.event_loop, run_focus,
+												NULL);
+	}
 }
 
 #endif

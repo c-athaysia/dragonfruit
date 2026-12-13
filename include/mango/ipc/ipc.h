@@ -9,6 +9,8 @@
 
 struct wlr_drag;
 
+Client *client_by_id(uint32_t id);
+
 enum ipc_watch_type {
 	IPC_WATCH_NONE = 0,
 	IPC_WATCH_MONITOR = 1 << 0,

@@ -10,8 +10,14 @@ class Df {
   // parse_option(key, value). Returns false for a bad key or value, after the
   // compositor reported it with the script line.
   foreign static option_(key, value)
-  // a dispatcher, the same names and arguments as a bind
-  foreign static dispatch_(name, args)
+  // a dispatcher, the same names and arguments as a bind, on window [id]
+  // (arg.tc) or on none (null)
+  foreign static dispatch_(name, args, id)
+  // a window: a property, a window rule field (in onOpen), the focus
+  foreign static client_(id, field)
+  foreign static rule_(id, field, value)
+  foreign static focus_(id)
+  foreign static focused_
   // keeps [fn] as a handler for [event]
   foreign static on_(event, fn)
 
@@ -24,7 +30,24 @@ class Df {
 
   static option(key, value) { option_(key, text(value)) }
 
-  static dispatch(name, args) { dispatch_(name, args.map {|v| text(v) }.join(",")) }
+  static dispatch(name, args) { dispatch(name, args, null) }
+  static dispatch(name, args, id) { dispatch_(name, args.map {|v| text(v) }.join(","), id) }
+
+  // camelCase -> snake_case: noBlur -> no_blur
+  static snake_(name) {
+    var out = ""
+    for (b in name.bytes) {
+      out = out + (b >= 65 && b <= 90 ? "_" + String.fromByte(b + 32) : String.fromByte(b))
+    }
+    return out
+  }
+
+  // every handler and bind closure is called here: a function that takes
+  // one argument gets the window (null when there is none)
+  static fire_(fn, id) {
+    if (fn.arity == 0) return fn.call()
+    return fn.call(id == null ? null : Window.new_(id))
+  }
 }
 
 // A color for any color option. Mango reads 0xRRGGBBAA.
@@ -80,7 +103,102 @@ class Env {
 // Starts programs.
 class Spawn {
   // runs [command] with sh -c
-  static run(command) { Df.dispatch_("spawn_shell", command) }
+  static run(command) { Df.dispatch_("spawn_shell", command, null) }
+}
+
+// A window. Window.onOpen {|w| ... } runs once per window, before it is shown:
+// its setters are window_rule fields (w.isFloating = true, w.width = 600) and
+// mean what they mean there. onClose and onFocus get the window too, and so
+// does a bind function that takes an argument.
+class Window {
+  construct new_(id) { _id = id }
+
+  static onOpen(fn) { Df.on_("open", fn) }
+  static onClose(fn) { Df.on_("close", fn) }
+  static onFocus(fn) { Df.on_("focus", fn) }
+
+  // the focused window, or null
+  static focused {
+    var id = Df.focused_
+    return id == null ? null : Window.new_(id)
+  }
+
+  id { _id }
+  // null once the window is closed
+  appId { Df.client_(_id, "appId") }
+  title { Df.client_(_id, "title") }
+  floating { Df.client_(_id, "floating") }
+  fullscreen { Df.client_(_id, "fullscreen") }
+  focused { Df.client_(_id, "focused") }
+  tags { Df.client_(_id, "tags") }
+  x { Df.client_(_id, "x") }
+  y { Df.client_(_id, "y") }
+  width { Df.client_(_id, "width") }
+  height { Df.client_(_id, "height") }
+
+  close() { Df.dispatch_("killclient", "", _id) }
+  focus() { Df.focus_(_id) }
+  // a dispatcher with this window as its target
+  dispatch(name) { Df.dispatch_(name, "", _id) }
+  dispatch(name, args) { Df.dispatch(name, args is List ? args : [args], _id) }
+
+  rule_(field, value) { Df.rule_(_id, field, Df.text(value)) }
+
+  // generated: setters window
+  activationBypass=(v) { rule_("activation_bypass", v) }
+  allowCsd=(v) { rule_("allow_csd", v) }
+  allowShortcutsInhibit=(v) { rule_("allow_shortcuts_inhibit", v) }
+  animationTypeClose=(v) { rule_("animation_type_close", v) }
+  animationTypeOpen=(v) { rule_("animation_type_open", v) }
+  canvasHeight=(v) { rule_("canvas_height", v) }
+  canvasWidth=(v) { rule_("canvas_width", v) }
+  confinePointer=(v) { rule_("confine_pointer", v) }
+  focusedOpacity=(v) { rule_("focused_opacity", v) }
+  forceFakeMaximize=(v) { rule_("force_fake_maximize", v) }
+  forceRender=(v) { rule_("force_render", v) }
+  forceTearing=(v) { rule_("force_tearing", v) }
+  forceTiledState=(v) { rule_("force_tiled_state", v) }
+  globalKeyBinding=(v) { rule_("global_key_binding", v) }
+  height=(v) { rule_("height", v) }
+  idleInhibitWhenFocus=(v) { rule_("idle_inhibit_when_focus", v) }
+  ignoreMaximize=(v) { rule_("ignore_maximize", v) }
+  ignoreMinimize=(v) { rule_("ignore_minimize", v) }
+  isFakeFullscreen=(v) { rule_("is_fake_fullscreen", v) }
+  isFloating=(v) { rule_("is_floating", v) }
+  isFullscreen=(v) { rule_("is_fullscreen", v) }
+  isGlobal=(v) { rule_("is_global", v) }
+  isMaximized=(v) { rule_("is_maximized", v) }
+  isNamedScratchpad=(v) { rule_("is_named_scratchpad", v) }
+  isOpenSilent=(v) { rule_("is_open_silent", v) }
+  isOverlay=(v) { rule_("is_overlay", v) }
+  isTagSilent=(v) { rule_("is_tag_silent", v) }
+  isTerm=(v) { rule_("is_term", v) }
+  isUnmanagedGlobal=(v) { rule_("is_unmanaged_global", v) }
+  monitor=(v) { rule_("monitor", v) }
+  noAnimation=(v) { rule_("no_animation", v) }
+  noBlur=(v) { rule_("no_blur", v) }
+  noBorder=(v) { rule_("no_border", v) }
+  noFadeIn=(v) { rule_("no_fade_in", v) }
+  noFadeOut=(v) { rule_("no_fade_out", v) }
+  noFocus=(v) { rule_("no_focus", v) }
+  noForceCenter=(v) { rule_("no_force_center", v) }
+  noRadius=(v) { rule_("no_radius", v) }
+  noShadow=(v) { rule_("no_shadow", v) }
+  noSizeHint=(v) { rule_("no_size_hint", v) }
+  noSwallow=(v) { rule_("no_swallow", v) }
+  offsetX=(v) { rule_("offset_x", v) }
+  offsetY=(v) { rule_("offset_y", v) }
+  scrollerProportion=(v) { rule_("scroller_proportion", v) }
+  scrollerProportionSingle=(v) { rule_("scroller_proportion_single", v) }
+  shieldWhenCapture=(v) { rule_("shield_when_capture", v) }
+  stayFocused=(v) { rule_("stay_focused", v) }
+  tags=(v) { rule_("tags", v) }
+  unfocusedOpacity=(v) { rule_("unfocused_opacity", v) }
+  vrrOnlyFullscreen=(v) { rule_("vrr_only_fullscreen", v) }
+  width=(v) { rule_("width", v) }
+  // end generated
+
+  toString { "Window %(_id) (%(appId))" }
 }
 
 // Settings: one object per group (Canvas, Border, Animation, ...), all of
@@ -116,7 +234,7 @@ class Settings {
   onReload(fn) { Df.on_("reload", fn) }
 
   // runs a dispatcher: Dragonfruit.dispatch("canvas_zoom", [0, 100])
-  dispatch(name) { Df.dispatch_(name, "") }
+  dispatch(name) { Df.dispatch_(name, "", null) }
   dispatch(name, args) { Df.dispatch(name, args is List ? args : [args]) }
 
   // a Mango key that has no setter: Dragonfruit.option("bind", "SUPER,q,killclient")
@@ -156,9 +274,19 @@ class Settings {
   }
 
   action_(action) {
-    if (action is Fn) return "wren_call,%(Df.closure_(action))"
+    // a mouse bind's function gets the window under the pointer (,1)
+    if (action is Fn) return "wren_call,%(Df.closure_(action)),%(_name == "Mouse" ? 1 : 0)"
     if (action is List) return action.map {|v| Df.text(v) }.join(",")
     return action
+  }
+
+  // Layer.rule("waybar", {"noBlur": true, "animationTypeOpen": "fade"}):
+  // a layer_rule for the layer surfaces whose namespace matches [name]
+  rule(name, fields) {
+    if (_name != "Layer") Fiber.abort("%(_name) has no rules: windows use Window.onOpen.")
+    var text = "layer_name:%(name)"
+    for (key in fields.keys) text = text + ",%(Df.snake_(key)):%(Df.text(fields[key]))"
+    Df.option("layer_rule", text)
   }
 
   // the binds made in [fn] work in key mode [name]
