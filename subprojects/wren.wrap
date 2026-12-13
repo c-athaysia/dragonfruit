@@ -8,8 +8,9 @@ patch_url = https://wrapdb.mesonbuild.com/v2/wren_0.4.0-3/get_patch
 patch_hash = 17221158f08b95f3b6c6e0ce80417d6db82d2b03b2897ac4280dc100c7826d32
 source_fallback_url = https://github.com/mesonbuild/wrapdb/releases/download/wren_0.4.0-3/wren-0.4.0.tar.gz
 wrapdb_version = 0.4.0-3
-# dragonfruit: wrenSetBudget(), so a config script cannot run forever
-diff_files = wren-budget.patch
+# dragonfruit: wrenSetBudget() so a config script cannot run forever, and
+# wrenGetCallerLocation() so errors name the script line
+diff_files = wren-dragonfruit.patch
 
 [provide]
 wren = wren_dep
