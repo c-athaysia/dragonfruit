@@ -206,6 +206,17 @@ static void set_bezier_curve(AnimationCurve *curve, double x1, double y1,
 }
 
 bool parse_option(Config *config, char *key, char *value, int line_number) {
+	// DRAGONFRUIT_TRACE_OPTIONS=1: every option as it arrives, with the bind
+	// scope and key mode, so two configs can be compared (the output of
+	// conf2wren.sh is checked this way)
+	static int trace = -1;
+	if (trace < 0) {
+		const char *e = getenv("DRAGONFRUIT_TRACE_OPTIONS");
+		trace = e && *e == '1';
+	}
+	if (trace)
+		fprintf(stderr, "OPTION %s=%s scope=%d mode=%s\n", key, value,
+				config->canvas_bind_on, config->keymode);
 	if (strcmp(key, "canvas_bind_on") == 0) {
 		if (strcmp(value, "everywhere") == 0) {
 			config->canvas_bind_on = CANVAS_BIND_EVERYWHERE;
