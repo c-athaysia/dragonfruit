@@ -284,6 +284,44 @@ class Settings {
     return action
   }
 
+  // Border.layers = [{"px": 2, "color": base, "focus": rose}, {"px": 1}]:
+  // the borders of a window, innermost first. A layer is the n-th
+  // definition of each repeated border key (docs: multiple borders). A
+  // layer that leaves out a key a later layer sets keeps the layer before's
+  // value, so the keys stay in step.
+  layers=(list) {
+    layers_(list, {"px": "border_px", "color": "border_color",
+      "focus": "focus_color", "urgent": "urgent_color",
+      "maximized": "maximized_screen_color", "scratchpad": "scratchpad_color",
+      "global": "global_color", "overlay": "overlay_color",
+      "select": "canvas_select_window_color"})
+  }
+  // the borders of the preview boxes (snap preview, select band, dragspawn)
+  previewLayers=(list) {
+    layers_(list, {"px": "canvas_preview_border_width", "color": "canvas_preview_border_color"})
+  }
+  layers_(list, keys) {
+    if (_name != "Border") Fiber.abort("%(_name) has no border layers: use Border.")
+    var used = []
+    for (layer in list) {
+      for (role in layer.keys) {
+        if (keys[role] == null) Fiber.abort("A border layer has no %(role).")
+        if (!used.contains(role)) used.add(role)
+      }
+    }
+    var last = {}
+    var n = 0
+    for (layer in list) {
+      n = n + 1
+      for (role in used) {
+        var value = layer.containsKey(role) ? layer[role] : last[role]
+        if (value == null) Fiber.abort("Border layer %(n) needs %(role): a later layer sets it.")
+        last[role] = value
+        Df.option(keys[role], value)
+      }
+    }
+  }
+
   // Layer.rule("waybar", {"noBlur": true, "animationTypeOpen": "fade"}):
   // a layer_rule for the layer surfaces whose namespace matches [name]
   rule(name, fields) {
@@ -346,6 +384,7 @@ class Settings {
   corner=(v) { set_("corner", "corner", v) }
   crossMonitor=(v) { set_("crossMonitor", "cross_monitor", v) }
   crossTag=(v) { set_("crossTag", "cross_tag", v) }
+  css=(v) { set_("css", "css", v) }
   curveClose=(v) { set_("curveClose", "curve_close", v) }
   curveFocus=(v) { set_("curveFocus", "curve_focus", v) }
   curveMove=(v) { set_("curveMove", "curve_move", v) }
@@ -435,6 +474,7 @@ class Settings {
   hideTimeout=(v) { set_("hideTimeout", "hide_timeout", v) }
   horizontalSplit=(v) { set_("horizontalSplit", "horizontal_split", v) }
   iconSize=(v) { set_("iconSize", "icon_size", v) }
+  iconTheme=(v) { set_("iconTheme", "icon_theme", v) }
   ignoreProportionSingle=(v) { set_("ignoreProportionSingle", "ignore_proportion_single", v) }
   ignoreScale=(v) { set_("ignoreScale", "ignore_scale", v) }
   inhibitIgnoreVisible=(v) { set_("inhibitIgnoreVisible", "inhibit_ignore_visible", v) }
@@ -533,6 +573,9 @@ class Settings {
   selectWindowInnerColor=(v) { set_("selectWindowInnerColor", "select_window_inner_color", v) }
   sendEventsMode=(v) { set_("sendEventsMode", "send_events_mode", v) }
   shader=(v) { set_("shader", "shader", v) }
+  shaderAsync=(v) { set_("shaderAsync", "shader_async", v) }
+  shaderCopy=(v) { set_("shaderCopy", "shader_copy", v) }
+  shaderDir=(v) { set_("shaderDir", "shader_dir", v) }
   shadowOnlyFloating=(v) { set_("shadowOnlyFloating", "shadow_only_floating", v) }
   shadows=(v) { set_("shadows", "shadows", v) }
   singleScratchpad=(v) { set_("singleScratchpad", "single_scratchpad", v) }

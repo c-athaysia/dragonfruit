@@ -278,6 +278,12 @@ void free_config(void) {
 		config.scroller_proportion_preset_count = 0;
 	}
 
+	free(config.canvas_shader_dir);
+	config.canvas_shader_dir = NULL;
+	free(config.canvas_desktop_css);
+	config.canvas_desktop_css = NULL;
+	free(config.canvas_desktop_icon_theme);
+	config.canvas_desktop_icon_theme = NULL;
 	if (config.cursor_theme) {
 		free(config.cursor_theme);
 		config.cursor_theme = NULL;

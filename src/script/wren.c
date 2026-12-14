@@ -294,6 +294,11 @@ static WrenLoadModuleResult load_module(WrenVM *vm, const char *name) {
 	return result;
 }
 
+static void abort_with(WrenVM *vm, const char *message) {
+	wrenSetSlotString(vm, 0, message);
+	wrenAbortFiber(vm, 0);
+}
+
 // Df.option_(key, value)
 static void df_option(WrenVM *vm) {
 	Run *run = run_of(vm);
@@ -303,16 +308,25 @@ static void df_option(WrenVM *vm) {
 		wrenAbortFiber(vm, 0);
 		return;
 	}
-	char key[256], value[1024];
+	char key[256];
 	snprintf(key, sizeof(key), "%s", wrenGetSlotString(vm, 1));
-	snprintf(value, sizeof(value), "%s", wrenGetSlotString(vm, 2));
+	// a value can be long (canvas_desktop_css): parse_option() cuts it up,
+	// so it gets its own copy
+	char *value = strdup(wrenGetSlotString(vm, 2));
+	char *text = value ? malloc(strlen(key) + strlen(value) + 4) : NULL;
+	if (!value || !text) {
+		free(value);
+		free(text);
+		abort_with(vm, "Out of memory for an option.");
+		return;
+	}
 
 	if (!run->loading) {
 		// nothing would apply a change to the live config
-		wrenSetSlotString(vm, 0,
-						  "Settings are set while the config loads, not in a "
-						  "handler.");
-		wrenAbortFiber(vm, 0);
+		free(value);
+		free(text);
+		abort_with(vm, "Settings are set while the config loads, not in a "
+					   "handler.");
 		return;
 	}
 	const char *module = NULL;
@@ -325,20 +339,16 @@ static void df_option(WrenVM *vm) {
 		ok = false;
 	} else if (run->config) {
 		// parse_option() cuts the value up (strtok): report the original
-		char text[1400];
-		snprintf(text, sizeof(text), "%s = %s", key, value);
+		sprintf(text, "%s = %s", key, value);
 		ok = parse_option(run->config, key, value, line);
 		if (!ok)
 			report(run, module, line, text);
 	}
+	free(value);
+	free(text);
 	if (!ok)
 		run->failed = true;
 	wrenSetSlotBool(vm, 0, ok);
-}
-
-static void abort_with(WrenVM *vm, const char *message) {
-	wrenSetSlotString(vm, 0, message);
-	wrenAbortFiber(vm, 0);
 }
 
 // the client of a window id in slot [slot], or NULL (also for a closed one)

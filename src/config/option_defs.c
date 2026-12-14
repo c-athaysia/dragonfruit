@@ -1122,6 +1122,20 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 	} else if (strcmp(key, "canvas_shader") == 0) {
 		snprintf(config->canvas_shader, sizeof(config->canvas_shader), "%s",
 				 value);
+	} else if (strcmp(key, "canvas_shader_dir") == 0) {
+		free(config->canvas_shader_dir);
+		config->canvas_shader_dir = *value ? strdup(value) : NULL;
+	} else if (strcmp(key, "canvas_shader_copy") == 0) {
+		config->canvas_shader_copy =
+			strcmp(value, "auto") == 0 ? -1 : CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_shader_async") == 0) {
+		config->canvas_shader_async = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_desktop_css") == 0) {
+		free(config->canvas_desktop_css);
+		config->canvas_desktop_css = strdup(value);
+	} else if (strcmp(key, "canvas_desktop_icon_theme") == 0) {
+		free(config->canvas_desktop_icon_theme);
+		config->canvas_desktop_icon_theme = *value ? strdup(value) : NULL;
 	} else if (strncmp(key, "canvas_preview_", 15) == 0 ||
 			   strcmp(key, "canvas_select_window_color") == 0 ||
 			   strcmp(key, "canvas_select_window_inner_color") == 0) {
@@ -2803,6 +2817,8 @@ void set_value_default() {
 	config.canvas_overview_margin = 12.0;
 	config.canvas_select_enabled = 1;
 	config.canvas_desktop_icon_size = 48;
+	config.canvas_shader_copy = -1;
+	config.canvas_shader_async = 1;
 	config.canvas_desktop_grid_snap = 0;
 	config.canvas_desktop_select_unfocus = 0;
 	config.canvas_desktop_grid_width = 0;

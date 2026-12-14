@@ -3,6 +3,7 @@
 #include "mango/common/server.h"
 #include "mango/layout/canvas.h"
 #include "mango/manage/monitor.h"
+#include "mango/script/wren.h"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -40,6 +41,13 @@ static GLuint program;
 static GLuint vbo;
 static GLint loc_pos, loc_size, loc_camera, loc_zoom;
 static bool gl_ready;
+
+// a DRAGONFRUIT_SHADER_* override: it wins over the canvas_shader_* keys of
+// a .conf config (the test stick and the harnesses use it); config.wren is
+// the whole config, so a Wren config ignores it
+static const char *shader_env(const char *name) {
+	return script_live() ? NULL : getenv(name);
+}
 
 static GLuint compile_stage(GLenum type, const char *src, const char *label) {
 	GLuint sh = glCreateShader(type);
@@ -109,8 +117,9 @@ bool shader_bg_load(const char *path) {
 	FILE *f = NULL;
 	char stockbuf[1024];
 	if (!strchr(real, '/')) {
-		const char *dirs[2] = {getenv("DRAGONFRUIT_SHADER_DIR"), SHADER_DIR};
-		for (size_t i = 0; i < 2 && !f; i++) {
+		const char *dirs[3] = {shader_env("DRAGONFRUIT_SHADER_DIR"),
+							   config.canvas_shader_dir, SHADER_DIR};
+		for (size_t i = 0; i < 3 && !f; i++) {
 			if (!dirs[i] || !*dirs[i])
 				continue;
 			snprintf(stockbuf, sizeof(stockbuf), "%s/%s.glsl", dirs[i], real);
@@ -240,9 +249,12 @@ void shader_bg_mark_dirty(void) {
 static bool use_copy(void) {
 	static int copy = -1;
 	if (copy < 0) {
-		const char *e = getenv("DRAGONFRUIT_SHADER_COPY"); // 0/1 overrides
+		const char *e = shader_env("DRAGONFRUIT_SHADER_COPY"); // 0/1 overrides
 		drmVersion *v = drmGetVersion(wlr_renderer_get_drm_fd(server.renderer));
-		copy = e && *e ? *e == '1' : v && !strcmp(v->name, "nvidia-drm");
+		copy = e && *e ? *e == '1'
+			   : config.canvas_shader_copy >= 0
+				   ? config.canvas_shader_copy
+				   : v && !strcmp(v->name, "nvidia-drm");
 		drmFreeVersion(v);
 #ifndef MANGO_SCENEFX
 		// without scenefx the renderer can be vulkan or pixman, and the
@@ -365,8 +377,8 @@ static bool ctx_es3; // the context is gles 3, the async readback needs it
 static bool async_wanted(void) {
 	static int want = -1;
 	if (want < 0) {
-		const char *e = getenv("DRAGONFRUIT_SHADER_ASYNC");
-		want = !(e && *e == '0');
+		const char *e = shader_env("DRAGONFRUIT_SHADER_ASYNC");
+		want = e && *e ? *e != '0' : config.canvas_shader_async;
 	}
 	return want;
 }
