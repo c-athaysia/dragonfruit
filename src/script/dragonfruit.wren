@@ -366,7 +366,7 @@ class Settings {
     var used = []
     for (layer in list) {
       for (role in layer.keys) {
-        if (keys[role] == null) Fiber.abort("A border layer has no %(role).")
+        if (keys[role] == null) Fiber.abort("\"%(role)\" is not a border layer key: use %(keys.keys.toList.join(", ")).")
         if (!used.contains(role)) used.add(role)
       }
     }
