@@ -36,9 +36,18 @@ extern const char wren_prelude[]; // generated from src/script/dragonfruit.wren
 #define MAX_FRAMES 1000
 #define PRELUDE "dragonfruit"
 
-enum { EV_START, EV_RELOAD, EV_OPEN, EV_CLOSE, EV_FOCUS, EV_COUNT };
-static const char *event_names[EV_COUNT] = {"start", "reload", "open", "close",
-											"focus"};
+enum {
+	EV_START,
+	EV_RELOAD,
+	EV_OPEN,
+	EV_CLOSE,
+	EV_FOCUS,
+	EV_TAG,
+	EV_MONITOR,
+	EV_COUNT
+};
+static const char *event_names[EV_COUNT] = {
+	"start", "reload", "open", "close", "focus", "tag", "monitor"};
 
 typedef struct {
 	WrenVM *vm;
@@ -46,6 +55,8 @@ typedef struct {
 	// Df.fire_(fn, window id), which passes a Window to a function that takes
 	// one
 	WrenHandle *df, *fire;
+	// Df.fireTag_(fn, tag, monitor) and Df.fireMonitor_(fn, name)
+	WrenHandle *fire_tag, *fire_monitor;
 	WrenHandle **handlers[EV_COUNT];
 	int handler_count[EV_COUNT];
 	WrenHandle **closures; // bind actions, numbered for "wren_call,<n>"
@@ -67,8 +78,8 @@ typedef struct {
 	// " name name ... ": the property names the script sets (scan_names)
 	char *used;
 	size_t used_len;
-	// the script names Window or has a function with a parameter
-	bool uses_window;
+	// the script names Window or has a function with a parameter; Monitor
+	bool uses_window, uses_monitor;
 } Run;
 
 static Script live, building;
@@ -88,6 +99,11 @@ static char *opening_rule;
 // before it, so the change is found here
 static uint32_t focus_pending, focus_reported;
 static struct wl_event_source *focus_idle;
+// the output whose Monitor.onAdd handlers run now, and the monitor_rule text
+// they set; a tag change waiting for the idle callback
+static Monitor *opening_monitor;
+static char *opening_mrule;
+static struct wl_event_source *tag_idle;
 
 static Run *run_of(WrenVM *vm) { return wrenGetUserData(vm); }
 
@@ -194,6 +210,10 @@ static void scan_names(Run *run, const char *text, int depth) {
 			 (p == text || !(isalnum((unsigned char)p[-1]) || p[-1] == '_')) &&
 			 !(isalnum((unsigned char)p[6]) || p[6] == '_')))
 			run->uses_window = true;
+		if (strncmp(p, "Monitor", 7) == 0 &&
+			(p == text || !(isalnum((unsigned char)p[-1]) || p[-1] == '_')) &&
+			!(isalnum((unsigned char)p[7]) || p[7] == '_'))
+			run->uses_monitor = true;
 		if (*p == '.' && (isalpha((unsigned char)p[1]) || p[1] == '_')) {
 			const char *start = p + 1, *end = start;
 			while (isalnum((unsigned char)*end) || *end == '_')
@@ -229,12 +249,12 @@ static void scan_names(Run *run, const char *text, int depth) {
 // the prelude with only the setter lines of the names the script uses (the
 // format of the "generated: setters" block in dragonfruit.wren)
 static char *prelude_for(Run *run) {
-	size_t size = strlen(wren_prelude) + 32; // + the empty class Window
+	size_t size = strlen(wren_prelude) + 64; // + the empty classes
 	char *out = malloc(size);
 	if (!out)
 		return NULL;
 	char *o = out;
-	bool in_setters = false, in_window = false;
+	bool in_setters = false, in_window = false, in_monitor = false;
 	for (const char *line = wren_prelude; *line;) {
 		const char *nl = strchr(line, '\n');
 		size_t len = nl ? (size_t)(nl - line + 1) : strlen(line);
@@ -246,9 +266,18 @@ static char *prelude_for(Run *run) {
 			o += sizeof(empty) - 1;
 			in_window = true;
 		}
-		if (in_window) {
+		if (!run->uses_monitor && strncmp(line, "// monitor class:", 17) == 0) {
+			// Df.fireMonitor_ names the class, so an empty one stays
+			static const char empty[] = "class Monitor {}\n";
+			memcpy(o, empty, sizeof(empty) - 1);
+			o += sizeof(empty) - 1;
+			in_monitor = true;
+		}
+		if (in_window || in_monitor) {
 			if (strncmp(line, "// end window class", 19) == 0)
 				in_window = false;
+			if (strncmp(line, "// end monitor class", 20) == 0)
+				in_monitor = false;
 			keep = false;
 		} else if (strncmp(line, "  // generated: setters", 23) == 0)
 			in_setters = true;
@@ -374,10 +403,14 @@ static void df_dispatch(WrenVM *vm) {
 	snprintf(name, sizeof(name), "%s", wrenGetSlotString(vm, 1));
 	snprintf(args, sizeof(args), "%s", wrenGetSlotString(vm, 2));
 	// in the middle of a window's map only starting programs is safe
-	if (opening && strcmp(name, "spawn") != 0 &&
+	if ((opening || opening_monitor) && strcmp(name, "spawn") != 0 &&
 		strcmp(name, "spawn_shell") != 0) {
-		abort_with(vm, "Window.onOpen sets window rules and can start "
-					   "programs; other actions go in onFocus or a bind.");
+		abort_with(vm, opening ? "Window.onOpen sets window rules and can "
+								 "start programs; other actions go in "
+								 "onFocus or a bind."
+							   : "Monitor.onAdd sets monitor settings and can "
+								 "start programs; other actions go in a "
+								 "handler such as onStart.");
 		return;
 	}
 	Client *target = NULL;
@@ -519,9 +552,9 @@ static void df_rule(WrenVM *vm) {
 
 // Df.focus_(id)
 static void df_focus(WrenVM *vm) {
-	if (opening) {
-		abort_with(vm, "Window.onOpen cannot move the focus; use onFocus or "
-					   "a bind.");
+	if (opening || opening_monitor) {
+		abort_with(vm, "Window.onOpen and Monitor.onAdd cannot move the "
+					   "focus; use onFocus or a bind.");
 		return;
 	}
 	Client *c = slot_client(vm, 1);
@@ -533,6 +566,71 @@ static void df_focus(WrenVM *vm) {
 static void df_focused(WrenVM *vm) {
 	Client *c = server.selected_monitor ? server.selected_monitor->sel : NULL;
 	c ? wrenSetSlotDouble(vm, 0, c->id) : wrenSetSlotNull(vm, 0);
+}
+
+// the output named in slot [slot], or NULL
+static Monitor *slot_monitor(WrenVM *vm, int slot) {
+	if (wrenGetSlotType(vm, slot) != WREN_TYPE_STRING)
+		return NULL;
+	const char *name = wrenGetSlotString(vm, slot);
+	if (opening_monitor && strcmp(opening_monitor->wlr_output->name, name) == 0)
+		return opening_monitor;
+	Monitor *m;
+	wl_list_for_each(m, &server.monitors, link) {
+		if (strcmp(m->wlr_output->name, name) == 0)
+			return m;
+	}
+	return NULL;
+}
+
+// Df.monitor_(name, field): a property of an output, null for a gone one
+static void df_monitor(WrenVM *vm) {
+	Monitor *m = slot_monitor(vm, 1);
+	const char *field = wrenGetSlotString(vm, 2);
+	struct wlr_output *o = m ? m->wlr_output : NULL;
+	if (!o) {
+		wrenSetSlotNull(vm, 0);
+	} else if (strcmp(field, "make") == 0 || strcmp(field, "model") == 0 ||
+			   strcmp(field, "serial") == 0) {
+		const char *v = field[0] == 'm' ? (field[1] == 'a' ? o->make : o->model)
+										: o->serial;
+		v ? wrenSetSlotString(vm, 0, v) : wrenSetSlotNull(vm, 0);
+	} else if (strcmp(field, "width") == 0) {
+		wrenSetSlotDouble(vm, 0, o->width);
+	} else if (strcmp(field, "height") == 0) {
+		wrenSetSlotDouble(vm, 0, o->height);
+	} else if (strcmp(field, "scale") == 0) {
+		wrenSetSlotDouble(vm, 0, o->scale);
+	} else if (strcmp(field, "enabled") == 0) {
+		wrenSetSlotBool(vm, 0, o->enabled);
+	} else if (strcmp(field, "tag") == 0) {
+		wrenSetSlotDouble(vm, 0, m->pertag->curtag);
+	} else {
+		abort_with(vm, "Unknown monitor property.");
+	}
+}
+
+// Df.mrule_(name, field, value): a monitor_rule field, in Monitor.onAdd only
+static void df_mrule(WrenVM *vm) {
+	Monitor *m = slot_monitor(vm, 1);
+	if (!opening_monitor || m != opening_monitor) {
+		abort_with(vm, "Monitor settings are set in Monitor.onAdd, on its "
+					   "monitor.");
+		return;
+	}
+	const char *field = wrenGetSlotString(vm, 2);
+	const char *value = wrenGetSlotString(vm, 3);
+	if (strchr(value, ',') || strchr(value, ':')) {
+		abort_with(vm, "A monitor setting cannot hold , or :.");
+		return;
+	}
+	size_t old = opening_mrule ? strlen(opening_mrule) : 0;
+	size_t add = strlen(field) + strlen(value) + 3;
+	char *grown = realloc(opening_mrule, old + add);
+	if (!grown)
+		return;
+	opening_mrule = grown;
+	snprintf(opening_mrule + old, add, "%s%s:%s", old ? "," : "", field, value);
 }
 
 static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
@@ -554,6 +652,10 @@ static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
 		return df_focus;
 	if (strcmp(signature, "focused_") == 0)
 		return df_focused;
+	if (strcmp(signature, "monitor_(_,_)") == 0)
+		return df_monitor;
+	if (strcmp(signature, "mrule_(_,_,_)") == 0)
+		return df_mrule;
 	if (strcmp(signature, "on_(_,_)") == 0)
 		return df_on;
 	if (strcmp(signature, "closure_(_)") == 0)
@@ -576,6 +678,10 @@ static void script_free(Script *s) {
 		wrenReleaseHandle(s->vm, s->df);
 	if (s->fire)
 		wrenReleaseHandle(s->vm, s->fire);
+	if (s->fire_tag)
+		wrenReleaseHandle(s->vm, s->fire_tag);
+	if (s->fire_monitor)
+		wrenReleaseHandle(s->vm, s->fire_monitor);
 	Run *run = wrenGetUserData(s->vm);
 	wrenFreeVM(s->vm);
 	free(run);
@@ -664,6 +770,15 @@ void script_commit(void) {
 		wrenGetVariable(live.vm, PRELUDE, "Df", 0);
 		live.df = wrenGetSlotHandle(live.vm, 0);
 		live.fire = wrenMakeCallHandle(live.vm, "fire_(_,_)");
+		live.fire_tag = wrenMakeCallHandle(live.vm, "fireTag_(_,_,_)");
+		live.fire_monitor = wrenMakeCallHandle(live.vm, "fireMonitor_(_,_)");
+	}
+	// a new script runs its Monitor.onAdd again for every output, when
+	// reapply_monitor_rules() asks
+	// (at the first parse in setup() the list does not exist yet)
+	if (server.monitors.next) {
+		Monitor *m;
+		wl_list_for_each(m, &server.monitors, link) m->script_added = false;
 	}
 	// the compiler's garbage would wait for the next collection
 	wrenCollectGarbage(live.vm);
@@ -678,22 +793,33 @@ bool script_live(void) { return live.vm != NULL; }
 // calls the function [fn] of the script [s] through Df.fire_, with window
 // [id] (0: none), and with its own budget so one slow call does not stop the
 // next one
-static void call_handle(Script *s, WrenHandle *fn, uint32_t id) {
-	if (!s->fire)
-		return;
+static bool call_begin(Script *s, WrenHandle *method, WrenHandle *fn,
+					   int slots) {
+	if (!method)
+		return false;
 	calls_running++;
 	wrenSetBudget(s->vm, CALL_BUDGET, MAX_FRAMES);
 	// a runtime error drops the slot stack (wren 0.4.0)
-	wrenEnsureSlots(s->vm, 3);
+	wrenEnsureSlots(s->vm, slots);
 	wrenSetSlotHandle(s->vm, 0, s->df);
 	wrenSetSlotHandle(s->vm, 1, fn);
+	return true;
+}
+
+static void call_end(Script *s, WrenHandle *method) {
+	wrenCall(s->vm, method);
+	if (--calls_running == 0)
+		script_free(&retired);
+}
+
+static void call_handle(Script *s, WrenHandle *fn, uint32_t id) {
+	if (!call_begin(s, s->fire, fn, 3))
+		return;
 	if (id)
 		wrenSetSlotDouble(s->vm, 2, id);
 	else
 		wrenSetSlotNull(s->vm, 2);
-	wrenCall(s->vm, s->fire);
-	if (--calls_running == 0)
-		script_free(&retired);
+	call_end(s, s->fire);
 }
 
 // calls the handlers of [ev] in the live VM
@@ -807,6 +933,95 @@ void script_window_event(const char *event, Client *c) {
 			focus_idle = wl_event_loop_add_idle(server.event_loop, run_focus,
 												NULL);
 	}
+}
+
+static void run_tag(void *data) {
+	(void)data;
+	tag_idle = NULL;
+	if (!live.vm)
+		return;
+	Script s = live;
+	calls_running++; // a handler can reload: keep this VM
+	Monitor *m;
+	wl_list_for_each(m, &server.monitors, link) {
+		uint32_t tag = m->pertag->curtag;
+		if (tag == m->script_tag)
+			continue;
+		m->script_tag = tag;
+		for (int i = 0; i < s.handler_count[EV_TAG]; i++) {
+			if (!call_begin(&s, s.fire_tag, s.handlers[EV_TAG][i], 4))
+				continue;
+			wrenSetSlotDouble(s.vm, 2, tag);
+			wrenSetSlotString(s.vm, 3, m->wlr_output->name);
+			call_end(&s, s.fire_tag);
+		}
+	}
+	if (--calls_running == 0)
+		script_free(&retired);
+}
+
+// the hook is in canvas(), inside an arrange: handlers run later, when the
+// compositor is idle, and fire only for a monitor whose tag changed
+void script_tag_event(Monitor *m) {
+	(void)m; // every monitor is compared when idle
+	if (!live.vm || live.handler_count[EV_TAG] == 0 || tag_idle)
+		return;
+	tag_idle = wl_event_loop_add_idle(server.event_loop, run_tag, NULL);
+}
+
+ConfigMonitorRule *script_monitor_rule(Monitor *m) {
+	if (!m->script_added) {
+		m->script_added = true; // once per output and script
+		free(m->script_rule);
+		m->script_rule = NULL;
+		if (live.vm && live.handler_count[EV_MONITOR] > 0) {
+			Script s = live;
+			opening_monitor = m;
+			opening_mrule = NULL;
+			calls_running++;
+			for (int i = 0; i < s.handler_count[EV_MONITOR]; i++) {
+				if (!call_begin(&s, s.fire_monitor,
+								s.handlers[EV_MONITOR][i], 3))
+					continue;
+				wrenSetSlotString(s.vm, 2, m->wlr_output->name);
+				call_end(&s, s.fire_monitor);
+			}
+			if (--calls_running == 0)
+				script_free(&retired);
+			opening_monitor = NULL;
+			m->script_rule = opening_mrule;
+			opening_mrule = NULL;
+		}
+	}
+	if (!m->script_rule)
+		return NULL;
+	// the monitor_rule parser makes the rule, so each field means what it
+	// means in monitor_rule=; it wants a name to match, the rule is applied
+	// without matching
+	Config scratch;
+	memset(&scratch, 0, sizeof(scratch));
+	char key[] = "monitor_rule";
+	char value[1024];
+	snprintf(value, sizeof(value), "name:%s,%s", m->wlr_output->name,
+			 m->script_rule);
+	bool ok = parse_option(&scratch, key, value, 0);
+	if (!ok || scratch.monitor_rules_count != 1) {
+		// a rule that failed its checks is filled but not counted; the
+		// parser zeroed it, so freeing it is safe
+		int filled = scratch.monitor_rules ? scratch.monitor_rules_count + !ok : 0;
+		for (int i = 0; i < filled && i < 2; i++)
+			free_monitor_rule(&scratch.monitor_rules[i]);
+		free(scratch.monitor_rules);
+		return NULL;
+	}
+	return scratch.monitor_rules;
+}
+
+void script_monitor_rule_free(ConfigMonitorRule *rule) {
+	if (!rule)
+		return;
+	free_monitor_rule(rule);
+	free(rule);
 }
 
 #endif

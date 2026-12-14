@@ -47,6 +47,15 @@ void script_window_rule_free(ConfigWinRule *rule);
 // "close" runs Window.onClose now; "focus" runs Window.onFocus when the
 // compositor is idle.
 void script_window_event(const char *event, Client *c);
+// The viewed tag of [m] may have changed (canvas_tag_camera_sync, inside an
+// arrange): when the compositor is idle, Canvas.onTag runs for each monitor
+// whose tag changed since the last report.
+void script_tag_event(Monitor *m);
+// From output creation and reapply_monitor_rules(): runs Monitor.onAdd once
+// per output and script, then returns the monitor_rule its handlers set
+// (m->script_rule), or NULL. Free it with script_monitor_rule_free().
+ConfigMonitorRule *script_monitor_rule(Monitor *m);
+void script_monitor_rule_free(ConfigMonitorRule *rule);
 
 #else
 
@@ -75,6 +84,14 @@ static inline void script_window_rule_free(ConfigWinRule *rule) { (void)rule; }
 static inline void script_window_event(const char *event, Client *c) {
 	(void)event;
 	(void)c;
+}
+static inline void script_tag_event(Monitor *m) { (void)m; }
+static inline ConfigMonitorRule *script_monitor_rule(Monitor *m) {
+	(void)m;
+	return NULL;
+}
+static inline void script_monitor_rule_free(ConfigMonitorRule *rule) {
+	(void)rule;
 }
 
 #endif

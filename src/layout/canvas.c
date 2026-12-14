@@ -1,3 +1,4 @@
+#include "mango/script/wren.h"
 #include "mango/layout/canvas.h"
 #include "mango/animation/client.h"
 #include "mango/animation/common.h"
@@ -3364,6 +3365,7 @@ void canvas_tag_camera_sync(Monitor *m) {
 		p->cam_saved[t] = true;
 	}
 	m->canvas_cam_tag = t;
+	script_tag_event(m); // config.wren Canvas.onTag, checked when idle
 	if (!m->canvas_overview)
 		canvas_bg_glide_start(m);
 	canvas_tag_cam_load(m);

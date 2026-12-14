@@ -253,8 +253,11 @@ void reapply_monitor_rules(void) {
 		ConfigMonitorRule *mr = NULL;
 		bool was_enabled = m->wlr_output->enabled;
 
+		// config.wren's Monitor.onAdd fields win, like a last rule
+		ConfigMonitorRule *script_rule = script_monitor_rule(m);
+		mr = script_rule;
 		/* Match disabled outputs too, so a rule can re-enable them. */
-		for (ji = config.monitor_rules_count - 1; ji >= 0; ji--) {
+		for (ji = config.monitor_rules_count - 1; ji >= 0 && !mr; ji--) {
 			if (monitor_matches_rule(m, &config.monitor_rules[ji])) {
 				mr = &config.monitor_rules[ji];
 				break;
@@ -271,8 +274,10 @@ void reapply_monitor_rules(void) {
 		 * adding a still-disabled output re-enters
 		 * handle_output_layout_change and crashes. */
 		if (m->pending.enabled && !m->wlr_output->enabled &&
-			!mango_scene_output_commit(m->scene_output, &m->pending))
+			!mango_scene_output_commit(m->scene_output, &m->pending)) {
+			script_monitor_rule_free(script_rule);
 			continue;
+		}
 
 		if (mr && m->wlr_output->enabled) {
 			if (mr->x == INT32_MAX && mr->y == INT32_MAX) {
@@ -308,6 +313,8 @@ void reapply_monitor_rules(void) {
 				output_state_setup_hdr(m, true, &m->pending);
 			}
 		}
+
+		script_monitor_rule_free(script_rule);
 
 		/* After scale/mode changes, force one frame so wl_output events are
 		 * sent. */

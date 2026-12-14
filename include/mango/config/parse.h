@@ -929,6 +929,7 @@ void set_default_key_bindings(Config *config);
 
 bool parse_config(void);
 void free_window_rule(ConfigWinRule *rule);
+void free_monitor_rule(ConfigMonitorRule *rule);
 // changes each time parse_config() frees the config: a bind loop that ran a
 // dispatcher must stop when it changed, its bind array is gone
 extern uint32_t config_generation;

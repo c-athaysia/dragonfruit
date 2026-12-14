@@ -18,6 +18,9 @@ class Df {
   foreign static rule_(id, field, value)
   foreign static focus_(id)
   foreign static focused_
+  // an output, by name: a property, a monitor_rule field (in onAdd)
+  foreign static monitor_(name, field)
+  foreign static mrule_(name, field, value)
   // keeps [fn] as a handler for [event]
   foreign static on_(event, fn)
 
@@ -47,6 +50,16 @@ class Df {
   static fire_(fn, id) {
     if (fn.arity == 0) return fn.call()
     return fn.call(id == null ? null : Window.new_(id))
+  }
+  // Canvas.onTag {|tag, monitor| ... }: either argument can be left out
+  static fireTag_(fn, tag, monitor) {
+    if (fn.arity == 0) return fn.call()
+    if (fn.arity == 1) return fn.call(tag)
+    return fn.call(tag, monitor)
+  }
+  static fireMonitor_(fn, name) {
+    if (fn.arity == 0) return fn.call()
+    return fn.call(Monitor.new_(name))
   }
 }
 
@@ -205,6 +218,54 @@ class Window {
 }
 // end window class
 
+// monitor class: the loader keeps the lines up to "end monitor class" only
+// for a script that names Monitor; other scripts get an empty class Monitor.
+// An output. Monitor.onAdd {|m| ... } runs when an output appears, and again
+// for every output after a reload. Its setters are monitor_rule fields
+// (m.scale = 1.5, m.x = 1920, m.width/m.height/m.refresh together) and mean
+// what they mean there; they win over the config's own monitor rules.
+class Monitor {
+  construct new_(name) { _name = name }
+
+  static onAdd(fn) { Df.on_("monitor", fn) }
+
+  name { _name }
+  // null once the output is gone
+  make { Df.monitor_(_name, "make") }
+  model { Df.monitor_(_name, "model") }
+  serial { Df.monitor_(_name, "serial") }
+  width { Df.monitor_(_name, "width") }
+  height { Df.monitor_(_name, "height") }
+  scale { Df.monitor_(_name, "scale") }
+  enabled { Df.monitor_(_name, "enabled") }
+  tag { Df.monitor_(_name, "tag") }
+
+  rule_(field, value) { Df.mrule_(_name, field, Df.text(value)) }
+
+  // generated: setters monitor
+  custom=(v) { rule_("custom", v) }
+  disable=(v) { rule_("disable", v) }
+  hdr=(v) { rule_("hdr", v) }
+  hdrForce=(v) { rule_("hdr_force", v) }
+  hdrMaxAvgLum=(v) { rule_("hdr_max_avg_lum", v) }
+  hdrMaxLum=(v) { rule_("hdr_max_lum", v) }
+  hdrMinLum=(v) { rule_("hdr_min_lum", v) }
+  height=(v) { rule_("height", v) }
+  icc=(v) { rule_("icc", v) }
+  primary=(v) { rule_("primary", v) }
+  refresh=(v) { rule_("refresh", v) }
+  rr=(v) { rule_("rr", v) }
+  scale=(v) { rule_("scale", v) }
+  vrr=(v) { rule_("vrr", v) }
+  width=(v) { rule_("width", v) }
+  x=(v) { rule_("x", v) }
+  y=(v) { rule_("y", v) }
+  // end generated
+
+  toString { "Monitor %(_name)" }
+}
+// end monitor class
+
 // Settings: one object per group (Canvas, Border, Animation, ...), all of
 // one class. A property becomes the Mango key prefix + its name in
 // snake_case (Canvas.zoomStep -> canvas_zoom_step), or the key in the
@@ -329,6 +390,13 @@ class Settings {
     var text = "layer_name:%(name)"
     for (key in fields.keys) text = text + ",%(Df.snake_(key)):%(Df.text(fields[key]))"
     Df.option("layer_rule", text)
+  }
+
+  // Canvas.onTag {|tag, monitor| ... }: the viewed tag of a monitor changed
+  // (also once at start, for the first tag)
+  onTag(fn) {
+    if (_name != "Canvas") Fiber.abort("%(_name) has no onTag: use Canvas.onTag.")
+    Df.on_("tag", fn)
   }
 
   // the binds made in [fn] work in key mode [name]

@@ -41,6 +41,16 @@ void free_window_rule(ConfigWinRule *rule) {
 	}
 }
 
+void free_monitor_rule(ConfigMonitorRule *rule) {
+	free((void *)rule->name);
+	free((void *)rule->make);
+	free((void *)rule->model);
+	free((void *)rule->serial);
+	free((void *)rule->icc);
+	rule->name = rule->make = rule->model = rule->serial = NULL;
+	rule->icc = NULL;
+}
+
 void free_config(void) {
 	border_colors_free(&config);
 	// Frees memory.
@@ -192,18 +202,8 @@ void free_config(void) {
 
 	// Frees monitor_rules.
 	if (config.monitor_rules) {
-		for (int32_t i = 0; i < config.monitor_rules_count; i++) {
-			if (config.monitor_rules[i].name)
-				free((void *)config.monitor_rules[i].name);
-			if (config.monitor_rules[i].make)
-				free((void *)config.monitor_rules[i].make);
-			if (config.monitor_rules[i].model)
-				free((void *)config.monitor_rules[i].model);
-			if (config.monitor_rules[i].serial)
-				free((void *)config.monitor_rules[i].serial);
-			if (config.monitor_rules[i].icc)
-				free((void *)config.monitor_rules[i].icc);
-		}
+		for (int32_t i = 0; i < config.monitor_rules_count; i++)
+			free_monitor_rule(&config.monitor_rules[i]);
 		free(config.monitor_rules);
 		config.monitor_rules = NULL;
 		config.monitor_rules_count = 0;
