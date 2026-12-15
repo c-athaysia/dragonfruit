@@ -2431,12 +2431,28 @@ bool canvas_resize_begin(Client *c, double x, double y, uint32_t edge,
 	rsz.edge = edge;
 	rsz.mode = mode;
 	rsz.active = true;
+	// the rest of a selection resizes with it, like the bind edits do
+	Client *o = NULL;
+	wl_list_for_each(o, &server.clients, link) {
+		o->canvas_rsz_follow = o != c && c->canvas_selected &&
+							   o->canvas_selected && o->mon == c->mon &&
+							   VISIBLEON(o, c->mon) && !o->isfloating &&
+							   canvas_editable(o);
+		o->canvas_rsz_from.x = o->canvas_geom.x;
+		o->canvas_rsz_from.y = o->canvas_geom.y;
+		o->canvas_rsz_from.width = o->canvas_geom.width;
+		o->canvas_rsz_from.height = o->canvas_geom.height;
+	}
 	return true;
 }
 
 bool canvas_resize_active(void) { return rsz.active; }
 
-void canvas_resize_end(void) { rsz.active = false; }
+void canvas_resize_end(void) {
+	rsz.active = false;
+	Client *o = NULL;
+	wl_list_for_each(o, &server.clients, link) o->canvas_rsz_follow = false;
+}
 
 // c at x,y with size w,h in canvas units, shown at once like a drag frame
 static void canvas_resize_place(Client *c, double x, double y, double w,
@@ -2469,10 +2485,12 @@ void canvas_resize_motion(Client *c, double x, double y) {
 	bool hy = rsz.edge & (WLR_EDGE_TOP | WLR_EDGE_BOTTOM);
 	double ax = rsz.edge & WLR_EDGE_LEFT ? 1.0 : hx ? 0.0 : 0.5;
 	double ay = rsz.edge & WLR_EDGE_TOP ? 1.0 : hy ? 0.0 : 0.5;
-	if (rsz.mode == CANVAS_RESIZE_ASPECT) {
+	bool aspect = rsz.mode == CANVAS_RESIZE_ASPECT;
+	double s = 1.0;
+	if (aspect) {
 		// one factor for both axes: the one the pointer moved more
 		double sx = w / rsz.w, sy = h / rsz.h;
-		double s = !hy || (hx && fabs(sx - 1.0) >= fabs(sy - 1.0)) ? sx : sy;
+		s = !hy || (hx && fabs(sx - 1.0) >= fabs(sy - 1.0)) ? sx : sy;
 		s = canvas_clamp_scale(c, rsz.w, rsz.h, s);
 		w = rsz.w * s, h = rsz.h * s;
 	} else {
@@ -2481,6 +2499,25 @@ void canvas_resize_motion(Client *c, double x, double y) {
 	double nx = rsz.x + (rsz.w - w) * ax;
 	double ny = rsz.y + (rsz.h - h) * ay;
 	canvas_resize_place(c, nx, ny, w, h);
+	// the selection: each window keeps its own shape and its own fixed edge,
+	// and gets the same factor (aspect) or the same size change (the others)
+	double dw = w - rsz.w, dh = h - rsz.h;
+	Client *o = NULL;
+	wl_list_for_each(o, &server.clients, link) {
+		if (!o->canvas_rsz_follow || o->mon != c->mon || !canvas_editable(o))
+			continue;
+		__typeof__(o->canvas_rsz_from) f = o->canvas_rsz_from;
+		double ow, oh;
+		if (aspect) {
+			double os = canvas_clamp_scale(o, f.width, f.height, s);
+			ow = f.width * os, oh = f.height * os;
+		} else {
+			ow = f.width + dw, oh = f.height + dh;
+			canvas_clamp_size(o, &ow, &oh);
+		}
+		canvas_resize_place(o, f.x + (f.width - ow) * ax,
+							f.y + (f.height - oh) * ay, ow, oh);
+	}
 }
 
 static void canvas_set_selected(Client *c, bool on) {

@@ -97,6 +97,11 @@ struct Client {
 	// in the multi select set - drawn in canvas_select_window_color and moves
 	// with any dragged selected window
 	bool canvas_selected;
+	// resized with a dragged selected window, from this canvas_geom
+	bool canvas_rsz_follow;
+	struct {
+		double x, y, width, height;
+	} canvas_rsz_from;
 	// cascade glide from here to canvas_geom on the monitor canvas_layout clock
 	bool canvas_layout_moving;
 	double canvas_from_x, canvas_from_y;
