@@ -58,6 +58,12 @@ enum {
 };
 int32_t canvas_move_window(const Arg *arg);
 int32_t canvas_resize_window(const Arg *arg);
+// a resize drag of a canvas window, in canvas units so a camera move during
+// it keeps the fixed edges on the canvas (pointer.c, CurResize)
+bool canvas_resize_begin(Client *c, double x, double y, uint32_t edge);
+bool canvas_resize_active(void);
+void canvas_resize_motion(Client *c, double x, double y);
+void canvas_resize_end(void);
 int32_t canvas_select_window(const Arg *arg);
 // canvas_select dispatch, the selectbox on any mousebind
 int32_t canvas_select(const Arg *arg);

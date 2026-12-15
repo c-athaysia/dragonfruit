@@ -2301,6 +2301,67 @@ int32_t canvas_resize_window(const Arg *arg) {
 	return 0;
 }
 
+// a resize drag of a canvas window works in canvas units, like the select
+// band: the camera can pan or zoom while the button is held, and the edges
+// that are not dragged must stay where they are on the canvas while the
+// dragged ones follow the pointer. canvas() ends in pointer_process_motion(),
+// so a camera move alone resizes again
+static struct {
+	bool active;
+	uint32_t edge;
+	double px, py;	   // press point, canvas units
+	double x, y, w, h; // the window at the press, canvas units
+} rsz;
+
+bool canvas_resize_begin(Client *c, double x, double y, uint32_t edge) {
+	rsz.active = false;
+	if (!c || !c->mon || !canvas_active(c->mon) || c->isfloating ||
+		!canvas_on_plane(c))
+		return false;
+	canvas_to_plane(c->mon, x, y, &rsz.px, &rsz.py);
+	rsz.x = c->canvas_geom.x, rsz.y = c->canvas_geom.y;
+	rsz.w = c->canvas_geom.width, rsz.h = c->canvas_geom.height;
+	rsz.edge = edge;
+	rsz.active = true;
+	return true;
+}
+
+bool canvas_resize_active(void) { return rsz.active; }
+
+void canvas_resize_end(void) { rsz.active = false; }
+
+// c at x,y with size w,h in canvas units, shown at once like a drag frame
+static void canvas_resize_place(Client *c, double x, double y, double w,
+								double h) {
+	c->canvas_geom.x = x, c->canvas_geom.y = y;
+	c->canvas_geom.width = w, c->canvas_geom.height = h;
+	c->iscustomsize = 1;
+	c->float_geom = canvas_rect_to_layout(c->mon, x, y, w, h);
+	resize(c, c->float_geom, (ResizeOpts){.interact = 1, .drag_edge = rsz.edge});
+}
+
+void canvas_resize_motion(Client *c, double x, double y) {
+	if (!rsz.active || !c || !c->mon)
+		return;
+	double px, py;
+	canvas_to_plane(c->mon, x, y, &px, &py);
+	double dx = px - rsz.px, dy = py - rsz.py;
+	double w = rsz.w, h = rsz.h;
+	if (rsz.edge & WLR_EDGE_RIGHT)
+		w += dx;
+	else if (rsz.edge & WLR_EDGE_LEFT)
+		w -= dx;
+	if (rsz.edge & WLR_EDGE_BOTTOM)
+		h += dy;
+	else if (rsz.edge & WLR_EDGE_TOP)
+		h -= dy;
+	canvas_clamp_size(c, &w, &h);
+	// the edges across from the dragged ones stay put
+	double nx = rsz.edge & WLR_EDGE_LEFT ? rsz.x + rsz.w - w : rsz.x;
+	double ny = rsz.edge & WLR_EDGE_TOP ? rsz.y + rsz.h - h : rsz.y;
+	canvas_resize_place(c, nx, ny, w, h);
+}
+
 static void canvas_set_selected(Client *c, bool on) {
 	if (c->canvas_selected == on)
 		return;
