@@ -1162,6 +1162,8 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 			}
 			server.grab_offset_x = grab_x;
 			server.grab_offset_y = grab_y;
+			// a canvas window resizes in canvas units from here on
+			canvas_resize_begin(gc, grab_x, grab_y, resize_edge);
 
 			wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
 								   resize_cursor_name(resize_edge, true));
@@ -1203,8 +1205,11 @@ void pointer_end_grab_client(bool follow_pointer) {
 
 	/* motion resizes once per frame, so the last few events of a fast drag
 	 * can be skipped - apply the final pointer position before snapping */
-	if (resizing && moved && (gc->isfloating || canvas_active(gc->mon)))
+	if (resizing && moved && canvas_resize_active())
+		canvas_resize_motion(gc, server.cursor->x, server.cursor->y);
+	else if (resizing && moved && (gc->isfloating || canvas_active(gc->mon)))
 		pointer_resize_floating_window(gc, server.cursor->x, server.cursor->y);
+	canvas_resize_end();
 
 	server.cursor_mode = CurNormal;
 	/* Clear the pointer focus, this way if the cursor is over a surface
@@ -1507,10 +1512,16 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 			Monitor *m = server.grab_client->mon;
 			if (m && m->last_resize_frame != m->frame_serial) {
 				m->last_resize_frame = m->frame_serial;
-				pointer_resize_floating_window(
-					server.grab_client, server.cursor->x, server.cursor->y);
-				canvas_commit_box(server.grab_client,
-								  server.grab_client->float_geom);
+				if (canvas_resize_active()) {
+					canvas_resize_motion(server.grab_client, server.cursor->x,
+										 server.cursor->y);
+				} else {
+					pointer_resize_floating_window(server.grab_client,
+												   server.cursor->x,
+												   server.cursor->y);
+					canvas_commit_box(server.grab_client,
+									  server.grab_client->float_geom);
+				}
 				// snap highlight for what this resize will do on release
 				canvas_drop_preview(server.grab_client);
 			}
