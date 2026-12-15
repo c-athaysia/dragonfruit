@@ -2234,27 +2234,37 @@ static void canvas_clamp_size(Client *c, double *w, double *h) {
 		*h = fmin(*h, maxh);
 }
 
-static void canvas_edit_one(Client *c, double dx, double dy, double dw,
-							double dh) {
+// one keyboard edit: move by dx,dy, then change the size by dw,dh. ax and ay
+// say which part of the window stays put while it changes size: 0 the
+// left/top edge, 1 the right/bottom edge, 0.5 the middle
+struct canvas_edit {
+	double dx, dy, dw, dh;
+	double ax, ay;
+};
+
+static void canvas_edit_one(Client *c, const struct canvas_edit *e) {
 	if (c->isfloating) {
 		// not on the plane, so screen pixels
 		struct wlr_box b = c->geom;
-		double w = b.width + dw, h = b.height + dh;
+		double w = b.width + e->dw, h = b.height + e->dh;
 		canvas_clamp_size(c, &w, &h);
-		b.x += (int32_t)dx, b.y += (int32_t)dy;
+		b.x += (int32_t)lround(e->dx + (b.width - w) * e->ax);
+		b.y += (int32_t)lround(e->dy + (b.height - h) * e->ay);
 		b.width = (int32_t)w, b.height = (int32_t)h;
 		c->iscustomsize = 1;
 		c->float_geom = b;
 		resize(c, b, (ResizeOpts){.interact = 0});
 		return;
 	}
-	c->canvas_geom.x += dx;
-	c->canvas_geom.y += dy;
+	c->canvas_geom.x += e->dx;
+	c->canvas_geom.y += e->dy;
 	c->canvas_layout_moving = false;
-	if (dw != 0.0 || dh != 0.0) {
-		double w = c->canvas_geom.width + dw;
-		double h = c->canvas_geom.height + dh;
+	if (e->dw != 0.0 || e->dh != 0.0) {
+		double w = c->canvas_geom.width + e->dw;
+		double h = c->canvas_geom.height + e->dh;
 		canvas_clamp_size(c, &w, &h);
+		c->canvas_geom.x += (c->canvas_geom.width - w) * e->ax;
+		c->canvas_geom.y += (c->canvas_geom.height - h) * e->ay;
 		c->canvas_geom.width = w;
 		c->canvas_geom.height = h;
 		c->canvas_resize_pending = true;
@@ -2263,8 +2273,7 @@ static void canvas_edit_one(Client *c, double dx, double dy, double dw,
 }
 
 // a client named over ipc, else by arg->ui the selection or the focused window
-static void canvas_edit(const Arg *arg, double dx, double dy, double dw,
-						double dh) {
+static void canvas_edit(const Arg *arg, const struct canvas_edit *e) {
 	Monitor *m = arg->tc ? arg->tc->mon : server.selected_monitor;
 	if (!m || !canvas_active(m) || m->canvas_overview ||
 		workspace_overview_is_active())
@@ -2276,7 +2285,7 @@ static void canvas_edit(const Arg *arg, double dx, double dy, double dw,
 			if (c->mon != m || !c->canvas_selected || !VISIBLEON(c, m) ||
 				!canvas_editable(c))
 				continue;
-			canvas_edit_one(c, dx, dy, dw, dh);
+			canvas_edit_one(c, e);
 			done = true;
 		}
 		if (!done && arg->ui == CANVAS_TARGET_SELECTED)
@@ -2286,18 +2295,41 @@ static void canvas_edit(const Arg *arg, double dx, double dy, double dw,
 		Client *c = arg->tc ? arg->tc : m->sel;
 		if (!canvas_editable(c))
 			return;
-		canvas_edit_one(c, dx, dy, dw, dh);
+		canvas_edit_one(c, e);
 	}
 	arrange(m, false, false);
 }
 
 int32_t canvas_move_window(const Arg *arg) {
-	canvas_edit(arg, arg->i, arg->i2, 0.0, 0.0);
+	canvas_edit(arg, &(struct canvas_edit){.dx = arg->i, .dy = arg->i2});
 	return 0;
 }
 
 int32_t canvas_resize_window(const Arg *arg) {
-	canvas_edit(arg, 0.0, 0.0, arg->i, arg->i2);
+	canvas_edit(arg, &(struct canvas_edit){.dw = arg->i, .dh = arg->i2});
+	return 0;
+}
+
+// canvas_resize_edge,<left|right|up|down>,<px>: that side moves out by px
+// (in by a negative px) and the side across from it stays
+int32_t canvas_resize_edge(const Arg *arg) {
+	double px = arg->i;
+	struct canvas_edit e = {0};
+	switch (arg->i2) {
+	case CANVAS_SIDE_LEFT:
+		e.dw = px, e.ax = 1.0;
+		break;
+	case CANVAS_SIDE_RIGHT:
+		e.dw = px;
+		break;
+	case CANVAS_SIDE_UP:
+		e.dh = px, e.ay = 1.0;
+		break;
+	default:
+		e.dh = px;
+		break;
+	}
+	canvas_edit(arg, &e);
 	return 0;
 }
 
@@ -2309,11 +2341,51 @@ int32_t canvas_resize_window(const Arg *arg) {
 static struct {
 	bool active;
 	uint32_t edge;
+	int mode;		   // enum canvas_resize_mode
 	double px, py;	   // press point, canvas units
 	double x, y, w, h; // the window at the press, canvas units
 } rsz;
 
-bool canvas_resize_begin(Client *c, double x, double y, uint32_t edge) {
+// the mode of the next resize grab, set by canvas_resize_drag and taken once
+// by pointer_begin_move_resize, so a later moveresize never inherits it
+static int rsz_next = CANVAS_RESIZE_FREE;
+
+int canvas_resize_take_mode(void) {
+	int mode = rsz_next;
+	rsz_next = CANVAS_RESIZE_FREE;
+	return mode;
+}
+
+uint32_t canvas_resize_mode_edges(int mode) {
+	switch (mode) {
+	case CANVAS_RESIZE_HORIZONTAL:
+		return WLR_EDGE_LEFT | WLR_EDGE_RIGHT;
+	case CANVAS_RESIZE_VERTICAL:
+		return WLR_EDGE_TOP | WLR_EDGE_BOTTOM;
+	default:
+		return WLR_EDGE_LEFT | WLR_EDGE_RIGHT | WLR_EDGE_TOP | WLR_EDGE_BOTTOM;
+	}
+}
+
+// canvas_resize_drag,<free|horizontal|vertical>: a resize grab of the window
+// under the pointer, like moveresize,curresize, in that mode
+int32_t canvas_resize_drag(const Arg *arg) {
+	if (server.cursor_mode != CurNormal && server.cursor_mode != CurPressed)
+		return 0;
+	Client *c = NULL;
+	node_at_point(server.cursor->x, server.cursor->y, NULL, &c, NULL, NULL,
+				  NULL, NULL);
+	rsz_next = arg->i;
+	pointer_begin_move_resize(c, CurResize, server.cursor->x, server.cursor->y,
+							  0);
+	rsz_next = CANVAS_RESIZE_FREE; // taken, or no window to take it
+	return 0;
+}
+
+void canvas_resize_set_next_mode(int mode) { rsz_next = mode; }
+
+bool canvas_resize_begin(Client *c, double x, double y, uint32_t edge,
+						 int mode) {
 	rsz.active = false;
 	if (!c || !c->mon || !canvas_active(c->mon) || c->isfloating ||
 		!canvas_on_plane(c))
@@ -2322,6 +2394,7 @@ bool canvas_resize_begin(Client *c, double x, double y, uint32_t edge) {
 	rsz.x = c->canvas_geom.x, rsz.y = c->canvas_geom.y;
 	rsz.w = c->canvas_geom.width, rsz.h = c->canvas_geom.height;
 	rsz.edge = edge;
+	rsz.mode = mode;
 	rsz.active = true;
 	return true;
 }
