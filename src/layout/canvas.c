@@ -2238,17 +2238,40 @@ static void canvas_clamp_size(Client *c, double *w, double *h) {
 // one keyboard edit: move by dx,dy, then change the size by dw,dh. ax and ay
 // say which part of the window stays put while it changes size: 0 the
 // left/top edge, 1 the right/bottom edge, 0.5 the middle
+// scale > 0 sizes each window by that factor instead, keeping its shape
 struct canvas_edit {
 	double dx, dy, dw, dh;
 	double ax, ay;
+	double scale;
 };
+
+// w,h scaled by s, held to the size the client accepts: a limit on one side
+// holds the other to the same factor, so the shape stays
+static double canvas_clamp_scale(Client *c, double w, double h, double s) {
+	double cw = w * s, ch = h * s;
+	canvas_clamp_size(c, &cw, &ch);
+	double sw = cw / w, sh = ch / h;
+	return s < 1.0 ? fmax(sw, sh) : fmin(sw, sh);
+}
+
+// the new size of an edit: by dw,dh, or by the scale
+static void canvas_edit_size(Client *c, const struct canvas_edit *e, double w0,
+							 double h0, double *w, double *h) {
+	if (e->scale > 0.0) {
+		double s = canvas_clamp_scale(c, w0, h0, e->scale);
+		*w = w0 * s, *h = h0 * s;
+		return;
+	}
+	*w = w0 + e->dw, *h = h0 + e->dh;
+	canvas_clamp_size(c, w, h);
+}
 
 static void canvas_edit_one(Client *c, const struct canvas_edit *e) {
 	if (c->isfloating) {
 		// not on the plane, so screen pixels
 		struct wlr_box b = c->geom;
-		double w = b.width + e->dw, h = b.height + e->dh;
-		canvas_clamp_size(c, &w, &h);
+		double w, h;
+		canvas_edit_size(c, e, b.width, b.height, &w, &h);
 		b.x += (int32_t)lround(e->dx + (b.width - w) * e->ax);
 		b.y += (int32_t)lround(e->dy + (b.height - h) * e->ay);
 		b.width = (int32_t)w, b.height = (int32_t)h;
@@ -2260,10 +2283,10 @@ static void canvas_edit_one(Client *c, const struct canvas_edit *e) {
 	c->canvas_geom.x += e->dx;
 	c->canvas_geom.y += e->dy;
 	c->canvas_layout_moving = false;
-	if (e->dw != 0.0 || e->dh != 0.0) {
-		double w = c->canvas_geom.width + e->dw;
-		double h = c->canvas_geom.height + e->dh;
-		canvas_clamp_size(c, &w, &h);
+	if (e->dw != 0.0 || e->dh != 0.0 || e->scale > 0.0) {
+		double w, h;
+		canvas_edit_size(c, e, c->canvas_geom.width, c->canvas_geom.height, &w,
+						 &h);
 		c->canvas_geom.x += (c->canvas_geom.width - w) * e->ax;
 		c->canvas_geom.y += (c->canvas_geom.height - h) * e->ay;
 		c->canvas_geom.width = w;
@@ -2331,6 +2354,17 @@ int32_t canvas_resize_edge(const Arg *arg) {
 		break;
 	}
 	canvas_edit(arg, &e);
+	return 0;
+}
+
+// canvas_resize_aspect,<percent>: width and height by that percent about the
+// middle of each window, so the shape stays
+int32_t canvas_resize_aspect(const Arg *arg) {
+	if (arg->i <= 0)
+		return 0;
+	canvas_edit(arg, &(struct canvas_edit){.scale = arg->i / 100.0,
+										   .ax = 0.5,
+										   .ay = 0.5});
 	return 0;
 }
 
@@ -2429,10 +2463,23 @@ void canvas_resize_motion(Client *c, double x, double y) {
 		h += dy;
 	else if (rsz.edge & WLR_EDGE_TOP)
 		h -= dy;
-	canvas_clamp_size(c, &w, &h);
-	// the edges across from the dragged ones stay put
-	double nx = rsz.edge & WLR_EDGE_LEFT ? rsz.x + rsz.w - w : rsz.x;
-	double ny = rsz.edge & WLR_EDGE_TOP ? rsz.y + rsz.h - h : rsz.y;
+	// which part stays put: the edge across from a dragged one, the middle
+	// of an axis the drag does not hold (a side border in aspect mode)
+	bool hx = rsz.edge & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT);
+	bool hy = rsz.edge & (WLR_EDGE_TOP | WLR_EDGE_BOTTOM);
+	double ax = rsz.edge & WLR_EDGE_LEFT ? 1.0 : hx ? 0.0 : 0.5;
+	double ay = rsz.edge & WLR_EDGE_TOP ? 1.0 : hy ? 0.0 : 0.5;
+	if (rsz.mode == CANVAS_RESIZE_ASPECT) {
+		// one factor for both axes: the one the pointer moved more
+		double sx = w / rsz.w, sy = h / rsz.h;
+		double s = !hy || (hx && fabs(sx - 1.0) >= fabs(sy - 1.0)) ? sx : sy;
+		s = canvas_clamp_scale(c, rsz.w, rsz.h, s);
+		w = rsz.w * s, h = rsz.h * s;
+	} else {
+		canvas_clamp_size(c, &w, &h);
+	}
+	double nx = rsz.x + (rsz.w - w) * ax;
+	double ny = rsz.y + (rsz.h - h) * ay;
 	canvas_resize_place(c, nx, ny, w, h);
 }
 
