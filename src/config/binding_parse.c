@@ -926,14 +926,26 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 				(*arg).ui = target;
 			}
 		}
+	} else if (strcmp(func_name, "canvas_resize_aspect") == 0) {
+		int target =
+			!*arg_value2 || strcmp(arg_value2, "0") == 0 ? CANVAS_TARGET_AUTO
+			: strcmp(arg_value2, "focused") == 0		 ? CANVAS_TARGET_FOCUSED
+			: strcmp(arg_value2, "selected") == 0 ? CANVAS_TARGET_SELECTED
+												  : -1;
+		if (target >= 0 && atoi(arg_value) > 0) {
+			func = canvas_resize_aspect;
+			(*arg).i = atoi(arg_value); // percent
+			(*arg).ui = target;
+		}
 	} else if (strcmp(func_name, "canvas_resize_drag") == 0) {
-		static const char *const modes[] = {"free", "horizontal", "vertical"};
+		static const char *const modes[] = {"free", "horizontal", "vertical",
+											"aspect"};
 		// ui is the grab, like moveresize,curresize, for the swipe code
 		if (strcmp(arg_value, "0") == 0 || arg_value[0] == '\0') {
 			func = canvas_resize_drag;
 			(*arg).ui = CurResize;
 		}
-		for (int i = 0; i < 3; i++) {
+		for (int i = 0; i < 4; i++) {
 			if (strcmp(arg_value, modes[i]) == 0) {
 				func = canvas_resize_drag;
 				(*arg).i = i;

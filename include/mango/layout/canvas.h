@@ -64,8 +64,10 @@ enum canvas_resize_mode {
 	CANVAS_RESIZE_FREE,
 	CANVAS_RESIZE_HORIZONTAL,
 	CANVAS_RESIZE_VERTICAL,
+	CANVAS_RESIZE_ASPECT,
 };
 int32_t canvas_resize_edge(const Arg *arg);
+int32_t canvas_resize_aspect(const Arg *arg);
 int32_t canvas_resize_drag(const Arg *arg);
 // the mode of the resize grab starting now (canvas_resize_drag, a swipe bind
 // to it), taken once; and the edges that mode may move
