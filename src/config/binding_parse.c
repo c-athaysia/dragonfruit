@@ -917,6 +917,35 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 			(*arg).i2 = atoi(arg_value2);
 			(*arg).ui = target;
 		}
+	} else if (strcmp(func_name, "canvas_resize_edge") == 0) {
+		static const char *const sides[] = {"left", "right", "up", "down"};
+		int target =
+			!*arg_value3 || strcmp(arg_value3, "0") == 0 ? CANVAS_TARGET_AUTO
+			: strcmp(arg_value3, "focused") == 0		 ? CANVAS_TARGET_FOCUSED
+			: strcmp(arg_value3, "selected") == 0 ? CANVAS_TARGET_SELECTED
+												  : -1;
+		for (int i = 0; i < 4 && target >= 0; i++) {
+			if (strcmp(arg_value, sides[i]) == 0) {
+				func = canvas_resize_edge;
+				(*arg).i2 = i;
+				(*arg).i = atoi(arg_value2);
+				(*arg).ui = target;
+			}
+		}
+	} else if (strcmp(func_name, "canvas_resize_drag") == 0) {
+		static const char *const modes[] = {"free", "horizontal", "vertical"};
+		// ui is the grab, like moveresize,curresize, for the swipe code
+		if (strcmp(arg_value, "0") == 0 || arg_value[0] == '\0') {
+			func = canvas_resize_drag;
+			(*arg).ui = CurResize;
+		}
+		for (int i = 0; i < 3; i++) {
+			if (strcmp(arg_value, modes[i]) == 0) {
+				func = canvas_resize_drag;
+				(*arg).i = i;
+				(*arg).ui = CurResize;
+			}
+		}
 	} else if (strcmp(func_name, "canvas_select_window") == 0) {
 		static const char *const modes[] = {"toggle", "add", "remove", "only",
 											"none"};

@@ -58,9 +58,24 @@ enum {
 };
 int32_t canvas_move_window(const Arg *arg);
 int32_t canvas_resize_window(const Arg *arg);
+// canvas_resize_edge's sides, canvas_resize_drag's modes
+enum { CANVAS_SIDE_LEFT, CANVAS_SIDE_RIGHT, CANVAS_SIDE_UP, CANVAS_SIDE_DOWN };
+enum canvas_resize_mode {
+	CANVAS_RESIZE_FREE,
+	CANVAS_RESIZE_HORIZONTAL,
+	CANVAS_RESIZE_VERTICAL,
+};
+int32_t canvas_resize_edge(const Arg *arg);
+int32_t canvas_resize_drag(const Arg *arg);
+// the mode of the resize grab starting now (canvas_resize_drag, a swipe bind
+// to it), taken once; and the edges that mode may move
+void canvas_resize_set_next_mode(int mode);
+int canvas_resize_take_mode(void);
+uint32_t canvas_resize_mode_edges(int mode);
 // a resize drag of a canvas window, in canvas units so a camera move during
 // it keeps the fixed edges on the canvas (pointer.c, CurResize)
-bool canvas_resize_begin(Client *c, double x, double y, uint32_t edge);
+bool canvas_resize_begin(Client *c, double x, double y, uint32_t edge,
+						 int mode);
 bool canvas_resize_active(void);
 void canvas_resize_motion(Client *c, double x, double y);
 void canvas_resize_end(void);

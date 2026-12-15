@@ -1126,6 +1126,8 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 		// without this resize_edge and grab_offset never get set and drag
 		// does nothing
 		if (gc->isfloating || canvas_active(gc->mon)) {
+			// canvas_resize_drag's mode limits the edges a drag may move
+			int resize_mode = canvas_resize_take_mode();
 			uint32_t resize_edge = edge;
 			if (resize_edge == 0) {
 				int32_t corner = config.drag_corner;
@@ -1138,6 +1140,7 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 				resize_edge = (corner & 1) ? WLR_EDGE_RIGHT : WLR_EDGE_LEFT;
 				resize_edge |= (corner & 2) ? WLR_EDGE_BOTTOM : WLR_EDGE_TOP;
 			}
+			resize_edge &= canvas_resize_mode_edges(resize_mode);
 			server.resize_edge = resize_edge;
 
 			int32_t grab_x = (int32_t)round(x);
@@ -1163,7 +1166,7 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 			server.grab_offset_x = grab_x;
 			server.grab_offset_y = grab_y;
 			// a canvas window resizes in canvas units from here on
-			canvas_resize_begin(gc, grab_x, grab_y, resize_edge);
+			canvas_resize_begin(gc, grab_x, grab_y, resize_edge, resize_mode);
 
 			wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
 								   resize_cursor_name(resize_edge, true));

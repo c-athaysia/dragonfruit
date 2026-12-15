@@ -119,6 +119,8 @@ Bind these like any other dispatch.
 | `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it waits for a press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...) and leaves all other input alone, so you can pan, zoom, switch tags and click first. A click with `<button>` that draws nothing cancels. A second call replaces the pending command. For launchers and `dfmsg` |
 | `canvas_move_window` | `<dx>,<dy>[,focused\|selected]` | Move by canvas units. With no third argument it moves the selected windows, or the focused one when none is selected. `client,<id>` over `dfmsg` names one window |
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
+| `canvas_resize_edge` | `left\|right\|up\|down,<px>[,focused\|selected]` | Move one side out by `<px>` canvas units (in, for a negative number). The side across from it stays where it is, and the other direction does not change. Same targets |
+| `canvas_resize_drag` | `[free\|horizontal\|vertical]` | From a `mousebind`: resize the window under the pointer while the button is held, like `moveresize,curresize`. `horizontal` changes only the width, `vertical` only the height. Which edge moves follows `drag_corner`, and `drag_warp_cursor` puts the pointer on it |
 | `canvas_select_window` | `[toggle\|add\|remove\|only\|none]` | Change the selection with the focused window (or `client,<id>`). Default `toggle`. `none` clears it. On a `mousebind`, the clicked window is the focused one |
 | `canvas_select` | — | The selectbox, from a `mousebind`. It starts at the pointer, even over a window. It is the only bind that draws the box |
 | `canvas_desktop_select` | `only\|toggle\|add\|remove\|all\|none` | Change which [desktop icons](#desktop-icons) are selected. `only`, `toggle`, `add` and `remove` act on the icon under the pointer, so bind them with `canvas_bind_on=desktop`. Default `only` |
@@ -145,6 +147,8 @@ bind=SUPER+CTRL,Left,canvas_move_window,-50,0
 bind=SUPER+CTRL,Right,canvas_move_window,50,0
 bind=SUPER+ALT,Left,canvas_resize_window,-50,0
 bind=SUPER+ALT,Right,canvas_resize_window,50,0
+bind=SUPER+ALT+SHIFT,Left,canvas_resize_edge,left,50
+mousebind=SUPER+ALT,btn_right,canvas_resize_drag,horizontal
 bind=SUPER,v,canvas_select_window
 bind=SUPER+SHIFT,v,canvas_select_window,none
 ```

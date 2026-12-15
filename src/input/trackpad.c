@@ -61,6 +61,13 @@ bool trackpad_enabled(void) { return !config.disable_trackpad; }
 
 // modal true matches only binds in the key_mode of an open view, see
 // binding_mode_matches()
+// a bind that grabs a window while the fingers move: moveresize and
+// canvas_resize_drag. Never run one on release, or a grab starts that never
+// ends
+static bool is_window_grab(FuncType f) {
+	return f == move_resize || f == canvas_resize_drag;
+}
+
 static bool gesture_binding_matches(const GestureBinding *g, uint32_t motion,
 									uint32_t fingers, bool modal) {
 	uint32_t mods = keyboard_hard_modifiers();
@@ -84,7 +91,7 @@ static bool fire_gesture_motion(uint32_t motion, uint32_t fingers) {
 			break;
 		const GestureBinding *g = &config.gesture_bindings[ji % n];
 		if (gesture_binding_matches(g, motion, fingers, ji < n)) {
-			if (g->func == move_resize || g->func == canvas_drag)
+			if (is_window_grab(g->func) || g->func == canvas_drag)
 				continue;
 			uint32_t generation = config_generation;
 			g->func(&g->arg);
@@ -105,7 +112,7 @@ static bool gesture_has_axis_binding(uint32_t motion) {
 		// that nothing would handle still reaches the client.
 		// canvas_pinch_zoom only works from a pinch, and an alldir,2 pinch
 		// bind would otherwise take every two-finger scroll
-		if (g->func != move_resize && g->func != canvas_drag &&
+		if (!is_window_grab(g->func) && g->func != canvas_drag &&
 			g->func != canvas_pinch_zoom &&
 			(gesture_binding_matches(g, motion, 2, true) ||
 			 gesture_binding_matches(g, motion, 2, false))) {
@@ -155,7 +162,7 @@ static bool pinch_find_binding(uint32_t motion, uint32_t fingers,
 	/* First pass: binds in the key_mode of an open view. */
 	for (int32_t i = 0; i < 2 * n; i++) {
 		const GestureBinding *g = &config.gesture_bindings[i % n];
-		if (g->func == move_resize || g->func == canvas_drag)
+		if (is_window_grab(g->func) || g->func == canvas_drag)
 			continue;
 		if (gesture_binding_matches(g, motion, fingers, i < n)) {
 			if (out)
@@ -298,7 +305,7 @@ static bool swipe_layout_is_scroller(Monitor *m, bool *vertical) {
 
 static bool swipe_func_drivable(FuncType func, const Arg *arg, uint32_t motion,
 								Monitor *m) {
-	if (func == move_resize)
+	if (is_window_grab(func))
 		return true;
 
 	if (func == canvas_drag)
@@ -714,7 +721,7 @@ static bool swipe_drive_begin(uint32_t fingers) {
 	FuncType exec_func = binding->func;
 	Arg exec_arg = binding->arg;
 
-	bool drag = exec_func == move_resize;
+	bool drag = is_window_grab(exec_func);
 	if (!config.gesture_live && !drag && exec_func != canvas_drag)
 		return false;
 
@@ -758,8 +765,14 @@ static bool swipe_drive_begin(uint32_t fingers) {
 				target = under;
 		}
 
-		if (!pointer_begin_move_resize(target, exec_arg.ui, server.cursor->x,
-									   server.cursor->y, 0)) {
+		// canvas_resize_drag's mode, taken by the grab that starts here
+		if (exec_func == canvas_resize_drag)
+			canvas_resize_set_next_mode(exec_arg.i);
+		bool began = pointer_begin_move_resize(target, exec_arg.ui,
+											   server.cursor->x,
+											   server.cursor->y, 0);
+		canvas_resize_set_next_mode(CANVAS_RESIZE_FREE);
+		if (!began) {
 			swipe_drive.consumed = false;
 			swipe_drive_log_state(m, "drag: no window to move", false,
 								  sel_before);
