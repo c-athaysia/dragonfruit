@@ -131,8 +131,13 @@ class Color {
 
 // Environment variables for the session and the programs it starts.
 class Env {
-  construct new_() {}
-  [name]=(value) { Df.option("env", "%(name),%(Df.text(value))") }
+  construct new_() { _values = {} }
+  // the value this script set for [name], or null
+  [name] { _values[name] }
+  [name]=(value) {
+    _values[name] = value
+    Df.option("env", "%(name),%(Df.text(value))")
+  }
 }
 
 // Starts programs.
