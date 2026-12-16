@@ -538,6 +538,28 @@ static void df_dispatch(WrenVM *vm) {
 	free(arg.v3);
 }
 
+// Df.spawn_(command): Spawn.run. The whole command goes to sh -c: no comma
+// split and no length cut, unlike Dragonfruit.dispatch("spawn_shell", ...)
+static void df_spawn(WrenVM *vm) {
+	if (run_of(vm)->loading) {
+		abort_with(vm, "Spawn.run runs in handlers, such as onStart, not "
+					   "while the config loads.");
+		return;
+	}
+	if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING) {
+		abort_with(vm, "Spawn.run needs a text command.");
+		return;
+	}
+	Arg arg = {0};
+	arg.v = strdup(wrenGetSlotString(vm, 1));
+	if (!arg.v) {
+		abort_with(vm, "Out of memory for a command.");
+		return;
+	}
+	spawn_shell(&arg);
+	free(arg.v);
+}
+
 // Df.on_(event, fn)
 static void df_on(WrenVM *vm) {
 	Run *run = run_of(vm);
@@ -752,6 +774,8 @@ static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
 		return df_option;
 	if (strcmp(signature, "dispatch_(_,_,_)") == 0)
 		return df_dispatch;
+	if (strcmp(signature, "spawn_(_)") == 0)
+		return df_spawn;
 	if (strcmp(signature, "client_(_,_)") == 0)
 		return df_client;
 	if (strcmp(signature, "rule_(_,_,_)") == 0)

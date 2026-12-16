@@ -13,6 +13,8 @@ class Df {
   // a dispatcher, the same names and arguments as a bind, on window [id]
   // (arg.tc) or on none (null)
   foreign static dispatch_(name, args, id)
+  // runs a shell command (Spawn.run): the whole text, unsplit
+  foreign static spawn_(command)
   // a window: a property, a window rule field (in onOpen), the focus
   foreign static client_(id, field)
   foreign static rule_(id, field, value)
@@ -118,7 +120,7 @@ class Env {
 // Starts programs.
 class Spawn {
   // runs [command] with sh -c
-  static run(command) { Df.dispatch_("spawn_shell", command, null) }
+  static run(command) { Df.spawn_(command) }
 }
 
 // window class: the loader keeps the lines up to "end window class" only
