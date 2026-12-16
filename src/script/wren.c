@@ -233,12 +233,21 @@ static void add_used(Run *run, const char *name, size_t len) {
 	run->used_len = strlen(run->used);
 }
 
+// [p] is a '{' that opens a function with a parameter: {|w| or { |w| with
+// any spaces or tabs before the bar
+static bool bind_param(const char *p) {
+	const char *q = p + 1;
+	while (*q == ' ' || *q == '\t')
+		q++;
+	return *q == '|';
+}
+
 // Collects every "name" in ".name =" (not "==") of [text], then does the
 // same for the files it imports. Comments and strings can add names too:
 // that only keeps a setter that is not needed.
 static void scan_names(Run *run, const char *text, int depth) {
 	for (const char *p = text; *p; p++) {
-		if ((*p == '{' && (p[1] == '|' || (p[1] == ' ' && p[2] == '|'))) ||
+		if ((*p == '{' && bind_param(p)) ||
 			(strncmp(p, "Window", 6) == 0 &&
 			 (p == text || !(isalnum((unsigned char)p[-1]) || p[-1] == '_')) &&
 			 !(isalnum((unsigned char)p[6]) || p[6] == '_')))
