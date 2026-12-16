@@ -97,6 +97,10 @@ class Color {
 
   // channels 0-255, alpha 0-1
   construct rgba(r, g, b, a) {
+    for (n in [r, g, b]) {
+      if (n < 0 || n > 255 || n != n.floor) Fiber.abort("Color.rgba wants whole channels from 0 to 255, not %(n).")
+    }
+    if (a < 0 || a > 1) Fiber.abort("Color.rgba wants alpha from 0 to 1, not %(a).")
     _r = r
     _g = g
     _b = b
