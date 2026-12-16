@@ -94,6 +94,9 @@ static Script retired;
 // ("field:value,...") they set
 static Client *opening;
 static char *opening_rule;
+// the window whose Window.onClose handlers run now: it is half closed, so
+// only starting programs is safe
+static Client *closing;
 // a focus change waiting for the idle callback (0: none), and the window the
 // last onFocus was for: client_focus() runs often, arrange() can set sel
 // before it, so the change is found here
@@ -484,14 +487,17 @@ static void df_dispatch(WrenVM *vm) {
 	snprintf(name, sizeof(name), "%s", wrenGetSlotString(vm, 1));
 	snprintf(args, sizeof(args), "%s", wrenGetSlotString(vm, 2));
 	// in the middle of a window's map only starting programs is safe
-	if ((opening || opening_monitor) && strcmp(name, "spawn") != 0 &&
-		strcmp(name, "spawn_shell") != 0) {
+	if ((opening || opening_monitor || closing) &&
+		strcmp(name, "spawn") != 0 && strcmp(name, "spawn_shell") != 0) {
 		abort_with(vm, opening ? "Window.onOpen sets window rules and can "
 								 "start programs; other actions go in "
 								 "onFocus or a bind."
-							   : "Monitor.onAdd sets monitor settings and can "
-								 "start programs; other actions go in a "
-								 "handler such as onStart.");
+					   : opening_monitor
+						   ? "Monitor.onAdd sets monitor settings and can "
+							 "start programs; other actions go in a "
+							 "handler such as onStart."
+						   : "Window.onClose can only start programs: the "
+							 "window is closing.");
 		return;
 	}
 	Client *target = NULL;
@@ -1067,8 +1073,11 @@ void script_window_event(const char *event, Client *c) {
 	if (!live.vm || !c)
 		return;
 	if (strcmp(event, "close") == 0) {
-		if (live.handler_count[EV_CLOSE] > 0 && c->id)
+		if (live.handler_count[EV_CLOSE] > 0 && c->id) {
+			closing = c;
 			run_handlers(EV_CLOSE, c->id);
+			closing = NULL;
+		}
 	} else if (strcmp(event, "focus") == 0) {
 		// after client_focus() returns: a handler that moves the focus
 		// would re-enter it; many changes in one go fire once

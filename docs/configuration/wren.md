@@ -171,7 +171,8 @@ A handler is a function that Dragonfruit calls when something happens.
 - `Dragonfruit.onStart` runs once when the session starts.
 - `Dragonfruit.onReload` runs after each reload. It cannot start a reload itself, because that would reload without end.
 - `Window.onOpen` runs once for each new window, before the window shows.
-- `Window.onClose` and `Window.onFocus` run when a window closes or takes focus.
+- `Window.onClose` runs when a window closes. The window is already closing, so it can only start programs.
+- `Window.onFocus` runs when a window takes focus.
 - `Canvas.onTag` runs when the viewed tag of a monitor changes, and once at start.
 - `Monitor.onAdd` runs when an output appears, and again after each reload.
 
