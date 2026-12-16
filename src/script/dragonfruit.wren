@@ -61,6 +61,12 @@ class Df {
     if (fn.arity == 1) return fn.call(tag)
     return fn.call(tag, monitor)
   }
+  // a bind or handler is called with 0 or 1 argument (fire_): a function
+  // that takes more would fail only when it runs, so it fails at load
+  static check_(fn) {
+    if (fn is Fn && fn.arity > 1) Fiber.abort("A bind or handler takes 0 or 1 argument, not %(fn.arity).")
+    return fn
+  }
   static fireMonitor_(fn, name) {
     if (fn.arity == 0) return fn.call()
     return fn.call(Monitor.new_(name))
@@ -133,9 +139,9 @@ class Spawn {
 class Window {
   construct new_(id) { _id = id }
 
-  static onOpen(fn) { Df.on_("open", fn) }
-  static onClose(fn) { Df.on_("close", fn) }
-  static onFocus(fn) { Df.on_("focus", fn) }
+  static onOpen(fn) { Df.on_("open", Df.check_(fn)) }
+  static onClose(fn) { Df.on_("close", Df.check_(fn)) }
+  static onFocus(fn) { Df.on_("focus", Df.check_(fn)) }
 
   // the focused window, or null
   static focused {
@@ -231,7 +237,7 @@ class Window {
 class Monitor {
   construct new_(name) { _name = name }
 
-  static onAdd(fn) { Df.on_("monitor", fn) }
+  static onAdd(fn) { Df.on_("monitor", Df.check_(fn)) }
 
   name { _name }
   // null once the output is gone
@@ -303,9 +309,9 @@ class Settings {
   env { _env = _env || Env.new_() }
 
   // [fn] runs once, when the session starts
-  onStart(fn) { Df.on_("start", fn) }
+  onStart(fn) { Df.on_("start", Df.check_(fn)) }
   // [fn] runs after each reload of the config
-  onReload(fn) { Df.on_("reload", fn) }
+  onReload(fn) { Df.on_("reload", Df.check_(fn)) }
 
   // runs a dispatcher: Dragonfruit.dispatch("canvas_zoom", [0, 100])
   dispatch(name) { Df.dispatch_(name, "", null) }
@@ -349,7 +355,7 @@ class Settings {
 
   action_(action) {
     // a mouse bind's function gets the window under the pointer (,1)
-    if (action is Fn) return "wren_call,%(Df.closure_(action)),%(_name == "Mouse" ? 1 : 0)"
+    if (action is Fn) return "wren_call,%(Df.closure_(Df.check_(action))),%(_name == "Mouse" ? 1 : 0)"
     if (action is List) return action.map {|v| Df.text(v) }.join(",")
     return action
   }
