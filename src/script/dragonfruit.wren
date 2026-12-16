@@ -67,6 +67,14 @@ class Df {
     if (fn is Fn && fn.arity > 1) Fiber.abort("A bind or handler takes 0 or 1 argument, not %(fn.arity).")
     return fn
   }
+  // ASCII lower case: BTN_LEFT -> btn_left
+  static lower_(text) {
+    var out = ""
+    for (b in text.bytes) {
+      out = out + (b >= 65 && b <= 90 ? String.fromByte(b + 32) : String.fromByte(b))
+    }
+    return out
+  }
   static fireMonitor_(fn, name) {
     if (fn.arity == 0) return fn.call()
     return fn.call(Monitor.new_(name))
@@ -343,6 +351,7 @@ class Settings {
       var parts = combo.split("+")
       var key = parts[-1]
       var mods = parts.count > 1 ? parts[0...-1].join("+") : "NONE"
+      if (_name == "Mouse") key = Df.lower_(key)
       if (_name == "Mouse" && !key.startsWith("btn_")) key = "btn_" + key
       text = "%(mods),%(key)"
       if (_name == "Gesture") text = text + ",%(options["fingers"] || 3)"
