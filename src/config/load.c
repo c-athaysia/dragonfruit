@@ -228,8 +228,14 @@ bool parse_config_file(Config *config, const char *file_path, bool must_exist) {
 						full_path);
 			return false;
 		}
+		// binds made by the script name this file in conflict messages
+		int saved_file_index = current_file_index;
 		config_add_file_path(full_path);
-		return script_parse_file(config, full_path);
+		if (file_paths_count > 0)
+			current_file_index = file_paths_count - 1;
+		bool ok = script_parse_file(config, full_path);
+		current_file_index = saved_file_index;
+		return ok;
 	}
 
 	FILE *file = fopen(full_path, "r");
