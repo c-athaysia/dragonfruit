@@ -3316,7 +3316,7 @@ void override_config(void) {
 		CLAMP_INT(config.idleinhibit_when_fullscreen, 0, 1);
 	config.sloppyfocus = CLAMP_INT(config.sloppyfocus, 0, 1);
 	config.warpcursor = CLAMP_INT(config.warpcursor, 0, 1);
-	config.drag_corner = CLAMP_INT(config.drag_corner, 0, 4);
+	config.drag_corner = CLAMP_INT(config.drag_corner, 0, 5);
 	config.drag_warp_cursor = CLAMP_INT(config.drag_warp_cursor, 0, 1);
 	config.enable_border_resize = CLAMP_INT(config.enable_border_resize, 0, 1);
 	config.border_resize_size = CLAMP_INT(config.border_resize_size, 0, 50);

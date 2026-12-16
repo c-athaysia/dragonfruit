@@ -20,6 +20,9 @@ Dragonfruit looks for its config in this order:
 always did, and the canvas only adds keys of its own. If your Mango config
 doesn't work here as it stands, that's a bug, so please report it.
 
+One Mango key takes a new value: `drag_corner=5`. Mango reads it as `4`, the
+nearest corner.
+
 ## Canvas options
 
 | Key | Default | What it does |
@@ -35,6 +38,7 @@ doesn't work here as it stands, that's a bug, so please report it.
 | `canvas_zoom_step` | `112` | Percent per zoom notch |
 | `canvas_snap_no_overlap` | `0` | Refuse a snap that would land on top of another window |
 | `canvas_resize_snap` | `move` | What releasing a resize near a neighbour does: `move` the window to rest beside it (a window with a neighbour on the other side too, or between two neighbours, is not moved: the dragged edges snap), snap only the dragged `edge`s, or `off`. The highlight box previews it |
+| `drag_corner` | `3` | Which edges a resize drag from inside a window moves (`moveresize,curresize`, `canvas_resize_drag`, a swipe resize). As in Mango, `0` to `3` is a fixed corner (top left, top right, bottom left, bottom right) and `4` the nearest corner. Dragonfruit adds `5`: the nearest of 8 handles. The window is cut in thirds each way. A corner part moves two edges, a side part only that edge, and the middle the nearest side. A press on the border itself always moves the edge under the pointer |
 | `canvas_precompute` | `1` | Keep the finished cascade positions and the auto-placement spots computed in the background, so `canvas_cascade` and new windows apply them instantly |
 | `canvas_cluster_max_distance` | `128` | Largest empty gap (canvas units) that still connects two windows into one cluster. `snap` means only windows resting at the tiling gap |
 | `canvas_cluster_min_size` | `3` | Fewest windows that make a cluster (minimum 1). Smaller groups are loose |
@@ -116,7 +120,7 @@ Bind these like any other dispatch.
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_resize_edge` | `left\|right\|up\|down,<px>[,focused\|selected]` | Move one side out by `<px>` canvas units (in, for a negative number). The side across from it stays where it is, and the other direction does not change. Same targets |
 | `canvas_resize_aspect` | `<percent>[,focused\|selected]` | Scale by `<percent>` about the middle of the window, so its shape stays: `110` grows by a tenth, `90` shrinks. The app's size limits hold both sides to the same factor. Same targets |
-| `canvas_resize_drag` | `[free\|horizontal\|vertical\|aspect]` | From a `mousebind`: resize the window under the pointer while the button is held, like `moveresize,curresize`. `horizontal` changes only the width, `vertical` only the height, `aspect` keeps the window's shape and follows whichever direction the pointer moved more. Which edge moves follows `drag_corner`, and `drag_warp_cursor` puts the pointer on it. When the window is selected, the other selected windows resize with it, as from `canvas_resize_window` and `canvas_resize_aspect`: each keeps its own matching edge, and in `aspect` mode its own shape. This is also true for `moveresize,curresize` |
+| `canvas_resize_drag` | `[free\|horizontal\|vertical\|aspect]` | From a `mousebind`: resize the window under the pointer while the button is held, like `moveresize,curresize`. `horizontal` changes only the width, `vertical` only the height, `aspect` keeps the window's shape and follows whichever direction the pointer moved more. Which edge moves follows `drag_corner` (`5` picks one of 8 handles), and `drag_warp_cursor` puts the pointer on it. `horizontal` and `vertical` keep to their axis. When the handle has no edge on that axis, they move the nearest edge on it. When the window is selected, the other selected windows resize with it, as from `canvas_resize_window` and `canvas_resize_aspect`: each keeps its own matching edge, and in `aspect` mode its own shape. This is also true for `moveresize,curresize` |
 | `canvas_select_window` | `[toggle\|add\|remove\|only\|none]` | Change the selection with the focused window (or `client,<id>`). Default `toggle`. `none` clears it. On a `mousebind`, the clicked window is the focused one |
 | `canvas_select` | — | The selectbox, from a `mousebind`. It starts at the pointer, even over a window. It is the only bind that draws the box |
 | `canvas_desktop_select` | `only\|toggle\|add\|remove\|all\|none` | Change which [desktop icons](#desktop-icons) are selected. `only`, `toggle`, `add` and `remove` act on the icon under the pointer, so bind them with `canvas_bind_on=desktop`. Default `only` |

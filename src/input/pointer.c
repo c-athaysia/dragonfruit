@@ -969,6 +969,38 @@ static uint32_t tiled_shared_edges(Client *c, uint32_t cand) {
 	return shared;
 }
 
+// the two edges of the corner of g nearest to x,y
+static uint32_t nearest_corner_edges(const struct wlr_box *g, double x,
+									 double y) {
+	return (x - g->x < g->x + g->width - x ? WLR_EDGE_LEFT : WLR_EDGE_RIGHT) |
+		   (y - g->y < g->y + g->height - y ? WLR_EDGE_TOP : WLR_EDGE_BOTTOM);
+}
+
+// the edges a resize from inside g at x,y moves, by drag_corner: 0-3 a fixed
+// corner, 4 the nearest corner, 5 the nearest of 8 handles. For 5 the window
+// is cut in thirds each way: a corner cell moves two edges, a side cell one,
+// and the middle cell the nearest side
+static uint32_t drag_corner_edges(const struct wlr_box *g, double x, double y) {
+	int32_t corner = config.drag_corner;
+	if (corner == 4)
+		return nearest_corner_edges(g, x, y);
+	if (corner == 5) {
+		double u = g->width > 0 ? 2.0 * (x - g->x) / g->width - 1.0 : 0.0;
+		double v = g->height > 0 ? 2.0 * (y - g->y) / g->height - 1.0 : 0.0;
+		uint32_t edges = 0;
+		if (fabs(u) > 1.0 / 3.0)
+			edges |= u < 0 ? WLR_EDGE_LEFT : WLR_EDGE_RIGHT;
+		if (fabs(v) > 1.0 / 3.0)
+			edges |= v < 0 ? WLR_EDGE_TOP : WLR_EDGE_BOTTOM;
+		if (!edges)
+			edges = fabs(u) >= fabs(v) ? (u < 0 ? WLR_EDGE_LEFT : WLR_EDGE_RIGHT)
+									   : (v < 0 ? WLR_EDGE_TOP : WLR_EDGE_BOTTOM);
+		return edges;
+	}
+	return ((corner & 1) ? WLR_EDGE_RIGHT : WLR_EDGE_LEFT) |
+		   ((corner & 2) ? WLR_EDGE_BOTTOM : WLR_EDGE_TOP);
+}
+
 static uint32_t client_resize_edge_at(Client *c, struct wlr_surface *surface,
 									  double x, double y) {
 	if (!c || !c->scene || !c->scene->node.enabled)
@@ -1129,18 +1161,14 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 			// canvas_resize_drag's mode limits the edges a drag may move
 			int resize_mode = canvas_resize_take_mode();
 			uint32_t resize_edge = edge;
-			if (resize_edge == 0) {
-				int32_t corner = config.drag_corner;
-				if (corner == 4)
-					corner =
-						(x - gc->geom.x < gc->geom.x + gc->geom.width - x ? 0
-																		  : 1) +
-						(y - gc->geom.y < gc->geom.y + gc->geom.height - y ? 0
-																		   : 2);
-				resize_edge = (corner & 1) ? WLR_EDGE_RIGHT : WLR_EDGE_LEFT;
-				resize_edge |= (corner & 2) ? WLR_EDGE_BOTTOM : WLR_EDGE_TOP;
-			}
-			resize_edge &= canvas_resize_mode_edges(resize_mode);
+			if (resize_edge == 0)
+				resize_edge = drag_corner_edges(&gc->geom, x, y);
+			// an axis lock keeps the picked side of its own axis, or the
+			// nearest one when the pick (a side handle) has none
+			uint32_t lock = canvas_resize_mode_edges(resize_mode);
+			if (!(resize_edge & lock))
+				resize_edge = nearest_corner_edges(&gc->geom, x, y);
+			resize_edge &= lock;
 			server.resize_edge = resize_edge;
 
 			int32_t grab_x = (int32_t)round(x);
