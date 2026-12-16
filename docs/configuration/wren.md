@@ -259,6 +259,10 @@ Dragonfruit shows each error on the error bar with the file and line number wher
 
 A bad value or an unknown key reports its line, and the rest of the script still runs. A reload that does not compile keeps the config that is running. A runtime error in a bind or a handler shows its line, and the compositor keeps running.
 
+A script that does not compile applies none of its lines. At the first start there is no running config to keep, so only the default VT switch binds work. Check a new or edited file with `-p` before you log in with it.
+
+A name that is missing from the `import "dragonfruit" for ...` line gives `Variable is used but not defined`. When the name comes from the `dragonfruit` module, the error says so. Add the name to the import line.
+
 To check a file without starting the compositor, run:
 
 ```bash

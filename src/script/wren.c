@@ -127,12 +127,37 @@ static void report(Run *run, const char *module, int line, const char *message) 
 	run->failed = true;
 }
 
+// "Error at 'Blur': Variable is used but not defined." for a name the prelude
+// has: the script lacks it in its import line, so say that
+static bool prelude_hint(const char *message, char *out, size_t size) {
+	const char *head = "Error at '", *tail = "': Variable is used but not defined.";
+	if (strncmp(message, head, strlen(head)) != 0)
+		return false;
+	const char *name = message + strlen(head);
+	const char *end = strstr(name, tail);
+	int len = end ? (int)(end - name) : 0;
+	if (len <= 0 || len > 64)
+		return false;
+	char var[80], cls[80];
+	snprintf(var, sizeof(var), "\nvar %.*s =", len, name);
+	snprintf(cls, sizeof(cls), "\nclass %.*s ", len, name);
+	if (!strstr(wren_prelude, var) && !strstr(wren_prelude, cls))
+		return false;
+	snprintf(out, size,
+			 "%s %.*s comes from the prelude: add it to the line "
+			 "import \"dragonfruit\" for ...",
+			 message, len, name);
+	return true;
+}
+
 static void on_error(WrenVM *vm, WrenErrorType type, const char *module,
 					 int line, const char *message) {
 	Run *run = run_of(vm);
+	char hint[512];
 	switch (type) {
 	case WREN_ERROR_COMPILE:
-		report(run, module, line, message);
+		report(run, module, line,
+			   prelude_hint(message, hint, sizeof(hint)) ? hint : message);
 		break;
 	case WREN_ERROR_RUNTIME:
 		snprintf(run->runtime_error, sizeof(run->runtime_error), "%s",
