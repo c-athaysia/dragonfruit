@@ -686,9 +686,9 @@ static void df_rule(WrenVM *vm) {
 
 // Df.focus_(id)
 static void df_focus(WrenVM *vm) {
-	if (opening || opening_monitor) {
-		abort_with(vm, "Window.onOpen and Monitor.onAdd cannot move the "
-					   "focus; use onFocus or a bind.");
+	if (opening || opening_monitor || closing) {
+		abort_with(vm, "Window.onOpen, Window.onClose and Monitor.onAdd "
+					   "cannot move the focus; use onFocus or a bind.");
 		return;
 	}
 	Client *c = slot_client(vm, 1);
