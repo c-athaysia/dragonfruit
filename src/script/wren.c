@@ -281,13 +281,38 @@ static void scan_names(Run *run, const char *text, int depth) {
 
 // the prelude with only the setter lines of the names the script uses (the
 // format of the "generated: setters" block in dragonfruit.wren)
+// a stub setter for each name the script assigns (.name =) that no class in
+// the prelude has: a typo such as Canvas.zoomStepp reports its line and the
+// script goes on, as a bad key does in a .conf, instead of stopping it
+static char *add_stubs(Run *run, char *o) {
+	for (const char *w = run->used; w && *w;) {
+		while (*w == ' ')
+			w++;
+		size_t n = strcspn(w, " ");
+		char pat[160];
+		if (n > 0 && n < 120) {
+			snprintf(pat, sizeof(pat), "\n  %.*s=(", (int)n, w);
+			if (!strstr(wren_prelude, pat))
+				o += sprintf(o,
+							 "  %.*s=(v) { Df.warn_(\"%%(_name) has no "
+							 "setting %.*s.\") }\n",
+							 (int)n, w, (int)n, w);
+		}
+		w += n;
+	}
+	return o;
+}
+
 static char *prelude_for(Run *run) {
-	size_t size = strlen(wren_prelude) + 64; // + the empty classes
+	// + the empty classes, + a stub of at most 64 + 2 * 120 bytes per name
+	size_t used = run->used ? strlen(run->used) : 0;
+	size_t size = strlen(wren_prelude) + 64 + used / 2 * 310;
 	char *out = malloc(size);
 	if (!out)
 		return NULL;
 	char *o = out;
-	bool in_setters = false, in_window = false, in_monitor = false;
+	bool in_setters = false, in_settings = false, in_window = false,
+		 in_monitor = false;
 	for (const char *line = wren_prelude; *line;) {
 		const char *nl = strchr(line, '\n');
 		size_t len = nl ? (size_t)(nl - line + 1) : strlen(line);
@@ -312,10 +337,15 @@ static char *prelude_for(Run *run) {
 			if (strncmp(line, "// end monitor class", 20) == 0)
 				in_monitor = false;
 			keep = false;
-		} else if (strncmp(line, "  // generated: setters", 23) == 0)
+		} else if (strncmp(line, "  // generated: setters", 23) == 0) {
 			in_setters = true;
-		else if (in_setters && strncmp(line, "  // end generated", 18) == 0)
-			in_setters = false;
+			// the block of Settings, not "setters window" or "monitor"
+			in_settings = strncmp(line, "  // generated: setters\n", 24) == 0;
+		} else if (in_setters && strncmp(line, "  // end generated", 18) == 0) {
+			if (in_settings)
+				o = add_stubs(run, o);
+			in_setters = in_settings = false;
+		}
 		else if (in_setters) {
 			const char *eq = memchr(line, '=', len);
 			char word[128];

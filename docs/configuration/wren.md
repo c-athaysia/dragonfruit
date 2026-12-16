@@ -261,7 +261,7 @@ A change to an imported file reloads the config, as a change to `config.wren` do
 
 Dragonfruit shows each error on the error bar with the file and line number where it happened.
 
-A bad value or an unknown key reports its line, and the rest of the script still runs. A reload that does not compile keeps the config that is running. A runtime error in a bind or a handler shows its line, and the compositor keeps running.
+A bad value or an unknown key reports its line, and the rest of the script still runs. A misspelled setting, such as `Canvas.zoomStepp = 120`, counts as an unknown key. Two other mistakes stop the script at their line: an unknown name such as `Canvass`, which does not compile, and a call to a method that does not exist. A reload that does not compile keeps the config that is running. A runtime error in a bind or a handler shows its line, and the compositor keeps running.
 
 A script that does not compile applies none of its lines. At the first start there is no running config to keep, so only the default VT switch binds work. Check a new or edited file with `-p` before you log in with it.
 
