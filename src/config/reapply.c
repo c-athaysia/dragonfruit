@@ -253,7 +253,8 @@ void reapply_monitor_rules(void) {
 		ConfigMonitorRule *mr = NULL;
 		bool was_enabled = m->wlr_output->enabled;
 
-		// config.wren's Monitor.onAdd fields win, like a last rule
+		// config.wren's Monitor.onAdd fields replace the config's monitor rules
+		// for this output (no merge): the loop below does not run
 		ConfigMonitorRule *script_rule = script_monitor_rule(m);
 		mr = script_rule;
 		/* Match disabled outputs too, so a rule can re-enable them. */

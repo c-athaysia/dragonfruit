@@ -178,7 +178,7 @@ A handler is a function that Dragonfruit calls when something happens.
 
 Inside `Window.onOpen` and `Monitor.onAdd`, you can only set properties, read properties, and start programs.
 
-The window setters use the same names and values as `window_rule` fields. `w.isFloating = true` sets `is_floating:1`. The monitor setters work the same way for `monitor_rule` fields.
+The window setters use the same names and values as `window_rule` fields. `w.isFloating = true` sets `is_floating:1`. The monitor setters work the same way for `monitor_rule` fields. A `Monitor.onAdd` setter does not merge with the config's `monitor_rule` for that output. The script's rule replaces that rule for the output.
 
 ```wren
 import "dragonfruit" for Dragonfruit, Window, Monitor, Layer, Canvas, Spawn
@@ -276,7 +276,7 @@ dragonfruit -p -c ~/.config/dragonfruit/config.wren
 
 The command runs the top level of the script and prints any errors. It exits with status 0 when the file is valid.
 
-Each run has a time limit. A loop that never ends stops with `Script ran too long.`. A function that calls itself without end stops with `Call stack too deep.`.
+Each run has a step limit. A step is one loop iteration or one method call. The limit does not measure seconds. A loop that never ends stops with `Script ran too long.`. A function that calls itself without end stops with `Call stack too deep.`.
 
 ## Converting a conf file
 

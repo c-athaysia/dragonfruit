@@ -250,7 +250,8 @@ class Window {
 // An output. Monitor.onAdd {|m| ... } runs when an output appears, and again
 // for every output after a reload. Its setters are monitor_rule fields
 // (m.scale = 1.5, m.x = 1920, m.width/m.height/m.refresh together) and mean
-// what they mean there; they win over the config's own monitor rules.
+// what they mean there. For that output they replace the config's
+// monitor_rule: they do not merge with it.
 class Monitor {
   construct new_(name) { _name = name }
 
@@ -343,7 +344,7 @@ class Settings {
   //   Keys.bind("SUPER+1", ["view", 1])
   //   Keys.bind("SUPER+r", {"flags": "r"}) { ... }     flags of bind: slrpcn
   //   Mouse.bind("SUPER+left", Mouse.canvas, "canvas_select")
-  //   Gesture.bind("SUPER+left", 3) { ... }            motion and fingers
+  //   Gesture.bind("SUPER+left", {"fingers": 3}) { ... }   motion and fingers
   //   Switch.bind("fold") { ... }
   // An action is a function, a dispatcher name, or [name, args...]. Grabs
   // (moveresize, canvas_drag, canvas_select) must be bound by name: the
