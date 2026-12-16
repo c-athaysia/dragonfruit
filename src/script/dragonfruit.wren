@@ -416,9 +416,12 @@ class Settings {
 
   // the binds made in [fn] work in key mode [name]
   mode(name, fn) {
+    var outer = _mode || "default"
+    _mode = name
     Df.option("key_mode", name)
     fn.call()
-    Df.option("key_mode", "default")
+    _mode = outer
+    Df.option("key_mode", outer)
   }
 
   // bind scopes: where the pointer must be
