@@ -130,6 +130,8 @@ Keys.bind("SUPER+r", {"flags": "l"}) { Dragonfruit.dispatch("reload_config") }
 Gesture.bind("left", {"fingers": 3}) { Dragonfruit.dispatch("viewtoleft") }
 ```
 
+A reload that a script asks for, with `reload_config` or `load_config_file`, runs when the bind or handler has returned. When one call asks for more than one reload, only one runs.
+
 Mouse binds, axis binds, and switch binds take the same forms. A mouse bind can also name a scope as its third argument: `Mouse.canvas`, `Mouse.window`, or `Mouse.desktop`. The scope says where the pointer must be for the bind to work.
 
 ```wren
@@ -165,7 +167,7 @@ Keys.mode("resize") {
 A handler is a function that Dragonfruit calls when something happens.
 
 - `Dragonfruit.onStart` runs once when the session starts.
-- `Dragonfruit.onReload` runs after each reload.
+- `Dragonfruit.onReload` runs after each reload. It cannot start a reload itself, because that would reload without end.
 - `Window.onOpen` runs once for each new window, before the window shows.
 - `Window.onClose` and `Window.onFocus` run when a window closes or takes focus.
 - `Canvas.onTag` runs when the viewed tag of a monitor changes, and once at start.

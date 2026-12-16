@@ -104,6 +104,14 @@ static struct wl_event_source *focus_idle;
 static Monitor *opening_monitor;
 static char *opening_mrule;
 static struct wl_event_source *tag_idle;
+// a reload asked for by a script runs when the script call has returned:
+// the call's VM must stay alive until then, and two reloads in one call
+// would free it while it runs. Only the last request is kept
+static struct wl_event_source *reload_idle;
+static FuncType reload_func;
+static char *reload_path; // load_config_file's file
+// onReload is running: a reload from it would reload again without end
+static bool in_reload_event;
 
 static Run *run_of(WrenVM *vm) { return wrenGetUserData(vm); }
 
@@ -417,6 +425,15 @@ static Client *slot_client(WrenVM *vm, int slot) {
 
 // Df.dispatch_(name, args, window id or null): the comma separated args as
 // in a bind; a window becomes the dispatcher's target (arg.tc)
+static void run_reload(void *data) {
+	(void)data;
+	reload_idle = NULL;
+	Arg arg = {.v = reload_path};
+	reload_path = NULL;
+	reload_func(&arg);
+	free(arg.v);
+}
+
 static void df_dispatch(WrenVM *vm) {
 	Run *run = run_of(vm);
 	if (run->loading) {
@@ -457,6 +474,31 @@ static void df_dispatch(WrenVM *vm) {
 									values[2], values[3], values[4]);
 	if (!func) {
 		abort_with(vm, "Unknown dispatcher.");
+		return;
+	}
+	if (func == script_bind_call) {
+		abort_with(vm, "wren_call is for binds: call the function itself.");
+		free(arg.v);
+		free(arg.v2);
+		free(arg.v3);
+		return;
+	}
+	if (func == reload_config || func == load_config_file) {
+		if (in_reload_event) {
+			abort_with(vm, "A reload from onReload would reload again "
+						   "without end.");
+		} else {
+			reload_func = func;
+			free(reload_path);
+			reload_path = func == load_config_file && arg.v ? strdup(arg.v)
+														   : NULL;
+			if (!reload_idle)
+				reload_idle =
+					wl_event_loop_add_idle(server.event_loop, run_reload, NULL);
+		}
+		free(arg.v);
+		free(arg.v2);
+		free(arg.v3);
 		return;
 	}
 	arg.tc = target;
@@ -870,7 +912,10 @@ void script_run_event(const char *event) {
 			return;
 		reload_pending = false;
 	}
+	bool was_reload = in_reload_event;
+	in_reload_event = ev == EV_RELOAD;
 	run_handlers(ev, 0);
+	in_reload_event = was_reload;
 }
 
 int32_t script_bind_call(const Arg *arg) {
