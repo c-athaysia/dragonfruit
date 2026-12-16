@@ -75,8 +75,10 @@ Every setting is a property of a group object. The group name comes from the sta
 | `animation_duration_move` | `Animation.durationMove` |
 | `animations` | `Animation.enabled` |
 | `sloppy_focus` | `Dragonfruit.sloppyFocus` |
+| `drag_corner` | `Drag.corner` |
+| `focus_color` | `Border.focusColor` |
 
-A key with no group prefix belongs to `Dragonfruit`. A few keys do not follow the pattern, such as `animations`, so the table in the source has their exact names. Setting a property from the wrong group is an error. For example, `Canvas.durationMove` does not exist, and Dragonfruit reports it as an unknown keyword.
+A key with no group prefix belongs to `Dragonfruit`. A few keys do not follow the pattern, such as `animations` and `focus_color`, so the table in the source has their exact names. Setting a property on the wrong group is an error that names the right group, and the rest of the script still runs. For example, `Canvas.durationMove = 300` reports `Canvas has no setting durationMove: use Animation.durationMove.`
 
 ```wren
 import "dragonfruit" for Canvas, Animation, Dragonfruit

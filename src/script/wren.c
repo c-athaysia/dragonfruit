@@ -700,6 +700,17 @@ static void df_mrule(WrenVM *vm) {
 	snprintf(opening_mrule + old, add, "%s%s:%s", old ? "," : "", field, value);
 }
 
+// Df.warn_(text): an error at the script line that called the prelude; the
+// script goes on, as after a bad value
+static void df_warn(WrenVM *vm) {
+	if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING)
+		return;
+	const char *module = NULL;
+	int line = 0;
+	wrenGetCallerLocation(vm, PRELUDE, &module, &line);
+	report(run_of(vm), module, line, wrenGetSlotString(vm, 1));
+}
+
 static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
 										const char *class_name, bool is_static,
 										const char *signature) {
@@ -727,6 +738,8 @@ static WrenForeignMethodFn bind_foreign(WrenVM *vm, const char *module,
 		return df_on;
 	if (strcmp(signature, "closure_(_)") == 0)
 		return df_closure;
+	if (strcmp(signature, "warn_(_)") == 0)
+		return df_warn;
 	return NULL;
 }
 
