@@ -193,6 +193,7 @@ class Window {
   allowShortcutsInhibit=(v) { rule_("allow_shortcuts_inhibit", v) }
   animationTypeClose=(v) { rule_("animation_type_close", v) }
   animationTypeOpen=(v) { rule_("animation_type_open", v) }
+  canvasDragspawn=(v) { rule_("canvas_dragspawn", v) }
   canvasHeight=(v) { rule_("canvas_height", v) }
   canvasWidth=(v) { rule_("canvas_width", v) }
   confinePointer=(v) { rule_("confine_pointer", v) }
@@ -361,14 +362,35 @@ class Settings {
       var parts = combo.split("+")
       var key = parts[-1]
       var mods = parts.count > 1 ? parts[0...-1].join("+") : "NONE"
-      if (_name == "Mouse") key = Df.lower_(key)
-      if (_name == "Mouse" && !key.startsWith("btn_")) key = "btn_" + key
+      if (_name == "Mouse") key = button_(key)
       text = "%(mods),%(key)"
       if (_name == "Gesture") text = text + ",%(options["fingers"] || 3)"
     }
     if (_name == "Keys") kind = kind + (options["flags"] || "")
     Df.option("canvas_bind_on", options["scope"] || "everywhere")
     Df.option(kind, text + "," + action_(action))
+    Df.option("canvas_bind_on", "everywhere")
+  }
+
+  // a button name as a mousebind takes it: left, BTN_LEFT -> btn_left
+  button_(name) {
+    var key = Df.lower_(name)
+    return key.startsWith("btn_") ? key : "btn_" + key
+  }
+
+  // Mouse.chord("left+right", ["canvas_dragspawn", "foot"]): hold the first
+  // button, press the second, as in hevel (canvas_chord). Modifiers come
+  // first ("SUPER+left+right"), and a scope as for bind
+  chord(combo, action) { chord(combo, {}, action) }
+  chord(combo, options, action) {
+    if (_name != "Mouse") return Df.warn_("%(_name) has no chords: use Mouse.chord.")
+    if (options is String) options = {"scope": options}
+    var parts = combo.split("+")
+    if (parts.count < 2) return Df.warn_("A chord names two buttons, such as \"left+right\".")
+    var mods = parts.count > 2 ? parts[0...-2].join("+") : "NONE"
+    var text = "%(mods),%(button_(parts[-2])),%(button_(parts[-1]))"
+    Df.option("canvas_bind_on", options["scope"] || "everywhere")
+    Df.option("canvas_chord", text + "," + action_(action))
     Df.option("canvas_bind_on", "everywhere")
   }
 
@@ -481,6 +503,7 @@ class Settings {
   cascadeScope=(v) { set_("cascadeScope", "cascade_scope", v, "Canvas") }
   centerMasterOverspread=(v) { set_("centerMasterOverspread", "center_master_overspread", v, "Dragonfruit") }
   centerWhenSingleStack=(v) { set_("centerWhenSingleStack", "center_when_single_stack", v, "Dragonfruit") }
+  chordTimeout=(v) { set_("chordTimeout", "chord_timeout", v, "Canvas") }
   circleLayout=(v) { set_("circleLayout", "circle_layout", v, "Dragonfruit") }
   clickMethod=(v) { set_("clickMethod", "click_method", v, "Mouse Trackpad") }
   closeButtonEnable=(v) { set_("closeButtonEnable", "close_button_enable", v, "GroupBar") }

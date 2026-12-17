@@ -143,6 +143,17 @@ Mouse.bind("SUPER+left", Mouse.canvas, "canvas_select")
 Switch.bind("lid_on") { Spawn.run("loginctl lock-session") }
 ```
 
+`Mouse.chord` binds a [mouse chord](../window-management/canvas.md#mouse-chords): hold the first button, then press the second. The combo names both buttons, after any modifiers. It takes a scope and an action as `Mouse.bind` does, and `Canvas.chordTimeout` sets how long the first press waits:
+
+```wren
+import "dragonfruit" for Mouse, Canvas
+
+Canvas.chordTimeout = 250
+Mouse.chord("left+right", ["canvas_dragspawn", "foot"])
+Mouse.chord("middle+left", Mouse.window, ["moveresize", "curmove"])
+Mouse.chord("right+left") {|w| w.close() }
+```
+
 Some actions grab the pointer or the keyboard for a while, such as `moveresize`, `canvas_drag`, and `canvas_select`. Bind these by name, as a string or a list. A function block does not work for them.
 
 A bind function can take one parameter. Key binds receive the focused window, and mouse binds receive the window under the pointer. Call a method on it:
@@ -178,7 +189,7 @@ A handler is a function that Dragonfruit calls when something happens.
 
 Inside `Window.onOpen` and `Monitor.onAdd`, you can only set properties, read properties, and start programs.
 
-The window setters use the same names and values as `window_rule` fields. `w.isFloating = true` sets `is_floating:1`. The monitor setters work the same way for `monitor_rule` fields. A `Monitor.onAdd` setter does not merge with the config's `monitor_rule` for that output. The script's rule replaces that rule for the output.
+The window setters use the same names and values as `window_rule` fields. `w.isFloating = true` sets `is_floating:1`, and `w.canvasDragspawn = true` makes the window wait for a [drawn box](../window-management/canvas.md#dragspawn-by-window-rule). The monitor setters work the same way for `monitor_rule` fields. A `Monitor.onAdd` setter does not merge with the config's `monitor_rule` for that output. The script's rule replaces that rule for the output.
 
 ```wren
 import "dragonfruit" for Dragonfruit, Window, Monitor, Layer, Canvas, Spawn
