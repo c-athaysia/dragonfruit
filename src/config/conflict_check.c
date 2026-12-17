@@ -46,6 +46,7 @@ bool same_mousebind_key(const void *a, const void *b) {
 	const MouseBinding *ma = (const MouseBinding *)a;
 	const MouseBinding *mb = (const MouseBinding *)b;
 	return ma->mod == mb->mod && ma->button == mb->button &&
+		   ma->chord == mb->chord &&
 		   canvas_on_overlap(ma->canvas_on, mb->canvas_on);
 }
 

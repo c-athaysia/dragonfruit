@@ -1203,6 +1203,53 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		}
 	} else if (strcmp(key, "canvas_select_enabled") == 0) {
 		config->canvas_select_enabled = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_chord_timeout") == 0) {
+		config->canvas_chord_timeout = CLAMP_INT(atoi(value), 0, 5000);
+	} else if (strcmp(key, "canvas_chord") == 0) {
+		// canvas_chord=MODS,first,second,dispatcher,args: a mousebind on
+		// the second button while the first is held
+		char buf[1024];
+		snprintf(buf, sizeof(buf), "%s", value);
+		char *c1 = strchr(buf, ',');
+		char *c2 = c1 ? strchr(c1 + 1, ',') : NULL;
+		if (!c2) {
+			mango_error(false, WLR_ERROR,
+						"Invalid canvas_chord format, want "
+						"MODS,first,second,dispatcher: \033[1m\033[31m%s"
+						"\033[0m\n",
+						value);
+			return false;
+		}
+		*c2 = '\0';
+		char first[256];
+		snprintf(first, sizeof(first), "%s", c1 + 1);
+		trim_whitespace(first);
+		uint32_t first_button = parse_button(first);
+		if (first_button == UINT32_MAX)
+			return false;
+		// MODS, then the rest after the first button: a plain mousebind
+		*c1 = '\0';
+		char rest[2048];
+		snprintf(rest, sizeof(rest), "%s,%s", buf, c2 + 1);
+		int32_t before = config->mouse_bindings_count;
+		char mkey[] = "mousebind";
+		bool ok = parse_option(config, mkey, rest, line_number);
+		if (ok && config->mouse_bindings_count == before + 1) {
+			MouseBinding *b = &config->mouse_bindings[before];
+			if (b->button == first_button) {
+				mango_error(false, WLR_ERROR,
+							"A canvas_chord needs two different buttons: "
+							"\033[1m\033[31m%s\033[0m\n",
+							value);
+				free(b->arg.v);
+				free(b->arg.v2);
+				free(b->arg.v3);
+				config->mouse_bindings_count--;
+				return false;
+			}
+			b->chord = first_button;
+		}
+		return ok;
 	} else if (strcmp(key, "canvas_dragspawn_snap") == 0) {
 		config->canvas_dragspawn_snap = CLAMP_INT(atoi(value), 0, 1);
 	} else if (strcmp(key, "canvas_resize_snap") == 0) {
@@ -1833,6 +1880,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		rule->ismaximizescreen = -1;
 		rule->isfakefullscreen = -1;
 		rule->no_border = -1;
+		rule->canvas_dragspawn = -1;
 		rule->no_shadow = -1;
 		rule->no_radius = -1;
 		rule->no_animation = -1;
@@ -1937,6 +1985,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 					rule->canvas_width = atof(val);
 				} else if (strcmp(key, "canvas_height") == 0) {
 					rule->canvas_height = atof(val);
+				} else if (strcmp(key, "canvas_dragspawn") == 0) {
+					rule->canvas_dragspawn = atoi(val);
 				} else if (strcmp(key, "no_border") == 0) {
 					rule->no_border = atoi(val);
 				} else if (strcmp(key, "no_shadow") == 0) {
@@ -2845,6 +2895,7 @@ void set_value_default() {
 	config.canvas_select_mode = CANVAS_SELECT_INTERSECT;
 	config.canvas_select_window_color_set = false;
 	config.canvas_dragspawn_snap = 1;
+	config.canvas_chord_timeout = 250;
 	config.canvas_snap_no_overlap = 0;
 	config.canvas_resize_snap = CANVAS_RESIZE_SNAP_MOVE;
 	config.canvas_precompute = 1;

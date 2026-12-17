@@ -293,6 +293,7 @@ typedef struct {
 	float height;
 	float canvas_width;
 	float canvas_height;
+	int32_t canvas_dragspawn; // draw its box when it opens, -1 unset
 	int32_t no_focus;
 	int32_t no_fade_in;
 	int32_t no_fade_out;
@@ -463,6 +464,8 @@ typedef struct {
 	int line_number;
 	int file_index;
 	uint8_t canvas_on; // CANVAS_BIND_*
+	// canvas_chord: the button held first, 0 for a plain mousebind
+	uint32_t chord;
 } MouseBinding;
 
 typedef struct {
@@ -622,6 +625,7 @@ typedef struct {
 	// every preview box (snap preview, select band, dragspawn box)
 	canvas_box_style canvas_preview;
 	int32_t canvas_dragspawn_snap; // dragspawn box edges snap to windows
+	int32_t canvas_chord_timeout;  // ms a chord's first button is held back
 	// clusters and what acts on them
 	double canvas_cluster_distance; // canvas_cluster_max_distance
 	bool canvas_cluster_snap;		// snap - only windows at the tiling gap

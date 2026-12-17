@@ -185,6 +185,7 @@ static bool canvas_spot_free(Monitor *m, Client *skip, double x, double y,
 }
 
 static bool canvas_dragspawn_take(Client *c, Monitor *m);
+static void dragspawn_hold(Client *c, Monitor *m);
 static void canvas_clamp_size(Client *c, double *w, double *h);
 
 // above 1 is canvas units, up to 1 is a share of the usable screen at 100%.
@@ -213,6 +214,7 @@ void canvas_seed_client(Client *c, Monitor *m) {
 		return;
 	if (canvas_dragspawn_take(c, m))
 		return;
+	dragspawn_hold(c, m);
 
 	// size for a new window
 	// placeholder c->geom is the whole screen so it cant come from there
@@ -1266,6 +1268,7 @@ void mango_overview_input_barrier_end(Monitor *m) {
 // matched and opens where canvas_placement puts it
 static struct {
 	char *cmd;		 // set while armed or dragging
+	Client *client;	 // or a window_rule canvas_dragspawn window that waits
 	uint32_t button; // the button that draws the box
 	bool waits;		 // canvas_dragspawn_on, other input works until its button
 	Monitor *m;		 // set while dragging
@@ -1284,11 +1287,15 @@ static struct {
 	uint32_t ms;
 } dsp_wait[DRAGSPAWN_SLOTS];
 
+static void dragspawn_release_client(bool place);
+
 static void dragspawn_stop(void) {
 	// a waiting canvas_dragspawn_on holds no cursor mode to give back
 	bool holds = !dsp.waits || dsp.m;
 	free(dsp.cmd);
 	dsp.cmd = NULL;
+	if (dsp.client)
+		dragspawn_release_client(false); // cancelled: shown where it was put
 	dsp.m = NULL;
 	canvas_box_hide(&spawnbox);
 	if (!holds)
@@ -1425,6 +1432,65 @@ static void dragspawn_launch(void) {
 	dsp_wait[k].ms = now;
 }
 
+// a window_rule canvas_dragspawn window ends its wait: shown, focused, and
+// with [place] in the drawn box, on the monitor and tag it was drawn on
+static void dragspawn_release_client(bool place) {
+	Client *c = dsp.client;
+	dsp.client = NULL;
+	if (!c)
+		return;
+	c->canvas_dragspawn_hold = false;
+	Monitor *m = dsp.m;
+	if (place && m) {
+		uint32_t tags = m->tagset[m->seltags];
+		if (c->mon != m) {
+			client_set_monitor(c, m, tags, false);
+		} else if (!(c->tags & tags)) {
+			uint32_t old_tags = c->tags;
+			c->tags = tags;
+			canvas_client_tags_changed(c, old_tags);
+			client_reparent_group(c);
+		}
+		c->canvas_geom.x = dsp.x;
+		c->canvas_geom.y = dsp.y;
+		c->canvas_geom.width = dsp.w;
+		c->canvas_geom.height = dsp.h;
+		c->canvas_placed = true;
+		c->canvas_seeded_ms = get_now_in_ms();
+		c->canvas_resize_pending = true;
+	}
+	client_update_visibility(c);
+	client_focus(c, 1);
+	if (c->mon)
+		arrange(c->mon, false, false);
+}
+
+// window_rule canvas_dragspawn: however the window was started, it waits
+// hidden and without focus, and the next press of btn_left draws its box, as
+// for canvas_dragspawn_on. Other input works until then. It still gets its
+// usual spot, for a click that draws nothing. A pending dragspawn wins: this
+// window then opens as usual
+static void dragspawn_hold(Client *c, Monitor *m) {
+	if (c->canvas_dragspawn <= 0 || dsp.cmd || dsp.client ||
+		m->canvas_overview || workspace_overview_is_active())
+		return;
+	dsp.client = c;
+	dsp.button = BTN_LEFT;
+	dsp.waits = true;
+	c->canvas_dragspawn_hold = true;
+	if (m->sel == c)
+		client_focus(client_focus_top(m), 1);
+	client_update_visibility(c);
+}
+
+void canvas_dragspawn_forget(Client *c) {
+	if (!c || dsp.client != c)
+		return;
+	dsp.client = NULL;
+	c->canvas_dragspawn_hold = false;
+	dragspawn_stop();
+}
+
 // canvas_seed_client asks this first, true when c got a dragged box
 static bool canvas_dragspawn_take(Client *c, Monitor *m) {
 	uint32_t now = get_now_in_ms();
@@ -1458,7 +1524,7 @@ static bool canvas_dragspawn_take(Client *c, Monitor *m) {
 int32_t canvas_dragspawn(const Arg *arg) {
 	// canvas_dragspawn_on names its button and always waits for the next press
 	bool named = arg->ui != 0;
-	if (dsp.cmd) {
+	if (dsp.cmd || dsp.client) {
 		dragspawn_stop(); // the bind again cancels
 		if (!named)
 			return 0; // a named call replaces what was pending
@@ -1490,7 +1556,7 @@ int32_t canvas_dragspawn(const Arg *arg) {
 }
 
 bool canvas_dragspawn_press(uint32_t button) {
-	if (!dsp.cmd || dsp.m)
+	if ((!dsp.cmd && !dsp.client) || dsp.m)
 		return false;
 	if (dsp.waits) {
 		// anything else, or a spot with no canvas, goes on as usual
@@ -1508,8 +1574,12 @@ bool canvas_dragspawn_release(void) {
 		return false;
 	if (!dsp.m)
 		return true; // armed and still waiting for the click
-	if (dsp.w > 0.0 && dsp.h > 0.0)
-		dragspawn_launch();
+	if (dsp.w > 0.0 && dsp.h > 0.0) {
+		if (dsp.client)
+			dragspawn_release_client(true);
+		else
+			dragspawn_launch();
+	}
 	dragspawn_stop();
 	return true;
 }

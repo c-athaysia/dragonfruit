@@ -12,7 +12,7 @@
 
 ---
 
-<video src="https://codeberg.org/central-lambda-group/dragonfruit/raw/branch/dragonfruit/docs/dragonfruit.mp4" controls muted width="100%"></video>
+<video src="/attachments/e9f7b687-60cf-4808-85cf-228d283287f9" title="dragonfruit" controls muted width="100%"></video>
 
 [Watch the demo](docs/dragonfruit.mp4) - rice by [cathaysia](https://codeberg.org/cathaysia)
 
