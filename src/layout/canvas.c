@@ -1569,6 +1569,11 @@ bool canvas_dragspawn_press(uint32_t button) {
 	return true;
 }
 
+// a dragspawn waits for a press of [button] to start its box
+bool canvas_dragspawn_waits_for(uint32_t button) {
+	return (dsp.cmd || dsp.client) && !dsp.m && dsp.button == button;
+}
+
 bool canvas_dragspawn_release(void) {
 	if (server.cursor_mode != CurCanvasSpawn)
 		return false;

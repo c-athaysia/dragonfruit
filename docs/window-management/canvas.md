@@ -259,11 +259,14 @@ button:
   neither press.
 - When you release the first button in time, the app gets the press and the
   release, as a normal click.
-- When the time runs out, the app gets the press. A drag in the app then starts
-  late, by that time.
+- When the pointer moves more than 4 pixels first, the press goes on at once,
+  so a drag starts where you pressed.
+- When the time runs out, the app gets the press. A drag that holds still until
+  then starts late, by that time.
 
 A move, resize, select or dragspawn that a chord starts ends when you release
-the second button. Only buttons that start a chord, with the modifiers you hold
+the second button. A press that a waiting dragspawn takes (`canvas_dragspawn_on`
+or the [window rule](#dragspawn-by-window-rule)) does not wait. Only buttons that start a chord, with the modifiers you hold
 and where the pointer is (`canvas_bind_on`), wait. All other presses go to the
 app at once. The modifiers count at each press.
 
