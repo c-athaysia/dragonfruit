@@ -1855,6 +1855,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		rule->ismaximizescreen = -1;
 		rule->isfakefullscreen = -1;
 		rule->no_border = -1;
+		rule->canvas_dragspawn = -1;
 		rule->no_shadow = -1;
 		rule->no_radius = -1;
 		rule->no_animation = -1;
@@ -1959,6 +1960,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 					rule->canvas_width = atof(val);
 				} else if (strcmp(key, "canvas_height") == 0) {
 					rule->canvas_height = atof(val);
+				} else if (strcmp(key, "canvas_dragspawn") == 0) {
+					rule->canvas_dragspawn = atoi(val);
 				} else if (strcmp(key, "no_border") == 0) {
 					rule->no_border = atoi(val);
 				} else if (strcmp(key, "no_shadow") == 0) {

@@ -227,6 +227,10 @@ struct Client {
 	bool scratchpad_tagin;
 	bool fake_no_border;
 	int32_t no_focus;
+	// window_rule canvas_dragspawn: you draw its box when it opens
+	int32_t canvas_dragspawn;
+	// hidden and without focus until its box is drawn
+	bool canvas_dragspawn_hold;
 	int32_t no_fade_in;
 	int32_t no_fade_out;
 	int32_t no_force_center;

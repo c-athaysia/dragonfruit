@@ -116,7 +116,7 @@ Bind these like any other dispatch.
 | Dispatch | Arguments | |
 |---|---|---|
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
-| `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it waits for a press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...) and leaves all other input alone, so you can pan, zoom, switch tags and click first. A click with `<button>` that draws nothing cancels. A second call replaces the pending command. For launchers and `dfmsg` |
+| `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it waits for a press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...) and leaves all other input alone, so you can pan, zoom, switch tags and click first. A click with `<button>` that draws nothing cancels. A second call replaces the pending command. For launchers and `dfmsg`. To make an app always wait for a box without `dfmsg`, see [Dragspawn by window rule](#dragspawn-by-window-rule) |
 | `canvas_move_window` | `<dx>,<dy>[,focused\|selected]` | Move by canvas units. With no third argument it moves the selected windows, or the focused one when none is selected. `client,<id>` over `dfmsg` names one window |
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_resize_edge` | `left\|right\|up\|down,<px>[,focused\|selected]` | Move one side out by `<px>` canvas units (in, for a negative number). The side across from it stays where it is, and the other direction does not change. Same targets |
@@ -298,6 +298,29 @@ bind=SUPER,c,canvas_desktop_spawn,wl-copy -- "$*"
 `canvas_desktop_spawn` runs `sh -c <command> sh <files>`, so `"$@"` is the files
 whatever their names, and `$1` the first. It runs in the desktop folder, also
 with no file selected. Commas in the command are kept.
+
+## Dragspawn by window rule
+
+`canvas_dragspawn:1` in a `window_rule` makes every window of that app wait for
+a box, however the app was started: from a launcher, a terminal, a script or a
+server such as `footclient`. No launcher script and no `dfmsg` call are needed:
+
+```ini
+window_rule=canvas_dragspawn:1,app_id:^foot$
+```
+
+The window opens hidden and without keyboard focus. The next press of
+`btn_left` on the canvas draws its box, as `canvas_dragspawn_on` does, and the
+window shows in that box with focus. Until that press you can pan, zoom, switch
+tags and use other windows. When you draw on another tag or monitor, the window
+goes there.
+
+- A click that draws nothing, a second button during the drag, or a
+  `canvas_dragspawn` bind shows the window where `canvas_placement` puts it.
+- A window that closes before you draw ends the wait.
+- While a dragspawn waits, a new window with the rule opens as usual.
+- A window that a `canvas_dragspawn` command opened keeps the box you drew
+  first, and does not wait again.
 
 ## Dragspawn from a launcher
 

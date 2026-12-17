@@ -293,6 +293,7 @@ typedef struct {
 	float height;
 	float canvas_width;
 	float canvas_height;
+	int32_t canvas_dragspawn; // draw its box when it opens, -1 unset
 	int32_t no_focus;
 	int32_t no_fade_in;
 	int32_t no_fade_out;

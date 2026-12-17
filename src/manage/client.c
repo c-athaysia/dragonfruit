@@ -1325,7 +1325,7 @@ Client *client_focus_top(Monitor *m) {
 	}
 
 	wl_list_for_each(c, &server.focus_stack, flink) {
-		if (c->iskilling || c->isunglobal)
+		if (c->iskilling || c->isunglobal || c->canvas_dragspawn_hold)
 			continue;
 		if (VISIBLEON(c, m) && client_surface(c)->mapped)
 			return c;
@@ -1597,6 +1597,7 @@ void reset_fixed_rule_properties(Client *c) {
 	c->confine_pointer = 0;
 	c->stayfocused = 0;
 	c->no_focus = 0;
+	c->canvas_dragspawn = 0;
 	c->no_fade_in = 0;
 	c->no_fade_out = 0;
 	c->no_force_center = 0;
@@ -1631,6 +1632,7 @@ void apply_fixed_rule_properties(Client *c, const ConfigWinRule *r) {
 	APPLY_INT_PROP(c, r, no_swallow);
 	APPLY_INT_PROP(c, r, confine_pointer);
 	APPLY_INT_PROP(c, r, no_focus);
+	APPLY_INT_PROP(c, r, canvas_dragspawn);
 	APPLY_INT_PROP(c, r, no_fade_in);
 	APPLY_INT_PROP(c, r, no_fade_out);
 	APPLY_INT_PROP(c, r, no_force_center);
@@ -2295,6 +2297,7 @@ void init_client_properties(Client *c) {
 	c->focused_opacity = config.focused_opacity;
 	c->unfocused_opacity = config.unfocused_opacity;
 	c->no_focus = 0;
+	c->canvas_dragspawn = 0;
 	c->no_fade_in = 0;
 	c->no_fade_out = 0;
 	c->no_force_center = 0;
@@ -2732,6 +2735,7 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 
 	if (c->mon && c->mon->canvas_work_anchor == c)
 		c->mon->canvas_work_anchor = NULL;
+	canvas_dragspawn_forget(c);
 
 	if (c == server.grab_client) {
 		canvas_drop_preview_hide();
@@ -3111,7 +3115,7 @@ void client_focus(Client *c, int32_t lift) {
 	if (c && client_should_ignore_focus(c) && client_is_x11_popup(c))
 		return;
 
-	if (c && c->no_focus)
+	if (c && (c->no_focus || c->canvas_dragspawn_hold))
 		return;
 
 	/* Raise client in stacking order if requested */
@@ -3230,6 +3234,7 @@ void client_focus(Client *c, int32_t lift) {
 			(!VISIBLEON(server.selected_monitor->sel,
 						server.selected_monitor) ||
 			 server.selected_monitor->sel->iskilling ||
+			 server.selected_monitor->sel->canvas_dragspawn_hold ||
 			 !client_surface(server.selected_monitor->sel)->mapped)) {
 			server.selected_monitor->sel->isfocusing = false;
 			client_set_unfocused_opacity_animation(
@@ -4439,6 +4444,9 @@ bool client_should_visible(Client *c) {
 		return false;
 
 	if (c->wsov_hidden)
+		return false;
+
+	if (c->canvas_dragspawn_hold)
 		return false;
 
 	if (c->drag_card_tree)
