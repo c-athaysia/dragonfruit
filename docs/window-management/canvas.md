@@ -39,6 +39,7 @@ nearest corner.
 | `canvas_snap_no_overlap` | `0` | Refuse a snap that would land on top of another window |
 | `canvas_resize_snap` | `move` | What releasing a resize near a neighbour does: `move` the window to rest beside it (a window with a neighbour on the other side too, or between two neighbours, is not moved: the dragged edges snap), snap only the dragged `edge`s, or `off`. The highlight box previews it |
 | `drag_corner` | `3` | Which edges a resize drag from inside a window moves (`moveresize,curresize`, `canvas_resize_drag`, a swipe resize). As in Mango, `0` to `3` is a fixed corner (top left, top right, bottom left, bottom right) and `4` the nearest corner. Dragonfruit adds `5`: the nearest of 8 handles. The window is cut in thirds each way. A corner part moves two edges, a side part only that edge, and the middle the nearest side. A press on the border itself always moves the edge under the pointer |
+| `canvas_chord_timeout` | `250` | How long, in milliseconds, a press of the first button of a [mouse chord](#mouse-chords) waits for the second button before it goes to the app. `0` turns chords off. Only buttons that start a `canvas_chord` wait |
 | `canvas_precompute` | `1` | Keep the finished cascade positions and the auto-placement spots computed in the background, so `canvas_cascade` and new windows apply them instantly |
 | `canvas_cluster_max_distance` | `128` | Largest empty gap (canvas units) that still connects two windows into one cluster. `snap` means only windows resting at the tiling gap |
 | `canvas_cluster_min_size` | `3` | Fewest windows that make a cluster (minimum 1). Smaller groups are loose |
@@ -204,7 +205,7 @@ its tag go with it and keep their places relative to it.
 | `window` | a window |
 | `desktop` | a [desktop icon](#desktop-icons) (`-Dcanvas_desktop=true` builds) |
 
-It covers `bind`, `mousebind`, `axisbind` and `gesturebind`. A bar or panel is
+It covers `bind`, `mousebind`, `canvas_chord`, `axisbind` and `gesturebind`. A bar or panel is
 neither canvas nor window, and a desktop icon is neither either. A bind that does not match is skipped, so the input
 goes on to the next bind or to the app. The same input can have one `canvas`
 bind and one `window` bind:
@@ -219,6 +220,47 @@ canvas_bind_on=everywhere
 
 As with `key_mode`, set it back to `everywhere` after the group, also before a
 `source` line.
+
+## Mouse chords
+
+A mouse chord is two buttons pressed in turn: hold the first button, then
+press the second. The idea comes from the window manager hevel. A chord runs a
+dispatcher, as a `mousebind` does:
+
+```ini
+canvas_chord=MODS,first,second,dispatcher[,args]
+```
+
+These chords give hevel's commands:
+
+```ini
+# left, then right, drag: draw a box, and foot opens in it
+canvas_chord=NONE,btn_left,btn_right,canvas_dragspawn,foot
+# right, then left: close the window under the pointer
+canvas_chord=NONE,btn_right,btn_left,killclient
+# middle, then left, drag: move the window
+canvas_chord=NONE,btn_middle,btn_left,moveresize,curmove
+# middle, then right, drag: resize the window
+canvas_chord=NONE,btn_middle,btn_right,canvas_resize_drag
+# right, then middle, drag: move the canvas
+canvas_chord=NONE,btn_right,btn_middle,canvas_drag
+```
+
+A press of a button that starts a chord does not go to the app at once. It
+waits up to `canvas_chord_timeout` milliseconds (250 by default) for the second
+button:
+
+- When the second button comes in time, the chord runs, and the app gets
+  neither press.
+- When you release the first button in time, the app gets the press and the
+  release, as a normal click.
+- When the time runs out, the app gets the press. A drag in the app then starts
+  late, by that time.
+
+A move, resize, select or dragspawn that a chord starts ends when you release
+the second button. Only buttons that start a chord, with the modifiers you hold
+and where the pointer is (`canvas_bind_on`), wait. All other presses go to the
+app at once. The modifiers count at each press.
 
 ## Desktop icons
 

@@ -564,11 +564,120 @@ handle_cursor_axis(struct wl_listener *listener, void *data) {
 		event->relative_direction);
 }
 
+// the first button of the canvas_chord this press completes, 0 for a plain
+// press: pointer_run_mousebinds() then matches only the chords of it
+static uint32_t chord_first;
+
+// canvas_chord, as in hevel: a press of the first button of a chord (with
+// the held modifiers, where the pointer is) waits up to canvas_chord_timeout
+// ms. The second button of that chord in time runs the chord, and neither
+// press reaches the client. A release of the first button, or the timeout,
+// sends the press on as usual: a click, or a drag that starts late
+static struct {
+	bool pending;
+	struct wlr_pointer_button_event ev; // the held press
+	struct wl_event_source *timer;
+	uint32_t swallow; // the first button of a chord that ran: its release
+} chord;
+
+// a chord with [first] (and [second], or any second button for 0) that
+// would run now
+static bool chord_bound(uint32_t first, uint32_t second) {
+	uint32_t mods = keyboard_hard_modifiers();
+	for (int32_t i = 0; i < config.mouse_bindings_count; i++) {
+		const MouseBinding *m = &config.mouse_bindings[i];
+		if (m->chord != first || (second && m->button != second) || !m->func ||
+			CLEANMASK(mods) != CLEANMASK(m->mod) ||
+			!canvas_bind_on_matches(m->canvas_on))
+			continue;
+		if (binding_mode_matches(m->mode, m->iscommonmode, m->isdefaultmode,
+								 true) ||
+			binding_mode_matches(m->mode, m->iscommonmode, m->isdefaultmode,
+								 false))
+			return true;
+	}
+	return false;
+}
+
+static void chord_send(struct wlr_pointer_button_event *event) {
+	if (!pointer_process_button_press(event))
+		mango_seat_pointer_notify_button(server.seat, event->time_msec,
+										 event->button, event->state);
+}
+
+// the held press goes on as a plain press
+static void chord_replay(void) {
+	struct wlr_pointer_button_event ev = chord.ev;
+	chord.pending = false;
+	if (chord.timer)
+		wl_event_source_timer_update(chord.timer, 0);
+	chord_send(&ev);
+}
+
+static int chord_timeout(void *data) {
+	(void)data;
+	if (chord.pending)
+		chord_replay();
+	return 0;
+}
+
+// true when the chord logic took the event
+static bool chord_filter(struct wlr_pointer_button_event *event) {
+	if (event->state == WL_POINTER_BUTTON_STATE_PRESSED) {
+		if (chord.pending) {
+			uint32_t first = chord.ev.button;
+			if (event->button != first && chord_bound(first, event->button)) {
+				chord.pending = false;
+				if (chord.timer)
+					wl_event_source_timer_update(chord.timer, 0);
+				chord.swallow = first;
+				chord_first = first;
+				chord_send(event);
+				chord_first = 0;
+				return true;
+			}
+			chord_replay(); // no chord: the held press first, then this one
+			return false;
+		}
+		if (config.canvas_chord_timeout <= 0 || server.session_locked ||
+			server.cursor_mode != CurNormal ||
+			(event->pointer && check_trackpad_disabled(event->pointer)) ||
+			!chord_bound(event->button, 0))
+			return false;
+		chord.pending = true;
+		chord.ev = *event;
+		// the device can go away before the replay, and the replay only
+		// reads it for the disabled trackpad check done here
+		chord.ev.pointer = NULL;
+		if (!chord.timer)
+			chord.timer =
+				wl_event_loop_add_timer(server.event_loop, chord_timeout, NULL);
+		if (chord.timer)
+			wl_event_source_timer_update(chord.timer,
+										 config.canvas_chord_timeout);
+		else
+			chord_replay();
+		return true;
+	}
+	if (chord.pending && event->button == chord.ev.button) {
+		chord_replay(); // a click: the press, then this release
+		return false;
+	}
+	if (chord.swallow && event->button == chord.swallow) {
+		chord.swallow = 0;
+		return true;
+	}
+	return false;
+}
+
 void // Mouse button event
 handle_cursor_button(struct wl_listener *listener, void *data) {
 	struct wlr_pointer_button_event *event = data;
 
 	ipc_notify_device_event(&event->pointer->base);
+
+	if (chord_filter(event))
+		return;
 
 	if (!pointer_process_button_press(event))
 		mango_seat_pointer_notify_button(server.seat, event->time_msec,
@@ -1836,6 +1945,7 @@ bool pointer_run_mousebinds(uint32_t button, bool modal) {
 
 		if (binding_mode_matches(m->mode, m->iscommonmode, m->isdefaultmode,
 								 modal) &&
+			m->chord == chord_first &&
 			CLEANMASK(mods) == CLEANMASK(m->mod) && button == m->button &&
 			m->func && canvas_bind_on_matches(m->canvas_on)) {
 			m->func(&m->arg);
@@ -1855,7 +1965,8 @@ bool pointer_selectbox_bound(uint32_t button, bool on_window) {
 	uint32_t mods = keyboard_hard_modifiers();
 	for (int32_t i = 0; i < config.mouse_bindings_count; i++) {
 		const MouseBinding *m = &config.mouse_bindings[i];
-		if (!binding_mode_matches(m->mode, m->iscommonmode, m->isdefaultmode,
+		if (m->chord ||
+			!binding_mode_matches(m->mode, m->iscommonmode, m->isdefaultmode,
 								  false) ||
 			CLEANMASK(mods) != CLEANMASK(m->mod) || button != m->button ||
 			m->canvas_on ==
