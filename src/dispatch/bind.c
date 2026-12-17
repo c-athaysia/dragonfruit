@@ -1322,11 +1322,14 @@ int32_t spawn(const Arg *arg) {
 	if (!arg->v)
 		return 0;
 
-	// hand the child an activation token so it can request activation
-	const char *activation_token = xdg_activation_v1_export_token();
 	// wordexp allocates memory, so expand before forking.
 	wordexp_t p = {0};
-	int ret = wordexp(arg->v, &p, 0);
+	// no command substitution here: wordexp would run it in the compositor
+	// and wait for it. grim -g "$(slurp)" then hangs the whole session,
+	// because slurp waits for the compositor. A shell in the child runs it
+	int ret = wordexp(arg->v, &p, WRDE_NOCMD);
+	if (ret == WRDE_CMDSUB)
+		return spawn_shell(arg);
 	if (ret != 0) {
 		if (ret == WRDE_NOSPACE)
 			wordfree(&p);
@@ -1343,6 +1346,8 @@ int32_t spawn(const Arg *arg) {
 		return 0;
 	}
 
+	// hand the child an activation token so it can request activation
+	const char *activation_token = xdg_activation_v1_export_token();
 	pid_t pid = fork();
 	if (pid < 0) {
 		mango_error(true, WLR_ERROR,

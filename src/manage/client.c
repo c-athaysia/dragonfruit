@@ -530,6 +530,8 @@ void client_update_xwayland_clip(Client *c, struct wlr_box *clip) {
 	int32_t win_y = c->geom.y + (int32_t)c->bw;
 	int32_t inner_w = c->geom.width - 2 * (int32_t)c->bw;
 	int32_t inner_h = c->geom.height - 2 * (int32_t)c->bw;
+	int32_t current_w = c->animation.current.width - 2 * (int32_t)c->bw;
+	int32_t current_h = c->animation.current.height - 2 * (int32_t)c->bw;
 
 	/*
 	 * Whole window visible: sample it exactly as the scene draws it, so a
@@ -582,12 +584,13 @@ void client_update_xwayland_clip(Client *c, struct wlr_box *clip) {
 		// mangos heuristic, for its own layouts only - their animations and
 		// overview draw the frame smaller than the window, so the whole buffer
 		// has to scale into it. on the canvas z already does that (it comes
-		// from the drawn frame), so z == 1 there means full size and a smaller
-		// clip means the window runs off the screen - that has to crop. the
-		// heuristic squashed a window that ran off the right and bottom edges
-		// at 100% (bar pitch 88 instead of 100)
+		// from the drawn frame), so it never applies there. upstream (0.19.16)
+		// also asks for the clip to be the whole drawn window, so a window
+		// that runs off the screen is cropped, not squashed
 		bool zoom_like = z == 1.0 && clip->x == 0 && clip->y == 0 &&
-						 clip->width < inner_w && clip->height < inner_h &&
+						 clip->width == current_w &&
+						 clip->height == current_h &&
+						 (clip->width < inner_w || clip->height < inner_h) &&
 						 (!c->mon || !canvas_active(c->mon));
 		if (zoom_like) {
 			src.x = 0;
@@ -2177,18 +2180,35 @@ bool xwayland_scene_buffer_point_accepts_input(struct wlr_scene_buffer *buffer,
 	if (!scene_surface)
 		return false;
 
-	double tx = *sx, ty = *sy;
+	double surface_x = *sx;
+	double surface_y = *sy;
+	if (buffer->dst_width > 0 && buffer->dst_height > 0) {
+		struct wlr_fbox src = buffer->src_box;
+		if (wlr_fbox_empty(&src)) {
+			src.width = buffer->buffer->width;
+			src.height = buffer->buffer->height;
+		}
+		surface_x = src.x + surface_x * src.width / (double)buffer->dst_width;
+		surface_y = src.y + surface_y * src.height / (double)buffer->dst_height;
+	}
+
+	double consumer_scale = 1.0;
 	MangoSceneNode *scene_data = mango_scene_node_find(&buffer->node);
 	if (scene_data && scene_data->type == X11) {
 		Client *c = scene_data->owner;
 #ifdef XWAYLAND
 		if (config.xwayland_ignore_scale && c->xwayland_scale > 0.f) {
-			tx *= c->xwayland_scale;
-			ty *= c->xwayland_scale;
+			consumer_scale = c->xwayland_scale;
 		}
 #endif
 	}
-	return wlr_surface_point_accepts_input(scene_surface->surface, tx, ty);
+	if (!wlr_surface_point_accepts_input(scene_surface->surface, surface_x,
+										 surface_y)) {
+		return false;
+	}
+	*sx = surface_x / consumer_scale;
+	*sy = surface_y / consumer_scale;
+	return true;
 }
 
 void handle_new_xdg_toplevel(struct wl_listener *listener, void *data) {
@@ -2204,6 +2224,7 @@ void handle_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	c = toplevel->base->data = ecalloc(1, sizeof(*c));
 	c->animation_type_open = ANIM_TYPE_UNSET;
 	c->animation_type_close = ANIM_TYPE_UNSET;
+	wl_list_init(&c->wayland_scale_surfaces);
 	c->surface.xdg = toplevel->base;
 	c->bw = canvas_client_border_width(c);
 
@@ -2407,6 +2428,8 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 			? wlr_scene_xdg_surface_create(c->scene, c->surface.xdg)
 			: wlr_scene_subsurface_tree_create(c->scene, client_surface(c));
 	c->surface_clip = (struct wlr_box){0};
+	if (c->type == XDGShell)
+		client_init_wayland_surface_scaling(c);
 	mango_scene_node_set(&c->scene->node, c->type, c);
 
 	client_init_xwayland(c);
@@ -2857,6 +2880,8 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 
 	init_client_properties(c);
 
+	if (c->type == XDGShell)
+		client_cleanup_wayland_surface_scaling(c);
 	wlr_scene_node_destroy(&c->scene->node);
 	/* This must run after client_set_monitor() and the generic focus cleanup.
 	 */
@@ -3921,8 +3946,7 @@ void clear_fullscreen_for_incoming_tiled_client(Client *incoming) {
 void clear_fullscreen_flag(Client *c) {
 	uint32_t id = c->mon->pertag->ltidxs[get_client_tag_idx(c)]->id;
 
-	if (!c->isfloating && (id == SCROLLER || id == VERTICAL_SCROLLER ||
-						   (id == MONOCLE && config.monocle_tab_mode))) {
+	if (!c->isfloating && (id == SCROLLER || id == VERTICAL_SCROLLER)) {
 		return;
 	}
 
