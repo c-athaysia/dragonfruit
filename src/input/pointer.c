@@ -578,6 +578,7 @@ static struct {
 	struct wlr_pointer_button_event ev; // the held press
 	struct wl_event_source *timer;
 	uint32_t swallow; // the first button of a chord that ran: its release
+	double x, y;	  // the pointer at the held press
 } chord;
 
 // a chord with [first] (and [second], or any second button for 0) that
@@ -639,13 +640,17 @@ static bool chord_filter(struct wlr_pointer_button_event *event) {
 			chord_replay(); // no chord: the held press first, then this one
 			return false;
 		}
+		// an armed dragspawn takes this press before any bind
 		if (config.canvas_chord_timeout <= 0 || server.session_locked ||
 			server.cursor_mode != CurNormal ||
+			canvas_dragspawn_waits_for(event->button) ||
 			(event->pointer && check_trackpad_disabled(event->pointer)) ||
 			!chord_bound(event->button, 0))
 			return false;
 		chord.pending = true;
 		chord.ev = *event;
+		chord.x = server.cursor->x;
+		chord.y = server.cursor->y;
 		// the device can go away before the replay, and the replay only
 		// reads it for the disabled trackpad check done here
 		chord.ev.pointer = NULL;
@@ -668,6 +673,18 @@ static bool chord_filter(struct wlr_pointer_button_event *event) {
 		return true;
 	}
 	return false;
+}
+
+// a held press becomes a plain press once the pointer travels more than 4 px:
+// a drag. It goes on before this motion, so a move, select or dragspawn
+// starts where the press was, not where the timeout found the pointer
+static void chord_motion(double dx, double dy) {
+	if (!chord.pending)
+		return;
+	double x = server.cursor->x + dx - chord.x;
+	double y = server.cursor->y + dy - chord.y;
+	if (x * x + y * y > 16.0)
+		chord_replay();
 }
 
 void // Mouse button event
@@ -1439,6 +1456,8 @@ void pointer_end_grab_client(bool follow_pointer) {
 void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 							double dx, double dy, double dx_unaccel,
 							double dy_unaccel) {
+	if (device)
+		chord_motion(dx, dy);
 	Monitor *pointer_mon = monitor_at_point(server.cursor->x, server.cursor->y);
 	bool move_grab_active = server.cursor_mode == CurMove && server.grab_client;
 	bool wsov_active =
