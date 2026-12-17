@@ -22,6 +22,7 @@
 #include "mango/manage/client.h"
 #include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
+#include "mango/manage/monitor_state.h"
 #include "mango/manage/tab.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <fcntl.h>
@@ -95,13 +96,6 @@ int32_t change_vt(const Arg *arg) {
 	struct timespec ts;
 
 	server.allow_frame_scheduling = false;
-
-	if (server.selected_monitor) {
-		server.chvt_backup_tag = server.selected_monitor->pertag->curtag;
-		strncpy(server.chvt_backup_monitor_name,
-				server.selected_monitor->wlr_output->name,
-				sizeof(server.chvt_backup_monitor_name) - 1);
-	}
 
 	wlr_session_change_vt(server.session, arg->ui);
 
@@ -1522,7 +1516,6 @@ int32_t tag_monitor(const Arg *arg) {
 }
 
 int32_t tag_silent(const Arg *arg) {
-	Client *fc = NULL;
 	Client *target_client =
 		arg->tc
 			? arg->tc
@@ -1538,12 +1531,6 @@ int32_t tag_silent(const Arg *arg) {
 	if (target_client->tags != old_tags)
 		canvas_group_retag(target_client, old_tags, 0.0, 0.0);
 	client_reparent_group(target_client);
-	wl_list_for_each(fc, &server.clients, link) {
-		if (fc && fc != target_client && target_client->tags & fc->tags &&
-			ISFULLSCREEN(fc) && !target_client->isfloating) {
-			clear_fullscreen_flag(fc);
-		}
-	}
 	client_focus(client_focus_top(server.selected_monitor), 1);
 	arrange(target_client->mon, false, false);
 	return 0;
@@ -2302,87 +2289,117 @@ int32_t toggle_jump(const Arg *arg) { return canvas_jump(arg); }
 
 int32_t disable_monitor(const Arg *arg) {
 	Monitor *m = NULL;
+	bool matched = false;
 
 	wl_list_for_each(m, &server.monitors, link) {
 		if (match_monitor_spec(arg->v, m)) {
-			wlr_output_state_set_enabled(&m->pending, false);
-			mango_output_commit(m);
-			m->only_sleep = 0;
+			matched = true;
+			monitor_set_output_enabled(m, &m->pending, false);
+			if (mango_output_commit(m))
+				m->only_sleep = 0;
 			handle_output_layout_change(NULL, NULL);
 			break;
 		}
 	}
+	if (!matched)
+		monitor_state_cache_set_enabled(arg->v, false, false);
 	return 0;
 }
 
 int32_t enable_monitor(const Arg *arg) {
 	Monitor *m = NULL;
+	bool matched = false;
+
 	wl_list_for_each(m, &server.monitors, link) {
 		if (match_monitor_spec(arg->v, m)) {
-			wlr_output_state_set_enabled(&m->pending, true);
-			mango_output_commit(m);
-			m->only_sleep = 0;
+			matched = true;
+			monitor_set_output_enabled(m, &m->pending, true);
+			if (mango_output_commit(m))
+				m->only_sleep = 0;
 			handle_output_layout_change(NULL, NULL);
 			break;
 		}
 	}
+	if (!matched)
+		monitor_state_cache_set_enabled(arg->v, true, false);
 	return 0;
 }
 
 int32_t toggle_monitor(const Arg *arg) {
 	Monitor *m = NULL;
+	bool matched = false;
+
 	wl_list_for_each(m, &server.monitors, link) {
 		if (match_monitor_spec(arg->v, m)) {
-			wlr_output_state_set_enabled(&m->pending, !m->wlr_output->enabled);
-			mango_output_commit(m);
-			m->only_sleep = 0;
+			matched = true;
+			bool enabled = !m->wlr_output->enabled;
+			monitor_set_output_enabled(m, &m->pending, enabled);
+			if (mango_output_commit(m))
+				m->only_sleep = 0;
 			handle_output_layout_change(NULL, NULL);
 			break;
 		}
 	}
+	if (!matched)
+		monitor_state_cache_toggle_enabled(arg->v, false);
 	return 0;
 }
 
 int32_t sleep_monitor(const Arg *arg) {
 	Monitor *m = NULL;
+	bool matched = false;
 
 	wl_list_for_each(m, &server.monitors, link) {
 		if (match_monitor_spec(arg->v, m)) {
-			wlr_output_state_set_enabled(&m->pending, false);
-			mango_output_commit(m);
-			m->only_sleep = 1;
+			matched = true;
+			monitor_set_output_enabled(m, &m->pending, false);
+			if (mango_output_commit(m))
+				m->only_sleep = 1;
 			handle_output_layout_change(NULL, NULL);
 			break;
 		}
 	}
+	if (!matched)
+		monitor_state_cache_set_enabled(arg->v, false, true);
 	return 0;
 }
 
 int32_t wakeup_monitor(const Arg *arg) {
 	Monitor *m = NULL;
+	bool matched = false;
+
 	wl_list_for_each(m, &server.monitors, link) {
 		if (match_monitor_spec(arg->v, m)) {
-			wlr_output_state_set_enabled(&m->pending, true);
-			mango_output_commit(m);
-			m->only_sleep = 0;
+			matched = true;
+			monitor_set_output_enabled(m, &m->pending, true);
+			if (mango_output_commit(m))
+				m->only_sleep = 0;
 			handle_output_layout_change(NULL, NULL);
 			break;
 		}
 	}
+	if (!matched)
+		monitor_state_cache_set_enabled(arg->v, true, false);
 	return 0;
 }
 
 int32_t sleep_toggle_monitor(const Arg *arg) {
 	Monitor *m = NULL;
+	bool matched = false;
+
 	wl_list_for_each(m, &server.monitors, link) {
 		if (match_monitor_spec(arg->v, m)) {
-			wlr_output_state_set_enabled(&m->pending, !m->wlr_output->enabled);
-			mango_output_commit(m);
-			m->only_sleep = !m->wlr_output->enabled;
+			matched = true;
+			bool enabled = !m->wlr_output->enabled;
+			monitor_set_output_enabled(m, &m->pending, enabled);
+			if (mango_output_commit(m))
+				m->only_sleep = !enabled;
 			handle_output_layout_change(NULL, NULL);
 			break;
 		}
 	}
+	if (!matched)
+		monitor_state_cache_toggle_enabled(arg->v, true);
 	return 0;
 }
 

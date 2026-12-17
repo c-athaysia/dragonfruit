@@ -580,22 +580,19 @@ void client_update_xwayland_clip(Client *c, struct wlr_box *clip) {
 			.width = (double)clip->width * scale / z,
 			.height = (double)clip->height * scale / z,
 		};
-		// mangos heuristic, for its own layouts only - their animations and
-		// overview draw the frame smaller than the window, so the whole buffer
-		// has to scale into it. on the canvas z already does that (it comes
-		// from the drawn frame), so it never applies there. upstream (0.19.16)
-		// also asks for the clip to be the whole drawn window, so a window
-		// that runs off the screen is cropped, not squashed
-		bool zoom_like = z == 1.0 && clip->x == 0 && clip->y == 0 &&
-						 clip->width == current_w &&
-						 clip->height == current_h &&
-						 (clip->width < inner_w || clip->height < inner_h) &&
-						 (!c->mon || !canvas_active(c->mon));
-		if (zoom_like) {
-			src.x = 0;
-			src.y = 0;
-			src.width = buf->width;
-			src.height = buf->height;
+		// mangos own layouts only: their animations draw the frame smaller
+		// than the window, so the buffer scales into it. on the canvas z
+		// already does that (it comes from the drawn frame), so it never
+		// applies there
+		if (z == 1.0 && (!c->mon || !canvas_active(c->mon)) &&
+			client_animation_needs_scale(c) && current_w > 0 &&
+			current_h > 0) {
+			src = (struct wlr_fbox){
+				.x = (double)clip->x * buf->width / current_w,
+				.y = (double)clip->y * buf->height / current_h,
+				.width = (double)clip->width * buf->width / current_w,
+				.height = (double)clip->height * buf->height / current_h,
+			};
 		}
 		/* Clamps to the physical buffer bounds to prevent out-of-range
 		 * sampling. */
@@ -1750,7 +1747,6 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 	uint32_t i, newtags = 0;
 	ConfigWinRule *r;
 	Monitor *m = NULL;
-	Client *fc = NULL;
 	Client *parent = NULL;
 	Monitor *fs_mon = NULL;
 	bool rule_set_mon = false;
@@ -1944,18 +1940,6 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 
 	if (c->isfakefullscreen) {
 		client_set_fake_fullscreen(c, 1);
-	}
-
-	/*
-	if there is a new non-floating window in the current tag, the fullscreen
-	window in the current tag will exit fullscreen and participate in tiling
-	 */
-	wl_list_for_each(fc, &server.clients,
-					 link) if (fc && fc != c && c->tags & fc->tags && c->mon &&
-							   VISIBLEON(fc, c->mon) && ISFULLSCREEN(fc) &&
-							   !c->isfloating) {
-		clear_fullscreen_flag(fc);
-		arrange(c->mon, false, false);
 	}
 
 	if (c->isfloating && !c->iscustompos && !c->isnamedscratchpad) {
@@ -2302,6 +2286,9 @@ void init_client_properties(Client *c) {
 	c->scroller_proportion = config.scroller_default_proportion;
 	c->is_pending_open_animation = true;
 	c->drag_to_tile = false;
+	c->drag_state_saved = false;
+	c->drag_was_fullscreen = false;
+	c->drag_was_maximizescreen = false;
 	c->scratchpad_switching_mon = false;
 	c->scratchpad_tagin = false;
 	c->fake_no_border = false;
@@ -3423,7 +3410,6 @@ void tag_client(const Arg *arg, Client *target_client) {
 		if (tags_changed)
 			canvas_group_retag(target_client, old_tags, 0.0, 0.0);
 		client_reparent_group(target_client);
-		clear_fullscreen_for_incoming_tiled_client(target_client);
 		if (arg->ui & TAG0_MASK) {
 			arrange(target_client->mon, false, false);
 		}
@@ -3584,10 +3570,11 @@ void view_insert_shift_tags(Monitor *m, uint32_t target) {
 	}
 }
 
-void client_set_floating(Client *c, int32_t floating, bool want_animation) {
+static void client_set_floating_internal(Client *c, int32_t floating,
+										 bool want_animation, bool rearrange) {
 
-	Client *fc = NULL;
 	struct wlr_box target_box;
+	// the canvas puts a window that stops floating back where it is now
 	int32_t old_floating_state = c->isfloating;
 	c->isfloating = floating;
 	bool window_size_outofrange = false;
@@ -3650,14 +3637,6 @@ void client_set_floating(Client *c, int32_t floating, bool want_animation) {
 		c->is_in_scratchpad = 0;
 		c->isnamedscratchpad = 0;
 		set_size_per(c->mon, c, false);
-		// Makes fullscreen windows on the current tag exit fullscreen so they
-		// join tiling.
-		wl_list_for_each(fc, &server.clients,
-						 link) if (fc && fc != c && VISIBLEON(fc, c->mon) &&
-								   c->tags & fc->tags && ISFULLSCREEN(fc) &&
-								   old_floating_state) {
-			clear_fullscreen_flag(fc);
-		}
 	}
 
 	client_reparent_group(c);
@@ -3667,7 +3646,8 @@ void client_set_floating(Client *c, int32_t floating, bool want_animation) {
 
 	client_sync_tiled_hint(c);
 
-	arrange(c->mon, want_animation, false);
+	if (rearrange)
+		arrange(c->mon, want_animation, false);
 
 	if (!c->isfloating) {
 		c->old_master_inner_per = c->master_inner_per;
@@ -3676,6 +3656,10 @@ void client_set_floating(Client *c, int32_t floating, bool want_animation) {
 
 	client_update_border_color(c);
 	printstatus(IPC_WATCH_ARRANGGE);
+}
+
+void client_set_floating(Client *c, int32_t floating, bool want_animation) {
+	client_set_floating_internal(c, floating, want_animation, true);
 }
 
 void client_set_fullscreen(
@@ -3711,7 +3695,7 @@ void client_set_fullscreen(
 	} else {
 		c->bw = c->no_border ? 0 : canvas_client_border_width(c);
 		if (c->isfloating)
-			client_set_floating(c, 1, false);
+			client_set_floating_internal(c, 1, false, false);
 		// leaving fullscreen or maximize - client is still monitor sized so
 		// canvas has to put the old size back only on a real transition out,
 		// these branches also run during setup arming it there made the first
@@ -3790,7 +3774,7 @@ void client_set_maximize_screen(Client *c, int32_t maximizescreen,
 	} else {
 		c->bw = c->no_border ? 0 : canvas_client_border_width(c);
 		if (c->isfloating)
-			client_set_floating(c, 1, false);
+			client_set_floating_internal(c, 1, false, false);
 		// leaving fullscreen or maximize - client is still monitor sized so
 		// canvas has to put the old size back only on a real transition out,
 		// these branches also run during setup arming it there made the first
@@ -3911,30 +3895,16 @@ void exit_scroller_stack(Client *c) {
 	}
 }
 
-void clear_fullscreen_and_maximized_state(Monitor *m) {
+void clear_visible_fullscreen_and_maximize_screen_state(Monitor *m) {
 	Client *fc = NULL;
 	wl_list_for_each(fc, &server.clients, link) {
 		if (fc && VISIBLEON(fc, m) && ISFULLSCREEN(fc)) {
-			clear_fullscreen_flag(fc);
+			clear_fullscreen_and_maximize_screen_state(fc);
 		}
 	}
 }
 
-void clear_fullscreen_for_incoming_tiled_client(Client *incoming) {
-	if (!incoming || incoming->isfloating)
-		return;
-
-	Client *other;
-	wl_list_for_each(other, &server.clients, link) {
-		if (other != incoming && (incoming->tags & other->tags) &&
-			ISFULLSCREEN(other)) {
-			clear_fullscreen_flag(other);
-		}
-	}
-}
-
-/* Clears the fullscreen flag and restores the border zeroed at fullscreen. */
-void clear_fullscreen_flag(Client *c) {
+void clear_fullscreen_and_maximize_screen_state(Client *c) {
 	uint32_t id = c->mon->pertag->ltidxs[get_client_tag_idx(c)]->id;
 
 	if (!c->isfloating && (id == SCROLLER || id == VERTICAL_SCROLLER)) {
@@ -3942,11 +3912,11 @@ void clear_fullscreen_flag(Client *c) {
 	}
 
 	if (c->isfullscreen) {
-		client_set_fullscreen(c, false, true);
+		client_set_fullscreen(c, false, false);
 	}
 
 	if (c->ismaximizescreen) {
-		client_set_maximize_screen(c, 0, true);
+		client_set_maximize_screen(c, 0, false);
 	}
 }
 
@@ -4201,6 +4171,9 @@ void client_replace(Client *c, Client *w, bool is_group_change_member,
 	c->scroller_stack_proportion = w->scroller_stack_proportion;
 	c->drag_to_tile = w->drag_to_tile;
 	c->drag_tile_float_backup_geom = w->drag_tile_float_backup_geom;
+	c->drag_state_saved = w->drag_state_saved;
+	c->drag_was_fullscreen = w->drag_was_fullscreen;
+	c->drag_was_maximizescreen = w->drag_was_maximizescreen;
 	client_tag_states_replace(w, c);
 
 	if (is_swallow || !is_group_change_member) {
