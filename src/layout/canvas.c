@@ -1918,15 +1918,17 @@ static int64_t pan_anchor_ms;
 // that eases each window alone so a pan looks like windows sliding on the plane
 // and not the plane moving camera has its own velocity and windows are placed
 // rigidly see canvas_camera_is_rigid
-#define CAM_FRICTION 6.0	 // exponential decay per second
-#define CAM_MIN_VELOCITY 8.0 // px/s below this the camera is at rest
-#define CAM_KEY_ACCEL                                                          \
-	6000.0 // px/s^2 while a pan key is held and top speed is this over
-		   // CAM_FRICTION so 1000 px/s
+// the canvas_camera_* settings, defaults in option_defs.c:
+// friction 6.0 exponential decay per second, rest speed 8 px/s below which the
+// camera is at rest, pan accel 6000 px/s^2 while a pan key is held (top speed
+// is accel over friction so 1000 px/s), and a release more than fling window
+// (50 ms) after the last drag motion doesnt fling
+#define CAM_FRICTION config.canvas_camera_friction
+#define CAM_MIN_VELOCITY config.canvas_camera_rest_speed
+#define CAM_KEY_ACCEL config.canvas_camera_pan_accel
 #define CANVAS_PAN_REF_MAG 5.0 // the canvas_pan magnitude that means normal
 #define CAM_MAX_DT 0.1 // clamp so a stalled frame cant teleport the camera
-#define CAM_FLING_STALE_MS                                                     \
-	50 // a release this long after the last drag motion doesnt fling
+#define CAM_FLING_STALE_MS config.canvas_camera_fling_window
 
 // pan keys push with constant force while held not a one shot
 // holding an arrow should speed up smooth to a cruise not stutter on the key
@@ -2062,6 +2064,10 @@ void canvas_pan_end(void) {
 	if (m && get_now_in_ms() - pan_anchor_ms > CAM_FLING_STALE_MS) {
 		m->cam_vx = 0.0;
 		m->cam_vy = 0.0;
+	} else if (m) {
+		// canvas_camera_fling scales the release speed, 0 turns flings off
+		m->cam_vx *= config.canvas_camera_fling;
+		m->cam_vy *= config.canvas_camera_fling;
 	}
 }
 
@@ -2233,9 +2239,12 @@ void canvas_fly_to(Monitor *m, double cx, double cy, bool animate_layout) {
 	if (!m)
 		return;
 	int64_t now = get_now_in_ms();
-	int32_t dur = config.animation_duration_move > 0
-					  ? config.animation_duration_move
-					  : 300;
+	// canvas_camera_fly_duration, else the move animation
+	int32_t dur = config.canvas_camera_fly_duration > 0
+					  ? config.canvas_camera_fly_duration
+					  : (config.animation_duration_move > 0
+							 ? config.animation_duration_move
+							 : 300);
 	// compose with an animation already running dont cancel it
 	// fly-to restarts the shared animation clock so always writing zoom_target
 	// = m->zoom threw away the target mid flight thats how leaving overview

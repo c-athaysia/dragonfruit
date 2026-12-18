@@ -1181,6 +1181,20 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 	} else if (strcmp(key, "canvas_dragspawn_cursor") == 0) {
 		snprintf(config->canvas_dragspawn_cursor,
 				 sizeof(config->canvas_dragspawn_cursor), "%s", value);
+	} else if (strcmp(key, "canvas_camera_friction") == 0) {
+		config->canvas_camera_friction = CLAMP_FLOAT(atof(value), 0.1f, 100.0f);
+	} else if (strcmp(key, "canvas_camera_fling") == 0) {
+		config->canvas_camera_fling = CLAMP_FLOAT(atof(value), 0.0f, 10.0f);
+	} else if (strcmp(key, "canvas_camera_fling_window") == 0) {
+		config->canvas_camera_fling_window = CLAMP_INT(atoi(value), 0, 1000);
+	} else if (strcmp(key, "canvas_camera_pan_accel") == 0) {
+		config->canvas_camera_pan_accel =
+			CLAMP_FLOAT(atof(value), 1.0f, 1000000.0f);
+	} else if (strcmp(key, "canvas_camera_rest_speed") == 0) {
+		config->canvas_camera_rest_speed =
+			CLAMP_FLOAT(atof(value), 0.1f, 10000.0f);
+	} else if (strcmp(key, "canvas_camera_fly_duration") == 0) {
+		config->canvas_camera_fly_duration = CLAMP_INT(atoi(value), 0, 10000);
 	} else if (strcmp(key, "canvas_chord_timeout") == 0) {
 		config->canvas_chord_timeout = CLAMP_INT(atoi(value), 0, 5000);
 	} else if (strcmp(key, "canvas_chord") == 0) {
@@ -2872,6 +2886,12 @@ void set_value_default() {
 	config.canvas_select_window_color_set = false;
 	config.canvas_dragspawn_snap = 1;
 	config.canvas_chord_timeout = 250;
+	config.canvas_camera_friction = 6.0;
+	config.canvas_camera_fling = 1.0;
+	config.canvas_camera_fling_window = 50;
+	config.canvas_camera_pan_accel = 6000.0;
+	config.canvas_camera_rest_speed = 8.0;
+	config.canvas_camera_fly_duration = 0;
 	snprintf(config.canvas_dragspawn_cursor,
 			 sizeof(config.canvas_dragspawn_cursor), "crosshair");
 	config.canvas_snap_no_overlap = 0;
