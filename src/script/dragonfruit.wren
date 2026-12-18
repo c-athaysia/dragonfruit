@@ -550,6 +550,7 @@ class Settings {
   dragLock=(v) { set_("dragLock", "drag_lock", v, "Trackpad") }
   dragScrollSpeed=(v) { set_("dragScrollSpeed", "drag_scroll_speed", v, "WorkspaceOverview") }
   dragThreshold=(v) { set_("dragThreshold", "drag_threshold", v, "WorkspaceOverview") }
+  dragspawnCursor=(v) { set_("dragspawnCursor", "dragspawn_cursor", v, "Canvas") }
   dragspawnSnap=(v) { set_("dragspawnSnap", "dragspawn_snap", v, "Canvas") }
   dropColor=(v) { set_("dropColor", "drop_color", v, "Dragonfruit") }
   dropSimpleSplit=(v) { set_("dropSimpleSplit", "drop_simple_split", v, "Dwindle") }
