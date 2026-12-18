@@ -2629,6 +2629,12 @@ static bool canvas_follow_fly(Client *c) {
 	if (!c || !c->mon)
 		return false;
 	Monitor *m = c->mon;
+	// a tag switch focuses the new tag's window before canvas() syncs the
+	// tag camera: flying then saved this flight's target as the old tag's
+	// camera and loaded the new tag's stale one, so each tag ended up on the
+	// other tag's window. Sync first, so the flight starts from this tag's
+	// own camera
+	canvas_tag_camera_sync(m);
 
 	double z = m->zoom > 0.0 ? m->zoom : 1.0;
 	double vw = (double)m->w.width / z, vh = (double)m->w.height / z;
