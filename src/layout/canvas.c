@@ -109,7 +109,8 @@ int canvas_cluster(Monitor *m, Client *exclude, Client **ids, pack_rect *r) {
 	Client *c = NULL;
 	wl_list_for_each(c, &server.clients, link) {
 		if (c == exclude || !VISIBLEON(c, m) || !ISFAKETILED(c) ||
-			!c->canvas_placed || c->isminimized || c->iskilling || n >= 64)
+			!c->canvas_placed || c->canvas_dragspawn_hold || c->isminimized ||
+			c->iskilling || n >= 64)
 			continue;
 		ids[n] = c;
 		r[n] = (pack_rect){c->canvas_geom.x, c->canvas_geom.y,
@@ -146,9 +147,12 @@ int canvas_cluster_labels(Monitor *m, const pack_rect *r, int n, int *label) {
 
 // on the plane means placed and not floating
 // a floating window keeps its old canvas_geom but isnt drawn there
-// so dont navigate to it or avoid it
+// so dont navigate to it or avoid it. Nor to a window_rule canvas_dragspawn
+// window that waits hidden for its box: placement avoided it, so the next
+// window opened beside an empty spot, off toward the top left
 bool canvas_on_plane(Client *c) {
-	return c && c->canvas_placed && ISFAKETILED(c);
+	return c && c->canvas_placed && ISFAKETILED(c) &&
+		   !c->canvas_dragspawn_hold;
 }
 
 // auto-recent remembers the window you work in
@@ -172,7 +176,7 @@ static bool canvas_spot_free(Monitor *m, Client *skip, double x, double y,
 		// not gated on VISIBLEON on purpose
 		// a client being seeded has no tags yet so every window looked
 		// invisible and new windows piled on one spot
-		if (o == skip || o->mon != m || !o->canvas_placed || !ISFAKETILED(o))
+		if (o == skip || o->mon != m || !canvas_on_plane(o))
 			continue;
 		if (x < o->canvas_geom.x + o->canvas_geom.width + pad_h &&
 			o->canvas_geom.x < x + w + pad_h &&
@@ -498,8 +502,7 @@ static void canvas_snap_dists(Client *c, Monitor *m, double bx, double by,
 
 	Client *o = NULL;
 	wl_list_for_each(o, &server.clients, link) {
-		if (o == c || o->mon != m || !o->canvas_placed || !ISFAKETILED(o) ||
-			!VISIBLEON(o, m))
+		if (o == c || o->mon != m || !canvas_on_plane(o) || !VISIBLEON(o, m))
 			continue;
 		if (c->canvas_selected && o->canvas_selected)
 			continue; // its own group moves with it
@@ -618,8 +621,8 @@ static bool canvas_snap_point(Client *c, Monitor *m, double *nx, double *ny) {
 			double gx = g->canvas_geom.x + dx, gy = g->canvas_geom.y + dy;
 			double w = g->canvas_geom.width, h = g->canvas_geom.height;
 			wl_list_for_each(o, &server.clients, link) {
-				if (canvas_in_group(c, o) || o->mon != m || !o->canvas_placed ||
-					!ISFAKETILED(o) || !VISIBLEON(o, m))
+				if (canvas_in_group(c, o) || o->mon != m || !canvas_on_plane(o) ||
+					!VISIBLEON(o, m))
 					continue;
 				if (gx < o->canvas_geom.x + o->canvas_geom.width &&
 					o->canvas_geom.x < gx + w &&
@@ -902,7 +905,7 @@ static bool canvas_resize_snap_target(Client *c, bool held_only, double *rx,
 	Client *o = NULL;
 	wl_list_for_each(o, &server.clients, link) {
 		if (o == c || o->mon != m || !o->canvas_placed || o->isminimized ||
-			o->iskilling || !VISIBLEON(o, m))
+			o->iskilling || o->canvas_dragspawn_hold || !VISIBLEON(o, m))
 			continue;
 		double ox0 = o->canvas_geom.x, oy0 = o->canvas_geom.y;
 		double ox1 = ox0 + o->canvas_geom.width;
@@ -953,7 +956,7 @@ static bool canvas_resize_snap_target(Client *c, bool held_only, double *rx,
 	if (config.canvas_snap_no_overlap) {
 		wl_list_for_each(o, &server.clients, link) {
 			if (o == c || o->mon != m || !o->canvas_placed || o->isminimized ||
-				o->iskilling || !VISIBLEON(o, m))
+				o->iskilling || o->canvas_dragspawn_hold || !VISIBLEON(o, m))
 				continue;
 			if (x0 < o->canvas_geom.x + o->canvas_geom.width &&
 				o->canvas_geom.x < x1 &&
@@ -1141,7 +1144,7 @@ void canvas_select_motion(double x, double y) {
 	// tested on the plane so windows panned off screen still count
 	Client *c = NULL;
 	wl_list_for_each(c, &server.clients, link) {
-		if (!VISIBLEON(c, m) || !ISFAKETILED(c) || !c->canvas_placed)
+		if (!VISIBLEON(c, m) || !canvas_on_plane(c))
 			continue;
 		double gx = c->canvas_geom.x, gy = c->canvas_geom.y;
 		double gr = gx + c->canvas_geom.width;
@@ -1498,6 +1501,10 @@ static void dragspawn_release_client(bool place) {
 		c->canvas_seeded_ms = get_now_in_ms();
 		c->canvas_resize_pending = true;
 	}
+	// it opens where it shows, as a new window does: its open animation ran
+	// while it was hidden, and a move from where it was seeded flew it in
+	// from that spot, often the top left
+	c->is_pending_open_animation = true;
 	client_update_visibility(c);
 	client_focus(c, 1);
 	if (c->mon)
@@ -2849,8 +2856,8 @@ int32_t canvas_focus_dir(const Arg *arg) {
 	double best_score = 0.0;
 	Client *c = NULL;
 	wl_list_for_each(c, &server.clients, link) {
-		if (c == cur || !VISIBLEON(c, m) || !ISFAKETILED(c) ||
-			!c->canvas_placed || c->isminimized)
+		if (c == cur || !VISIBLEON(c, m) || !canvas_on_plane(c) ||
+			c->isminimized)
 			continue;
 		double cx = c->canvas_geom.x + c->canvas_geom.width / 2.0;
 		double cy = c->canvas_geom.y + c->canvas_geom.height / 2.0;

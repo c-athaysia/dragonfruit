@@ -315,8 +315,10 @@ window_rule=canvas_dragspawn:1,app_id:^foot$
 
 The window opens hidden and without keyboard focus. The next press of
 `btn_left` on the canvas draws its box, as `canvas_dragspawn_on` does, and the
-window shows in that box with focus. Until that press you can pan, zoom, switch
-tags and use other windows. When you draw on another tag or monitor, the window
+window opens in that box with focus, with its normal open animation. Until
+that press you can pan, zoom, switch tags and use other windows. Other windows
+do not see the waiting window: new windows, snapping and the select box ignore
+it. When you draw on another tag or monitor, the window
 goes there.
 
 - A click that draws nothing, a second button during the drag, or a
