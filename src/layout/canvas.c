@@ -185,6 +185,7 @@ static bool canvas_spot_free(Monitor *m, Client *skip, double x, double y,
 
 static bool canvas_dragspawn_take(Client *c, Monitor *m);
 static void dragspawn_hold(Client *c, Monitor *m);
+static const char *dragspawn_cursor_name(void);
 static void canvas_clamp_size(Client *c, double *w, double *h);
 
 // above 1 is canvas units, up to 1 is a share of the usable screen at 100%.
@@ -1288,17 +1289,54 @@ static struct {
 
 static void dragspawn_release_client(bool place);
 
+// canvas_dragspawn_cursor, or NULL for none
+static const char *dragspawn_cursor_name(void) {
+	const char *n = config.canvas_dragspawn_cursor;
+	return n[0] && strcmp(n, "none") != 0 ? n : NULL;
+}
+
+// the cursor a waiting dragspawn shows, or NULL: none set, or no dragspawn
+// waiting for its press. The pointer keeps it over windows too
+const char *canvas_dragspawn_cursor(void) {
+	if ((!dsp.cmd && !dsp.client) || dsp.m)
+		return NULL;
+	return dragspawn_cursor_name();
+}
+
+// "waiting" for its press, "drawing" its box, or NULL, for dfmsg
+const char *canvas_dragspawn_state(void) {
+	if (!dsp.cmd && !dsp.client)
+		return NULL;
+	return dsp.m ? "drawing" : "waiting";
+}
+
+// show the waiting cursor now, before the pointer moves
+static void dragspawn_cursor_show(void) {
+	const char *n = canvas_dragspawn_cursor();
+	if (n && !server.cursor_hidden)
+		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, n);
+}
+
 static void dragspawn_stop(void) {
 	// a waiting canvas_dragspawn_on holds no cursor mode to give back
 	bool holds = !dsp.waits || dsp.m;
+	bool shown = canvas_dragspawn_cursor() != NULL;
 	free(dsp.cmd);
 	dsp.cmd = NULL;
 	if (dsp.client)
 		dragspawn_release_client(false); // cancelled: shown where it was put
 	dsp.m = NULL;
 	canvas_box_hide(&spawnbox);
-	if (!holds)
+	if (!holds) {
+		if (shown) {
+			// the app under the pointer sends its own cursor again on enter
+			wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
+								   "default");
+			mango_seat_pointer_clear_focus(server.seat);
+			pointer_process_motion(0, NULL, 0, 0, 0, 0);
+		}
 		return;
+	}
 	server.cursor_mode = CurNormal;
 	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
 	pointer_process_motion(0, NULL, 0, 0, 0, 0);
@@ -1316,7 +1354,9 @@ static bool dragspawn_begin(double x, double y) {
 	dsp.w = dsp.h = 0.0;
 	server.grab_client = NULL;
 	server.cursor_mode = CurCanvasSpawn;
-	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
+						   dragspawn_cursor_name() ? dragspawn_cursor_name()
+												   : "crosshair");
 	return true;
 }
 
@@ -1480,6 +1520,7 @@ static void dragspawn_hold(Client *c, Monitor *m) {
 	if (m->sel == c)
 		client_focus(client_focus_top(m), 1);
 	client_update_visibility(c);
+	dragspawn_cursor_show();
 }
 
 void canvas_dragspawn_forget(Client *c) {
@@ -1540,8 +1581,10 @@ int32_t canvas_dragspawn(const Arg *arg) {
 		return 0;
 	dsp.button = named ? arg->ui : BTN_LEFT;
 	dsp.waits = named;
-	if (named)
+	if (named) {
+		dragspawn_cursor_show();
 		return 0; // pan, focus and click until that button
+	}
 	if (pressed) {
 		if (!dragspawn_begin(server.cursor->x, server.cursor->y))
 			dragspawn_stop();
@@ -1550,7 +1593,9 @@ int32_t canvas_dragspawn(const Arg *arg) {
 	// armed, a mode of its own so clients get no motion and cannot change the
 	// cursor until the click
 	server.cursor_mode = CurCanvasSpawn;
-	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
+						   dragspawn_cursor_name() ? dragspawn_cursor_name()
+												   : "crosshair");
 	return 0;
 }
 

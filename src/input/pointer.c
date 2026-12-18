@@ -715,6 +715,9 @@ void handle_request_set_cursor_shape(struct wl_listener *listener, void *data) {
 	 * gets the cursor back, and re-sends it, once the strip is left. */
 	if (server.hover_resize_edge)
 		return;
+	/* A waiting dragspawn shows its own cursor over windows too. */
+	if (canvas_dragspawn_cursor())
+		return;
 	/* This can be sent by any client, so we check to make sure this one is
 	 * actually has pointer focus first. If so, we can tell the cursor to
 	 * use the provided cursor shape. */
@@ -1707,6 +1710,11 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 	 * move it off of a client or over its border. */
 	if (!surface && !server.seat->drag && !server.cursor_hidden)
 		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
+	// a waiting dragspawn keeps its cursor over canvas, windows and borders
+	const char *dsp_cursor = canvas_dragspawn_cursor();
+	if (dsp_cursor && !server.cursor_hidden)
+		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
+							   dsp_cursor);
 
 	if (c && c->mon && !c->animation.running &&
 		(INSIDEMON(c) || !ISSCROLLTILED(c))) {
@@ -1864,6 +1872,9 @@ void handle_request_set_cursor(struct wl_listener *listener, void *data) {
 	/* While the resize strip owns the cursor keep showing it: the client
 	 * gets the cursor back, and re-sends it, once the strip is left. */
 	if (server.hover_resize_edge)
+		return;
+	/* A waiting dragspawn shows its own cursor over windows too. */
+	if (canvas_dragspawn_cursor())
 		return;
 	/* This can be sent by any client, so we check to make sure this one is
 	 * actually has pointer focus first. If so, we can tell the cursor to

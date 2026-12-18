@@ -875,6 +875,12 @@ void handle_command(int client_fd, const char *cmd_raw) {
 		resp = cJSON_CreateObject();
 		cJSON_AddNumberToObject(resp, "x", server.cursor->x);
 		cJSON_AddNumberToObject(resp, "y", server.cursor->y);
+		// a dragspawn waiting for its press or drawing its box, for a bar
+		const char *dsp_state = canvas_dragspawn_state();
+		if (dsp_state)
+			cJSON_AddStringToObject(resp, "dragspawn", dsp_state);
+		else
+			cJSON_AddNullToObject(resp, "dragspawn");
 		Monitor *m = monitor_at_point(server.cursor->x, server.cursor->y);
 		if (m) {
 			cJSON_AddStringToObject(resp, "monitor", m->wlr_output->name);
