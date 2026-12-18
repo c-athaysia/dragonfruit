@@ -83,7 +83,7 @@ jobs:
 
   void:
     needs: release
-    runs-on: codeberg-tiny
+    runs-on: codeberg-medium
     container:
       image: ghcr.io/void-linux/void-glibc-full:20261201R1
     steps:
