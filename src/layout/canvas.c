@@ -110,7 +110,8 @@ int canvas_cluster(Monitor *m, Client *exclude, Client **ids, pack_rect *r) {
 	Client *c = NULL;
 	wl_list_for_each(c, &server.clients, link) {
 		if (c == exclude || !VISIBLEON(c, m) || !ISFAKETILED(c) ||
-			!c->canvas_placed || c->isminimized || c->iskilling || n >= 64)
+			!c->canvas_placed || c->canvas_dragspawn_hold || c->isminimized ||
+			c->iskilling || n >= 64)
 			continue;
 		ids[n] = c;
 		r[n] = (pack_rect){c->canvas_geom.x, c->canvas_geom.y,
@@ -147,9 +148,12 @@ int canvas_cluster_labels(Monitor *m, const pack_rect *r, int n, int *label) {
 
 // on the plane means placed and not floating
 // a floating window keeps its old canvas_geom but isnt drawn there
-// so dont navigate to it or avoid it
+// so dont navigate to it or avoid it. Nor to a window_rule canvas_dragspawn
+// window that waits hidden for its box: placement avoided it, so the next
+// window opened beside an empty spot, off toward the top left
 bool canvas_on_plane(Client *c) {
-	return c && c->canvas_placed && ISFAKETILED(c);
+	return c && c->canvas_placed && ISFAKETILED(c) &&
+		   !c->canvas_dragspawn_hold;
 }
 
 // auto-recent remembers the window you work in
@@ -173,7 +177,7 @@ static bool canvas_spot_free(Monitor *m, Client *skip, double x, double y,
 		// not gated on VISIBLEON on purpose
 		// a client being seeded has no tags yet so every window looked
 		// invisible and new windows piled on one spot
-		if (o == skip || o->mon != m || !o->canvas_placed || !ISFAKETILED(o))
+		if (o == skip || o->mon != m || !canvas_on_plane(o))
 			continue;
 		if (x < o->canvas_geom.x + o->canvas_geom.width + pad_h &&
 			o->canvas_geom.x < x + w + pad_h &&
@@ -186,6 +190,7 @@ static bool canvas_spot_free(Monitor *m, Client *skip, double x, double y,
 
 static bool canvas_dragspawn_take(Client *c, Monitor *m);
 static void dragspawn_hold(Client *c, Monitor *m);
+static const char *dragspawn_cursor_name(void);
 static void canvas_clamp_size(Client *c, double *w, double *h);
 
 // above 1 is canvas units, up to 1 is a share of the usable screen at 100%.
@@ -498,8 +503,7 @@ static void canvas_snap_dists(Client *c, Monitor *m, double bx, double by,
 
 	Client *o = NULL;
 	wl_list_for_each(o, &server.clients, link) {
-		if (o == c || o->mon != m || !o->canvas_placed || !ISFAKETILED(o) ||
-			!VISIBLEON(o, m))
+		if (o == c || o->mon != m || !canvas_on_plane(o) || !VISIBLEON(o, m))
 			continue;
 		if (c->canvas_selected && o->canvas_selected)
 			continue; // its own group moves with it
@@ -618,8 +622,8 @@ static bool canvas_snap_point(Client *c, Monitor *m, double *nx, double *ny) {
 			double gx = g->canvas_geom.x + dx, gy = g->canvas_geom.y + dy;
 			double w = g->canvas_geom.width, h = g->canvas_geom.height;
 			wl_list_for_each(o, &server.clients, link) {
-				if (canvas_in_group(c, o) || o->mon != m || !o->canvas_placed ||
-					!ISFAKETILED(o) || !VISIBLEON(o, m))
+				if (canvas_in_group(c, o) || o->mon != m || !canvas_on_plane(o) ||
+					!VISIBLEON(o, m))
 					continue;
 				if (gx < o->canvas_geom.x + o->canvas_geom.width &&
 					o->canvas_geom.x < gx + w &&
@@ -902,7 +906,7 @@ static bool canvas_resize_snap_target(Client *c, bool held_only, double *rx,
 	Client *o = NULL;
 	wl_list_for_each(o, &server.clients, link) {
 		if (o == c || o->mon != m || !o->canvas_placed || o->isminimized ||
-			o->iskilling || !VISIBLEON(o, m))
+			o->iskilling || o->canvas_dragspawn_hold || !VISIBLEON(o, m))
 			continue;
 		double ox0 = o->canvas_geom.x, oy0 = o->canvas_geom.y;
 		double ox1 = ox0 + o->canvas_geom.width;
@@ -953,7 +957,7 @@ static bool canvas_resize_snap_target(Client *c, bool held_only, double *rx,
 	if (config.canvas_snap_no_overlap) {
 		wl_list_for_each(o, &server.clients, link) {
 			if (o == c || o->mon != m || !o->canvas_placed || o->isminimized ||
-				o->iskilling || !VISIBLEON(o, m))
+				o->iskilling || o->canvas_dragspawn_hold || !VISIBLEON(o, m))
 				continue;
 			if (x0 < o->canvas_geom.x + o->canvas_geom.width &&
 				o->canvas_geom.x < x1 &&
@@ -1141,7 +1145,7 @@ void canvas_select_motion(double x, double y) {
 	// tested on the plane so windows panned off screen still count
 	Client *c = NULL;
 	wl_list_for_each(c, &server.clients, link) {
-		if (!VISIBLEON(c, m) || !ISFAKETILED(c) || !c->canvas_placed)
+		if (!VISIBLEON(c, m) || !canvas_on_plane(c))
 			continue;
 		double gx = c->canvas_geom.x, gy = c->canvas_geom.y;
 		double gr = gx + c->canvas_geom.width;
@@ -1289,17 +1293,54 @@ static struct {
 
 static void dragspawn_release_client(bool place);
 
+// canvas_dragspawn_cursor, or NULL for none
+static const char *dragspawn_cursor_name(void) {
+	const char *n = config.canvas_dragspawn_cursor;
+	return n[0] && strcmp(n, "none") != 0 ? n : NULL;
+}
+
+// the cursor a waiting dragspawn shows, or NULL: none set, or no dragspawn
+// waiting for its press. The pointer keeps it over windows too
+const char *canvas_dragspawn_cursor(void) {
+	if ((!dsp.cmd && !dsp.client) || dsp.m)
+		return NULL;
+	return dragspawn_cursor_name();
+}
+
+// "waiting" for its press, "drawing" its box, or NULL, for dfmsg
+const char *canvas_dragspawn_state(void) {
+	if (!dsp.cmd && !dsp.client)
+		return NULL;
+	return dsp.m ? "drawing" : "waiting";
+}
+
+// show the waiting cursor now, before the pointer moves
+static void dragspawn_cursor_show(void) {
+	const char *n = canvas_dragspawn_cursor();
+	if (n && !server.cursor_hidden)
+		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, n);
+}
+
 static void dragspawn_stop(void) {
 	// a waiting canvas_dragspawn_on holds no cursor mode to give back
 	bool holds = !dsp.waits || dsp.m;
+	bool shown = canvas_dragspawn_cursor() != NULL;
 	free(dsp.cmd);
 	dsp.cmd = NULL;
 	if (dsp.client)
 		dragspawn_release_client(false); // cancelled: shown where it was put
 	dsp.m = NULL;
 	canvas_box_hide(&spawnbox);
-	if (!holds)
+	if (!holds) {
+		if (shown) {
+			// the app under the pointer sends its own cursor again on enter
+			wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
+								   "default");
+			mango_seat_pointer_clear_focus(server.seat);
+			pointer_process_motion(0, NULL, 0, 0, 0, 0);
+		}
 		return;
+	}
 	server.cursor_mode = CurNormal;
 	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
 	pointer_process_motion(0, NULL, 0, 0, 0, 0);
@@ -1317,7 +1358,9 @@ static bool dragspawn_begin(double x, double y) {
 	dsp.w = dsp.h = 0.0;
 	server.grab_client = NULL;
 	server.cursor_mode = CurCanvasSpawn;
-	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
+						   dragspawn_cursor_name() ? dragspawn_cursor_name()
+												   : "crosshair");
 	return true;
 }
 
@@ -1459,6 +1502,10 @@ static void dragspawn_release_client(bool place) {
 		c->canvas_seeded_ms = get_now_in_ms();
 		c->canvas_resize_pending = true;
 	}
+	// it opens where it shows, as a new window does: its open animation ran
+	// while it was hidden, and a move from where it was seeded flew it in
+	// from that spot, often the top left
+	c->is_pending_open_animation = true;
 	client_update_visibility(c);
 	client_focus(c, 1);
 	if (c->mon)
@@ -1481,6 +1528,7 @@ static void dragspawn_hold(Client *c, Monitor *m) {
 	if (m->sel == c)
 		client_focus(client_focus_top(m), 1);
 	client_update_visibility(c);
+	dragspawn_cursor_show();
 }
 
 void canvas_dragspawn_forget(Client *c) {
@@ -1541,8 +1589,10 @@ int32_t canvas_dragspawn(const Arg *arg) {
 		return 0;
 	dsp.button = named ? arg->ui : BTN_LEFT;
 	dsp.waits = named;
-	if (named)
+	if (named) {
+		dragspawn_cursor_show();
 		return 0; // pan, focus and click until that button
+	}
 	if (pressed) {
 		if (!dragspawn_begin(server.cursor->x, server.cursor->y))
 			dragspawn_stop();
@@ -1551,7 +1601,9 @@ int32_t canvas_dragspawn(const Arg *arg) {
 	// armed, a mode of its own so clients get no motion and cannot change the
 	// cursor until the click
 	server.cursor_mode = CurCanvasSpawn;
-	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
+						   dragspawn_cursor_name() ? dragspawn_cursor_name()
+												   : "crosshair");
 	return 0;
 }
 
@@ -2630,6 +2682,12 @@ static bool canvas_follow_fly(Client *c) {
 	if (!c || !c->mon)
 		return false;
 	Monitor *m = c->mon;
+	// a tag switch focuses the new tag's window before canvas() syncs the
+	// tag camera: flying then saved this flight's target as the old tag's
+	// camera and loaded the new tag's stale one, so each tag ended up on the
+	// other tag's window. Sync first, so the flight starts from this tag's
+	// own camera
+	canvas_tag_camera_sync(m);
 
 	double z = m->zoom > 0.0 ? m->zoom : 1.0;
 	double vw = (double)m->w.width / z, vh = (double)m->w.height / z;
@@ -2799,8 +2857,8 @@ int32_t canvas_focus_dir(const Arg *arg) {
 	double best_score = 0.0;
 	Client *c = NULL;
 	wl_list_for_each(c, &server.clients, link) {
-		if (c == cur || !VISIBLEON(c, m) || !ISFAKETILED(c) ||
-			!c->canvas_placed || c->isminimized)
+		if (c == cur || !VISIBLEON(c, m) || !canvas_on_plane(c) ||
+			c->isminimized)
 			continue;
 		double cx = c->canvas_geom.x + c->canvas_geom.width / 2.0;
 		double cy = c->canvas_geom.y + c->canvas_geom.height / 2.0;
@@ -3155,13 +3213,37 @@ uint32_t canvas_client_border_width(Client *c) {
 // canvas_geom keeps the nominal border either way like the zoomed configure
 // path that subtracts config.borderpx
 uint32_t canvas_frame_bw(Client *c) {
-	if (c->no_border || c->iskilling || check_hit_no_border(c))
+	// fullscreen has no border (client_set_fullscreen zeroes c->bw): with the
+	// border taken off, a fullscreen window on a zoomed canvas was drawn and
+	// hit 2*border px too small
+	if (c->no_border || c->iskilling || c->isfullscreen ||
+		check_hit_no_border(c))
 		return 0;
 	return canvas_client_border_width(c);
 }
 
 bool canvas_zoomed(Monitor *m) {
 	return m && m->zoom != 1.0 && canvas_active(m);
+}
+
+// the scale c's content is drawn at, so the pointer can be mapped back into
+// it: the frame on screen over the client's own size, as
+// canvas_apply_zoom_scale() and client_update_xwayland_clip() draw it. It is
+// not the camera zoom: a fullscreen, maximized or floating window is drawn
+// 1:1 on a zoomed canvas, and dividing by the zoom sent its clicks to a spot
+// away from the pointer
+double canvas_client_input_scale(Client *c) {
+	if (!c || !c->mon || !canvas_active(c->mon))
+		return 1.0;
+	if (!canvas_zoomed(c->mon) && !c->animation.running)
+		return 1.0;
+	struct wlr_box wingeo = {0};
+	client_get_geometry(c, &wingeo);
+	int32_t frame = client_is_x11(c) ? 2 * (int32_t)c->bw
+									 : 2 * (int32_t)canvas_frame_bw(c);
+	if (wingeo.width <= 0 || c->animation.current.width <= frame)
+		return c->mon->zoom > 0.0 ? c->mon->zoom : 1.0;
+	return (double)(c->animation.current.width - frame) / (double)wingeo.width;
 }
 
 // canvas_zoom,relative,percent

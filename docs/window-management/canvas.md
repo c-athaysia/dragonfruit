@@ -74,6 +74,7 @@ nearest corner.
 | `canvas_desktop_animation_duration_enter` / `_curve_enter` | `animation_*_move` | How they come back as it closes. An overshoot grows them past their size and back |
 | `canvas_desktop_animation_duration_move` / `_curve_move` | `animation_*_move` | How an icon glides to a new spot: a grid snap at the end of a drag, a key move. During a drag it follows the pointer exactly. `animations=0` turns all three off |
 | `canvas_dragspawn_snap` | `1` | Each edge of the `canvas_dragspawn` box snaps to a nearby window: a tiling gap outside it, or in line with its edge on the same side. The reach is `snap_distance` canvas units. This key alone turns it on or off; `enable_floating_snap` does not affect it |
+| `canvas_dragspawn_cursor` | `crosshair` | The cursor while a dragspawn waits for its press and while it draws its box: an xcursor name from your cursor theme, such as `crosshair` or `cell`. It shows over windows too, for `canvas_dragspawn`, `canvas_dragspawn_on` and the [window rule](#dragspawn-by-window-rule). `none` leaves the cursor of the app or canvas under the pointer while a dragspawn waits. `dfmsg get cursorpos` reports the dragspawn as `waiting` or `drawing` |
 
 ## Preview boxes
 
@@ -319,8 +320,10 @@ window_rule=canvas_dragspawn:1,app_id:^foot$
 
 The window opens hidden and without keyboard focus. The next press of
 `btn_left` on the canvas draws its box, as `canvas_dragspawn_on` does, and the
-window shows in that box with focus. Until that press you can pan, zoom, switch
-tags and use other windows. When you draw on another tag or monitor, the window
+window opens in that box with focus, with its normal open animation. Until
+that press you can pan, zoom, switch tags and use other windows. Other windows
+do not see the waiting window: new windows, snapping and the select box ignore
+it. When you draw on another tag or monitor, the window
 goes there.
 
 - A click that draws nothing, a second button during the drag, or a

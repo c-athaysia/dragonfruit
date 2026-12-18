@@ -715,6 +715,9 @@ void handle_request_set_cursor_shape(struct wl_listener *listener, void *data) {
 	 * gets the cursor back, and re-sends it, once the strip is left. */
 	if (server.hover_resize_edge)
 		return;
+	/* A waiting dragspawn shows its own cursor over windows too. */
+	if (canvas_dragspawn_cursor())
+		return;
 	/* This can be sent by any client, so we check to make sure this one is
 	 * actually has pointer focus first. If so, we can tell the cursor to
 	 * use the provided cursor shape. */
@@ -1707,6 +1710,11 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 	 * move it off of a client or over its border. */
 	if (!surface && !server.seat->drag && !server.cursor_hidden)
 		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
+	// a waiting dragspawn keeps its cursor over canvas, windows and borders
+	const char *dsp_cursor = canvas_dragspawn_cursor();
+	if (dsp_cursor && !server.cursor_hidden)
+		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
+							   dsp_cursor);
 
 	if (c && c->mon && !c->animation.running &&
 		(INSIDEMON(c) || !ISSCROLLTILED(c))) {
@@ -1811,11 +1819,13 @@ void pointer_focus(Client *c, struct wlr_surface *surface, double sx, double sy,
 	sy *= scale;
 
 	// zoom scales pixels with dest_size but the surface still thinks its
-	// unscaled divide surface local coords by zoom or clicks land in the wrong
-	// spot same as xwayland_scale above but the other way
-	if (c && c->mon && canvas_zoomed(c->mon) && c->mon->zoom > 0.0) {
-		sx /= c->mon->zoom;
-		sy /= c->mon->zoom;
+	// unscaled divide surface local coords by the scale it is drawn at or
+	// clicks land in the wrong spot same as xwayland_scale above but the
+	// other way
+	double drawn = canvas_client_input_scale(c);
+	if (drawn > 0.0 && drawn != 1.0) {
+		sx /= drawn;
+		sy /= drawn;
 	}
 	if (!c) {
 		double dz = canvas_desktop_input_scale(surface);
@@ -1864,6 +1874,9 @@ void handle_request_set_cursor(struct wl_listener *listener, void *data) {
 	/* While the resize strip owns the cursor keep showing it: the client
 	 * gets the cursor back, and re-sends it, once the strip is left. */
 	if (server.hover_resize_edge)
+		return;
+	/* A waiting dragspawn shows its own cursor over windows too. */
+	if (canvas_dragspawn_cursor())
 		return;
 	/* This can be sent by any client, so we check to make sure this one is
 	 * actually has pointer focus first. If so, we can tell the cursor to

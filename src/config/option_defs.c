@@ -1203,6 +1203,9 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		}
 	} else if (strcmp(key, "canvas_select_enabled") == 0) {
 		config->canvas_select_enabled = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_dragspawn_cursor") == 0) {
+		snprintf(config->canvas_dragspawn_cursor,
+				 sizeof(config->canvas_dragspawn_cursor), "%s", value);
 	} else if (strcmp(key, "canvas_chord_timeout") == 0) {
 		config->canvas_chord_timeout = CLAMP_INT(atoi(value), 0, 5000);
 	} else if (strcmp(key, "canvas_chord") == 0) {
@@ -2896,6 +2899,8 @@ void set_value_default() {
 	config.canvas_select_window_color_set = false;
 	config.canvas_dragspawn_snap = 1;
 	config.canvas_chord_timeout = 250;
+	snprintf(config.canvas_dragspawn_cursor,
+			 sizeof(config.canvas_dragspawn_cursor), "crosshair");
 	config.canvas_snap_no_overlap = 0;
 	config.canvas_resize_snap = CANVAS_RESIZE_SNAP_MOVE;
 	config.canvas_precompute = 1;
