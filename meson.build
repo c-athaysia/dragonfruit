@@ -1,5 +1,5 @@
 project('dragonfruit', ['c'],
-  version : '0.2.3',
+  version : '0.2.4',
 )
 
 subdir('protocols')

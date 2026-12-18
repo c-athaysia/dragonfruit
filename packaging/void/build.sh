@@ -14,7 +14,7 @@ arch=$(xbps-uhelper arch)
 
 xbps-install -Syu xbps
 xbps-install -Syu
-xbps-install -y gcc meson ninja pkg-config git \
+xbps-install -y gcc meson ninja pkg-config \
 	wayland-devel wayland-protocols wlroots0.20-devel scenefx-devel \
 	pcre2-devel cJSON-devel pango-devel libglvnd-devel libgbm-devel \
 	libinput-devel libxkbcommon-devel libdrm-devel pixman-devel \
