@@ -3212,13 +3212,37 @@ uint32_t canvas_client_border_width(Client *c) {
 // canvas_geom keeps the nominal border either way like the zoomed configure
 // path that subtracts config.borderpx
 uint32_t canvas_frame_bw(Client *c) {
-	if (c->no_border || c->iskilling || check_hit_no_border(c))
+	// fullscreen has no border (client_set_fullscreen zeroes c->bw): with the
+	// border taken off, a fullscreen window on a zoomed canvas was drawn and
+	// hit 2*border px too small
+	if (c->no_border || c->iskilling || c->isfullscreen ||
+		check_hit_no_border(c))
 		return 0;
 	return canvas_client_border_width(c);
 }
 
 bool canvas_zoomed(Monitor *m) {
 	return m && m->zoom != 1.0 && canvas_active(m);
+}
+
+// the scale c's content is drawn at, so the pointer can be mapped back into
+// it: the frame on screen over the client's own size, as
+// canvas_apply_zoom_scale() and client_update_xwayland_clip() draw it. It is
+// not the camera zoom: a fullscreen, maximized or floating window is drawn
+// 1:1 on a zoomed canvas, and dividing by the zoom sent its clicks to a spot
+// away from the pointer
+double canvas_client_input_scale(Client *c) {
+	if (!c || !c->mon || !canvas_active(c->mon))
+		return 1.0;
+	if (!canvas_zoomed(c->mon) && !c->animation.running)
+		return 1.0;
+	struct wlr_box wingeo = {0};
+	client_get_geometry(c, &wingeo);
+	int32_t frame = client_is_x11(c) ? 2 * (int32_t)c->bw
+									 : 2 * (int32_t)canvas_frame_bw(c);
+	if (wingeo.width <= 0 || c->animation.current.width <= frame)
+		return c->mon->zoom > 0.0 ? c->mon->zoom : 1.0;
+	return (double)(c->animation.current.width - frame) / (double)wingeo.width;
 }
 
 // canvas_zoom,relative,percent

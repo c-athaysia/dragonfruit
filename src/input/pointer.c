@@ -1819,11 +1819,13 @@ void pointer_focus(Client *c, struct wlr_surface *surface, double sx, double sy,
 	sy *= scale;
 
 	// zoom scales pixels with dest_size but the surface still thinks its
-	// unscaled divide surface local coords by zoom or clicks land in the wrong
-	// spot same as xwayland_scale above but the other way
-	if (c && c->mon && canvas_zoomed(c->mon) && c->mon->zoom > 0.0) {
-		sx /= c->mon->zoom;
-		sy /= c->mon->zoom;
+	// unscaled divide surface local coords by the scale it is drawn at or
+	// clicks land in the wrong spot same as xwayland_scale above but the
+	// other way
+	double drawn = canvas_client_input_scale(c);
+	if (drawn > 0.0 && drawn != 1.0) {
+		sx /= drawn;
+		sy /= drawn;
 	}
 	if (!c) {
 		double dz = canvas_desktop_input_scale(surface);

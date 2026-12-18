@@ -117,6 +117,7 @@ bool canvas_dragspawn_press(uint32_t button);
 void canvas_dragspawn_motion(double x, double y);
 bool canvas_dragspawn_release(void);
 bool canvas_dragspawn_waits_for(uint32_t button);
+double canvas_client_input_scale(Client *c);
 const char *canvas_dragspawn_cursor(void);
 const char *canvas_dragspawn_state(void);
 void canvas_dragspawn_forget(Client *c);
