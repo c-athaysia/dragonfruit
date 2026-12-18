@@ -626,6 +626,13 @@ typedef struct {
 	canvas_box_style canvas_preview;
 	int32_t canvas_dragspawn_snap; // dragspawn box edges snap to windows
 	int32_t canvas_chord_timeout;  // ms a chord's first button is held back
+	// camera physics: canvas_camera_*
+	double canvas_camera_friction;		// coast decay per second
+	double canvas_camera_fling;			// release speed multiplier, 0 off
+	int32_t canvas_camera_fling_window; // ms after the last motion that flings
+	double canvas_camera_pan_accel;		// key pan acceleration, px/s^2
+	double canvas_camera_rest_speed;	// px/s under which the camera rests
+	int32_t canvas_camera_fly_duration; // ms of a flight, 0 the move anim
 	char canvas_dragspawn_cursor[64]; // xcursor while a dragspawn waits, none
 	// clusters and what acts on them
 	double canvas_cluster_distance; // canvas_cluster_max_distance

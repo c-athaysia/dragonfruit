@@ -39,6 +39,12 @@ nearest corner.
 | `canvas_spawn_width` | *(half the view)* | Width of a new window. Above `1`: canvas units, which are pixels at 100% zoom, borders included. `1` or below: a share of the usable screen at 100%, so `0.5` is half. Unset or `0` is half of what is in view, so zoomed out windows open larger |
 | `canvas_spawn_height` | *(half the view)* | The same for height |
 | `canvas_zoom_step` | `112` | Percent per zoom notch |
+| `canvas_camera_friction` | `6` | How fast the camera slows down after a fling or a pan key, as a decay per second. A fling of speed v coasts v / friction further, so `12` stops twice as soon |
+| `canvas_camera_fling` | `1` | How much of the release speed a drag or swipe of the canvas keeps, as a factor. `2` flings twice as far, `0` stops where you let go |
+| `canvas_camera_fling_window` | `50` | Milliseconds: a release later than this after the last motion does not fling, so holding still before you let go stops the canvas |
+| `canvas_camera_pan_accel` | `6000` | Acceleration of a held `canvas_pan` key, in pixels per second squared. The top speed is this over `canvas_camera_friction`, so 1000 px/s by default |
+| `canvas_camera_rest_speed` | `8` | Pixels per second under which a coasting camera stops |
+| `canvas_camera_fly_duration` | `0` | Milliseconds of a camera flight (`canvas_center_window`, follow focus, a jump). `0` uses `animation_duration_move` |
 | `canvas_snap_no_overlap` | `0` | Refuse a snap that would land on top of another window |
 | `canvas_resize_snap` | `move` | What releasing a resize near a neighbour does: `move` the window to rest beside it (a window with a neighbour on the other side too, or between two neighbours, is not moved: the dragged edges snap), snap only the dragged `edge`s, or `off`. The highlight box previews it |
 | `drag_corner` | `3` | Which edges a resize drag from inside a window moves (`moveresize,curresize`, `canvas_resize_drag`, a swipe resize). As in Mango, `0` to `3` is a fixed corner (top left, top right, bottom left, bottom right) and `4` the nearest corner. Dragonfruit adds `5`: the nearest of 8 handles. The window is cut in thirds each way. A corner part moves two edges, a side part only that edge, and the middle the nearest side. A press on the border itself always moves the edge under the pointer |
