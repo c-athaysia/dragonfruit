@@ -498,6 +498,12 @@ class Settings {
   buttonMap=(v) { set_("buttonMap", "button_map", v, "Dragonfruit") }
   buttonMargin=(v) { set_("buttonMargin", "button_margin", v, "GroupBar") }
   buttonSize=(v) { set_("buttonSize", "button_size", v, "GroupBar") }
+  cameraFling=(v) { set_("cameraFling", "camera_fling", v, "Canvas") }
+  cameraFlingWindow=(v) { set_("cameraFlingWindow", "camera_fling_window", v, "Canvas") }
+  cameraFlyDuration=(v) { set_("cameraFlyDuration", "camera_fly_duration", v, "Canvas") }
+  cameraFriction=(v) { set_("cameraFriction", "camera_friction", v, "Canvas") }
+  cameraPanAccel=(v) { set_("cameraPanAccel", "camera_pan_accel", v, "Canvas") }
+  cameraRestSpeed=(v) { set_("cameraRestSpeed", "camera_rest_speed", v, "Canvas") }
   carousel=(v) { set_("carousel", "carousel", v, "Tag") }
   cascadeAnchor=(v) { set_("cascadeAnchor", "cascade_anchor", v, "Canvas") }
   cascadeScope=(v) { set_("cascadeScope", "cascade_scope", v, "Canvas") }
