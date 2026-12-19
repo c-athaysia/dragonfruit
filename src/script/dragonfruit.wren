@@ -529,6 +529,7 @@ class Settings {
   curveOpacityFadeIn=(v) { set_("curveOpacityFadeIn", "curve_opacity_fade_in", v, "Animation") }
   curveOpacityFadeOut=(v) { set_("curveOpacityFadeOut", "curve_opacity_fade_out", v, "Animation") }
   curveOpen=(v) { set_("curveOpen", "curve_open", v, "Animation") }
+  curveOverview=(v) { set_("curveOverview", "curve_overview", v, "Animation") }
   curveTag=(v) { set_("curveTag", "curve_tag", v, "Animation") }
   curveWorkspaceOverviewClose=(v) { set_("curveWorkspaceOverviewClose", "curve_workspace_overview_close", v, "Animation") }
   curveWorkspaceOverviewMove=(v) { set_("curveWorkspaceOverviewMove", "curve_workspace_overview_move", v, "Animation") }
@@ -565,6 +566,7 @@ class Settings {
   durationFocus=(v) { set_("durationFocus", "duration_focus", v, "Animation") }
   durationMove=(v) { set_("durationMove", "duration_move", v, "Animation") }
   durationOpen=(v) { set_("durationOpen", "duration_open", v, "Animation") }
+  durationOverview=(v) { set_("durationOverview", "duration_overview", v, "Animation") }
   durationTag=(v) { set_("durationTag", "duration_tag", v, "Animation") }
   durationWorkspaceOverviewClose=(v) { set_("durationWorkspaceOverviewClose", "duration_workspace_overview_close", v, "Animation") }
   durationWorkspaceOverviewMove=(v) { set_("durationWorkspaceOverviewMove", "duration_workspace_overview_move", v, "Animation") }

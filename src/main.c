@@ -30,7 +30,6 @@
 #include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
 #include "mango/script/wren.h"
-#include "mango/manage/monitor_state.h"
 #include "wlr/util/box.h"
 #include <fcntl.h>
 #include <getopt.h>
@@ -269,7 +268,6 @@ void cleanup(void) {
 	mango_im_relay_finish(server.input_method_relay);
 
 	wl_display_destroy(server.display);
-	monitor_state_cache_cleanup();
 	/* Destroy after the wayland display (when the monitors are already
 	   destroyed) to avoid destroying them with an invalid scene output. */
 	wlr_scene_node_destroy(&server.scene->tree.node);
