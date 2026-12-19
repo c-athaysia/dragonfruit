@@ -1,4 +1,4 @@
 {
 	"title": "Configuration",
-	"pages": ["basics", "toml", "monitors", "input", "xdg-portals", "miscellaneous"]
+	"pages": ["basics", "toml", "wren", "monitors", "input", "xdg-portals", "miscellaneous"]
 }

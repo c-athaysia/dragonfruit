@@ -1,4 +1,5 @@
 #include "mango/manage/monitor.h"
+#include "mango/script/wren.h"
 #include "mango/animation/client.h"
 #include "mango/animation/common.h"
 #include "mango/animation/layer.h"
@@ -782,10 +783,12 @@ void handle_new_output(struct wl_listener *listener, void *data) {
 	wlr_output_state_set_transform(&pending, rr);
 	wlr_output_state_set_enabled(&pending, true);
 
-	for (ji = 0; ji < config.monitor_rules_count; ji++) {
-		r = &config.monitor_rules[ji];
+	// config.wren's Monitor.onAdd fields come before the config's own rules
+	ConfigMonitorRule *script_rule = script_monitor_rule(m);
+	for (ji = -(script_rule != NULL); ji < config.monitor_rules_count; ji++) {
+		r = ji < 0 ? script_rule : &config.monitor_rules[ji];
 
-		if (monitor_matches_rule(m, r)) {
+		if (r == script_rule || monitor_matches_rule(m, r)) {
 			m->m.x = r->x == INT32_MAX ? INT32_MAX : r->x;
 			m->m.y = r->y == INT32_MAX ? INT32_MAX : r->y;
 
@@ -795,6 +798,8 @@ void handle_new_output(struct wl_listener *listener, void *data) {
 			break; // Applies only the first matching rule.
 		}
 	}
+
+	script_monitor_rule_free(script_rule);
 
 	if (!custom_monitor_mode) {
 		struct wlr_output_mode *preferred_mode =
@@ -1043,6 +1048,7 @@ void handle_output_destroy(struct wl_listener *listener, void *data) {
 	wlr_color_transform_unref(m->icc_transform);
 	m->icc_transform = NULL;
 	wlr_output_state_finish(&m->pending);
+	free(m->script_rule);
 	free(m);
 }
 

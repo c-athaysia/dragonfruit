@@ -38,6 +38,7 @@
 #include "mango/manage/monitor.h"
 #include "mango/manage/tab.h"
 #include "mango/switcher/switcher.h"
+#include "mango/script/wren.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <unistd.h>
 #include <wlr/backend/libinput.h>
@@ -252,8 +253,12 @@ void reapply_monitor_rules(void) {
 		ConfigMonitorRule *mr = NULL;
 		bool was_enabled = m->wlr_output->enabled;
 
+		// config.wren's Monitor.onAdd fields replace the config's monitor rules
+		// for this output (no merge): the loop below does not run
+		ConfigMonitorRule *script_rule = script_monitor_rule(m);
+		mr = script_rule;
 		/* Match disabled outputs too, so a rule can re-enable them. */
-		for (ji = config.monitor_rules_count - 1; ji >= 0; ji--) {
+		for (ji = config.monitor_rules_count - 1; ji >= 0 && !mr; ji--) {
 			if (monitor_matches_rule(m, &config.monitor_rules[ji])) {
 				mr = &config.monitor_rules[ji];
 				break;
@@ -270,8 +275,10 @@ void reapply_monitor_rules(void) {
 		 * adding a still-disabled output re-enters
 		 * handle_output_layout_change and crashes. */
 		if (m->pending.enabled && !m->wlr_output->enabled &&
-			!mango_scene_output_commit(m->scene_output, &m->pending))
+			!mango_scene_output_commit(m->scene_output, &m->pending)) {
+			script_monitor_rule_free(script_rule);
 			continue;
+		}
 
 		if (mr && m->wlr_output->enabled) {
 			if (mr->x == INT32_MAX && mr->y == INT32_MAX) {
@@ -307,6 +314,8 @@ void reapply_monitor_rules(void) {
 				output_state_setup_hdr(m, true, &m->pending);
 			}
 		}
+
+		script_monitor_rule_free(script_rule);
 
 		/* After scale/mode changes, force one frame so wl_output events are
 		 * sent. */
@@ -574,5 +583,6 @@ int32_t reload_config(const Arg *arg) {
 	printstatus(IPC_WATCH_ARRANGGE);
 	ipc_desktop_event(canvas_desktop_config_json()); // new desktop settings
 	config_watcher_update();
+	script_run_event("reload"); // config.wren onReload handlers
 	return 1;
 }

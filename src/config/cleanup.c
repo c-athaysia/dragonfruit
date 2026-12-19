@@ -23,6 +23,34 @@ void free_circle_layout(Config *config) {
 	config->circle_layout_count = 0; // Resets the count.
 }
 
+void free_window_rule(ConfigWinRule *rule) {
+	if (rule->id)
+		free((void *)rule->id);
+	if (rule->title)
+		free((void *)rule->title);
+	if (rule->monitor)
+		free((void *)rule->monitor);
+	rule->id = NULL;
+	rule->title = NULL;
+	rule->animation_type_open = ANIM_TYPE_UNSET;
+	rule->animation_type_close = ANIM_TYPE_UNSET;
+	rule->monitor = NULL;
+	// Frees arg.v of globalkeybinding if dynamically allocated.
+	if (rule->globalkeybinding.arg.v) {
+		free((void *)rule->globalkeybinding.arg.v);
+	}
+}
+
+void free_monitor_rule(ConfigMonitorRule *rule) {
+	free((void *)rule->name);
+	free((void *)rule->make);
+	free((void *)rule->model);
+	free((void *)rule->serial);
+	free((void *)rule->icc);
+	rule->name = rule->make = rule->model = rule->serial = NULL;
+	rule->icc = NULL;
+}
+
 void free_config(void) {
 	border_colors_free(&config);
 	// Frees memory.
@@ -30,24 +58,8 @@ void free_config(void) {
 
 	// Frees window_rules.
 	if (config.window_rules) {
-		for (int32_t i = 0; i < config.window_rules_count; i++) {
-			ConfigWinRule *rule = &config.window_rules[i];
-			if (rule->id)
-				free((void *)rule->id);
-			if (rule->title)
-				free((void *)rule->title);
-			if (rule->monitor)
-				free((void *)rule->monitor);
-			rule->id = NULL;
-			rule->title = NULL;
-			rule->animation_type_open = ANIM_TYPE_UNSET;
-			rule->animation_type_close = ANIM_TYPE_UNSET;
-			rule->monitor = NULL;
-			// Frees arg.v of globalkeybinding if dynamically allocated.
-			if (rule->globalkeybinding.arg.v) {
-				free((void *)rule->globalkeybinding.arg.v);
-			}
-		}
+		for (int32_t i = 0; i < config.window_rules_count; i++)
+			free_window_rule(&config.window_rules[i]);
 		free(config.window_rules);
 		config.window_rules = NULL;
 		config.window_rules_count = 0;
@@ -190,18 +202,8 @@ void free_config(void) {
 
 	// Frees monitor_rules.
 	if (config.monitor_rules) {
-		for (int32_t i = 0; i < config.monitor_rules_count; i++) {
-			if (config.monitor_rules[i].name)
-				free((void *)config.monitor_rules[i].name);
-			if (config.monitor_rules[i].make)
-				free((void *)config.monitor_rules[i].make);
-			if (config.monitor_rules[i].model)
-				free((void *)config.monitor_rules[i].model);
-			if (config.monitor_rules[i].serial)
-				free((void *)config.monitor_rules[i].serial);
-			if (config.monitor_rules[i].icc)
-				free((void *)config.monitor_rules[i].icc);
-		}
+		for (int32_t i = 0; i < config.monitor_rules_count; i++)
+			free_monitor_rule(&config.monitor_rules[i]);
 		free(config.monitor_rules);
 		config.monitor_rules = NULL;
 		config.monitor_rules_count = 0;
@@ -276,6 +278,12 @@ void free_config(void) {
 		config.scroller_proportion_preset_count = 0;
 	}
 
+	free(config.canvas_shader_dir);
+	config.canvas_shader_dir = NULL;
+	free(config.canvas_desktop_css);
+	config.canvas_desktop_css = NULL;
+	free(config.canvas_desktop_icon_theme);
+	config.canvas_desktop_icon_theme = NULL;
 	if (config.cursor_theme) {
 		free(config.cursor_theme);
 		config.cursor_theme = NULL;

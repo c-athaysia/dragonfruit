@@ -206,6 +206,17 @@ static void set_bezier_curve(AnimationCurve *curve, double x1, double y1,
 }
 
 bool parse_option(Config *config, char *key, char *value, int line_number) {
+	// DRAGONFRUIT_TRACE_OPTIONS=1: every option as it arrives, with the bind
+	// scope and key mode, so two configs can be compared (the output of
+	// conf2wren.sh is checked this way)
+	static int trace = -1;
+	if (trace < 0) {
+		const char *e = getenv("DRAGONFRUIT_TRACE_OPTIONS");
+		trace = e && *e == '1';
+	}
+	if (trace)
+		fprintf(stderr, "OPTION %s=%s scope=%d mode=%s\n", key, value,
+				config->canvas_bind_on, config->keymode);
 	if (strcmp(key, "canvas_bind_on") == 0) {
 		if (strcmp(value, "everywhere") == 0) {
 			config->canvas_bind_on = CANVAS_BIND_EVERYWHERE;
@@ -1122,6 +1133,20 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 	} else if (strcmp(key, "canvas_shader") == 0) {
 		snprintf(config->canvas_shader, sizeof(config->canvas_shader), "%s",
 				 value);
+	} else if (strcmp(key, "canvas_shader_dir") == 0) {
+		free(config->canvas_shader_dir);
+		config->canvas_shader_dir = *value ? strdup(value) : NULL;
+	} else if (strcmp(key, "canvas_shader_copy") == 0) {
+		config->canvas_shader_copy =
+			strcmp(value, "auto") == 0 ? -1 : CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_shader_async") == 0) {
+		config->canvas_shader_async = CLAMP_INT(atoi(value), 0, 1);
+	} else if (strcmp(key, "canvas_desktop_css") == 0) {
+		free(config->canvas_desktop_css);
+		config->canvas_desktop_css = strdup(value);
+	} else if (strcmp(key, "canvas_desktop_icon_theme") == 0) {
+		free(config->canvas_desktop_icon_theme);
+		config->canvas_desktop_icon_theme = *value ? strdup(value) : NULL;
 	} else if (strncmp(key, "canvas_preview_", 15) == 0 ||
 			   strcmp(key, "canvas_select_window_color") == 0 ||
 			   strcmp(key, "canvas_select_window_inner_color") == 0) {
@@ -2879,6 +2904,8 @@ void set_value_default() {
 	config.canvas_overview_margin = 12.0;
 	config.canvas_select_enabled = 1;
 	config.canvas_desktop_icon_size = 48;
+	config.canvas_shader_copy = -1;
+	config.canvas_shader_async = 1;
 	config.canvas_desktop_grid_snap = 0;
 	config.canvas_desktop_select_unfocus = 0;
 	config.canvas_desktop_grid_width = 0;

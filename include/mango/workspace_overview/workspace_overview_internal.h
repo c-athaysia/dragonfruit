@@ -272,6 +272,10 @@ struct wsov_state {
 	uint32_t scroll_center_tag;
 	uint32_t drag_return_tag;
 	Client *drag_client;
+	/* drag_client and the rest of its canvas selection on the source tag,
+	 * lifted into drag_tree together when the drag starts */
+	Client *drag_carried[64];
+	int drag_carried_count;
 	int drag_start_x;
 	int drag_start_y;
 	int drag_grab_x;
@@ -454,6 +458,7 @@ void wsov_destroy_layer_previews(struct wsov_cell *cell);
 void wsov_refresh_layer_previews(void);
 void wsov_refresh_layer_preview(LayerSurface *layer);
 bool wsov_drag_hides_item(struct wsov_cell *cell, Client *c);
+bool wsov_drag_carries(const Client *c);
 bool wsov_drag_hides_group(struct wsov_cell *cell, Client *group_head);
 void wsov_capture_cell_items(struct wsov_cell *cell);
 void wsov_capture_bar_rect(struct wsov_bar_item *item,

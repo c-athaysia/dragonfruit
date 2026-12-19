@@ -13,9 +13,21 @@ bool wsov_create_drop_indicator(void) {
 	return true;
 }
 
+/* Is c lifted by the drag: the dragged window, or another window of its
+ * canvas selection, recorded when the drag started (wsov_begin_drag_live). */
+bool wsov_drag_carries(const Client *c) {
+	if (!c || !wsov.moved || !wsov.has_drag_client)
+		return false;
+	if (c == wsov.drag_client)
+		return true;
+	for (int i = 0; i < wsov.drag_carried_count; i++)
+		if (wsov.drag_carried[i] == c)
+			return true;
+	return false;
+}
+
 bool wsov_drag_hides_item(struct wsov_cell *cell, Client *c) {
-	return wsov.moved && wsov.has_drag_client && c == wsov.drag_client &&
-		   cell->tag == wsov.source_tag;
+	return cell->tag == wsov.source_tag && wsov_drag_carries(c);
 }
 
 bool wsov_drag_hides_group(struct wsov_cell *cell, Client *group_head) {
@@ -23,7 +35,7 @@ bool wsov_drag_hides_group(struct wsov_cell *cell, Client *group_head) {
 		cell->tag != wsov.source_tag)
 		return false;
 	for (Client *cur = group_head; cur; cur = cur->group_next)
-		if (cur == wsov.drag_client)
+		if (wsov_drag_carries(cur))
 			return true;
 	return false;
 }
@@ -132,28 +144,37 @@ static void wsov_destroy_drag_group_bar(void) {
 	wsov.drag_group_bar_height = 0;
 }
 
+static void wsov_restore_live_tree(struct wsov_live_client *live,
+								   Client *client) {
+	if (!live || !live->tree || live->tree->node.parent != wsov.drag_tree)
+		return;
+	struct wsov_cell *cell = wsov_cell_for_tag(wsov.source_tag);
+	struct wsov_item *item =
+		cell ? wsov_cell_item_for_client(cell, client) : NULL;
+	struct wlr_scene_tree *target = NULL;
+	if (cell && item && item->layer < NUM_LAYERS)
+		target = cell->live_layer_trees[item->layer];
+	if (!target && cell)
+		target = cell->live_lower_tree;
+	if (!target)
+		return;
+	wlr_scene_node_reparent(&live->tree->node, target);
+	wlr_scene_node_set_enabled(&live->tree->node, true);
+	for (int i = 0; cell && i < cell->live_surface_count; i++) {
+		if (cell->live_surfaces[i]->client == client)
+			cell->live_surfaces[i]->effect_frame_serial = 0;
+	}
+}
+
 static void wsov_restore_drag_live_tree(void) {
 	if (!wsov.drag_tree)
 		return;
 
-	struct wsov_live_client *live = wsov_drag_live_client();
-	if (live && live->tree && live->tree->node.parent == wsov.drag_tree) {
-		struct wsov_cell *cell = wsov_cell_for_tag(wsov.source_tag);
-		struct wsov_item *item =
-			cell ? wsov_cell_item_for_client(cell, wsov.drag_client) : NULL;
-		struct wlr_scene_tree *target = NULL;
-		if (cell && item && item->layer < NUM_LAYERS)
-			target = cell->live_layer_trees[item->layer];
-		if (!target && cell)
-			target = cell->live_lower_tree;
-		if (target) {
-			wlr_scene_node_reparent(&live->tree->node, target);
-			wlr_scene_node_set_enabled(&live->tree->node, true);
-			for (int i = 0; cell && i < cell->live_surface_count; i++) {
-				if (cell->live_surfaces[i]->client == wsov.drag_client)
-					cell->live_surfaces[i]->effect_frame_serial = 0;
-			}
-		}
+	wsov_restore_live_tree(wsov_drag_live_client(), wsov.drag_client);
+	struct wsov_cell *source = wsov_cell_for_tag(wsov.source_tag);
+	for (int i = 0; source && i < wsov.drag_carried_count; i++) {
+		Client *c = wsov.drag_carried[i];
+		wsov_restore_live_tree(wsov_cell_live_client_for(source, c), c);
 	}
 	wlr_scene_node_destroy(&wsov.drag_tree->node);
 	wsov.drag_tree = NULL;
@@ -162,6 +183,7 @@ static void wsov_restore_drag_live_tree(void) {
 void wsov_destroy_drag_live(void) {
 	wsov_destroy_drag_group_bar();
 	wsov_restore_drag_live_tree();
+	wsov.drag_carried_count = 0;
 	wsov.drag_width = 0;
 	wsov.drag_height = 0;
 	wsov.drag_preview_x = 0;
@@ -327,6 +349,24 @@ bool wsov_begin_drag_live(struct wsov_item *item, double cursor_x,
 	wlr_scene_node_reparent(&live->tree->node, tree);
 	wlr_scene_node_set_position(&live->tree->node, 0, 0);
 	wlr_scene_node_set_enabled(&live->tree->node, true);
+	// the rest of a canvas selection comes along, as on the canvas
+	wsov.drag_carried_count = 0;
+	Client *o = NULL;
+	if (canvas_window) {
+		wl_list_for_each(o, &server.clients, link) {
+			if (o == item->client || wsov.drag_carried_count >= 64 ||
+				!canvas_in_group(item->client, o) ||
+				!wsov_cell_item_for_client(source, o))
+				continue;
+			struct wsov_live_client *ol = wsov_cell_live_client_for(source, o);
+			if (ol && ol->tree) {
+				wlr_scene_node_reparent(&ol->tree->node, tree);
+				wlr_scene_node_set_position(&ol->tree->node, 0, 0);
+				wlr_scene_node_set_enabled(&ol->tree->node, true);
+			}
+			wsov.drag_carried[wsov.drag_carried_count++] = o;
+		}
+	}
 	wlr_scene_node_raise_to_top(&tree->node);
 
 	wsov.drag_group_bar_buffer = wsov_render_drag_group_bar(
@@ -851,7 +891,22 @@ static void wsov_update_canvas_drop_indicator(struct wsov_cell *cell) {
 		.width = MANGO_MAX(1, (int32_t)lround(c->canvas_geom.width * z)),
 		.height = MANGO_MAX(1, (int32_t)lround(c->canvas_geom.height * z)),
 	};
-	canvas_wsov_drop_show(server.layers[LyrSpecialOverlay], b, z);
+	canvas_wsov_drop_show(0, server.layers[LyrSpecialOverlay], b, z);
+	// the rest of the selection lands shifted the same as c, as on the canvas
+	size_t n = 0;
+	for (int i = 0; i < wsov.drag_carried_count; i++) {
+		Client *o = wsov.drag_carried[i];
+		struct wlr_box ob = {
+			.x = b.x + (int32_t)lround(
+						   (o->canvas_geom.x - c->canvas_geom.x) * z),
+			.y = b.y + (int32_t)lround(
+						   (o->canvas_geom.y - c->canvas_geom.y) * z),
+			.width = MANGO_MAX(1, (int32_t)lround(o->canvas_geom.width * z)),
+			.height = MANGO_MAX(1, (int32_t)lround(o->canvas_geom.height * z)),
+		};
+		canvas_wsov_drop_show(++n, server.layers[LyrSpecialOverlay], ob, z);
+	}
+	canvas_drops_hide_from(n + 1);
 	wsov.drop_indicator_visible = true;
 }
 

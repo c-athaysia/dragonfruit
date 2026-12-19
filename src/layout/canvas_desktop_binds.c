@@ -3,6 +3,7 @@
 // dispatchers only forward to it over `watch desktop`, with where the pointer
 // is on the canvas. built in every build so a config parses the same, the
 // canvas_bind_on=desktop scope needs -Dcanvas_desktop=true to ever match
+#include "mango/script/wren.h"
 #include "mango/animation/client.h"
 #include "mango/common/server.h"
 #include "mango/config/parse.h"
@@ -115,6 +116,19 @@ cJSON *canvas_desktop_config_json(void) {
 							config.canvas_desktop_grid_width);
 	cJSON_AddNumberToObject(json, "grid_height",
 							config.canvas_desktop_grid_height);
+	// canvas_desktop_css and _icon_theme, null for none. style_file false:
+	// the config is config.wren, which is the whole config, so the client
+	// drops ~/.config/dragonfruit-desktop/style.css
+	if (config.canvas_desktop_css)
+		cJSON_AddStringToObject(json, "css", config.canvas_desktop_css);
+	else
+		cJSON_AddNullToObject(json, "css");
+	if (config.canvas_desktop_icon_theme)
+		cJSON_AddStringToObject(json, "icon_theme",
+								config.canvas_desktop_icon_theme);
+	else
+		cJSON_AddNullToObject(json, "icon_theme");
+	cJSON_AddBoolToObject(json, "style_file", !script_live());
 	return json;
 }
 

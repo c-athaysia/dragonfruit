@@ -1,4 +1,5 @@
 #include "mango/manage/client.h"
+#include "mango/script/wren.h"
 #include "mango/animation/client.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
@@ -1770,12 +1771,15 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 	if (!(title = client_get_title(c)))
 		title = broken;
 
-	for (i = 0; i < config.window_rules_count; i++) {
+	// config.wren's Window.onOpen fields: one more rule that always matches
+	ConfigWinRule *script_rule = script_window_rule(c);
+	for (i = 0; i < config.window_rules_count + (script_rule != NULL); i++) {
 
-		r = &config.window_rules[i];
+		r = i < config.window_rules_count ? &config.window_rules[i]
+										  : script_rule;
 
 		// rule matching
-		if (!is_window_rule_matches(r, appid, title))
+		if (r != script_rule && !is_window_rule_matches(r, appid, title))
 			continue;
 
 		if (r->is_once && r->is_once_applied) {
@@ -1848,6 +1852,7 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 						  : c->geom;
 		}
 	}
+	script_window_rule_free(script_rule);
 
 	if (!rule_set_mon && client_wants_fullscreen(c) && !c->isfullscreen &&
 		!client_is_x11(c) && c->surface.xdg && c->surface.xdg->toplevel) {
@@ -2401,7 +2406,8 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 	Client *c = wl_container_of(listener, c, map);
 	int32_t i = 0;
 
-	c->id = generate_client_id();
+	if (!c->id) // config.wren's onOpen can number it at the initial commit
+		c->id = generate_client_id();
 
 	/* Create scene tree for this client and its border */
 	c->scene = client_surface(c)->data =
@@ -2697,6 +2703,7 @@ void handle_client_unmap(struct wl_listener *listener, void *data) {
 		unmapped_mon && unmapped_mon->is_ws_overview &&
 		workspace_overview_active_workspace_will_empty(c);
 	c->iskilling = 1;
+	script_window_event("close", c); // config.wren Window.onClose
 	client_drag_card_cancel(c);
 	switcher_remove_client(c);
 	struct ScrollerStackNode *target_node =
@@ -2912,6 +2919,7 @@ void handle_client_destroy(struct wl_listener *listener, void *data) {
 	pointer_client_destroyed(c);
 	client_tag_states_remove(c);
 	client_free_inner_borders(c);
+	free(c->script_rule);
 	free(c);
 }
 
@@ -3145,6 +3153,7 @@ void client_focus(Client *c, int32_t lift) {
 		server.selected_monitor->prevsel = server.selected_monitor->sel;
 		server.selected_monitor->sel = c;
 		c->isfocusing = true;
+		script_window_event("focus", c); // config.wren, runs when idle
 
 		tab_sync_focus(c);
 

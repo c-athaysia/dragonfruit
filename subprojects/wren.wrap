@@ -1,0 +1,16 @@
+[wrap-file]
+directory = wren-0.4.0
+source_url = https://github.com/wren-lang/wren/archive/0.4.0.tar.gz
+source_filename = wren-0.4.0.tar.gz
+source_hash = 23c0ddeb6c67a4ed9285bded49f7c91714922c2e7bb88f42428386bf1cf7b339
+patch_filename = wren_0.4.0-3_patch.zip
+patch_url = https://wrapdb.mesonbuild.com/v2/wren_0.4.0-3/get_patch
+patch_hash = 17221158f08b95f3b6c6e0ce80417d6db82d2b03b2897ac4280dc100c7826d32
+source_fallback_url = https://github.com/mesonbuild/wrapdb/releases/download/wren_0.4.0-3/wren-0.4.0.tar.gz
+wrapdb_version = 0.4.0-3
+# dragonfruit: wrenSetBudget() so a config script cannot run forever, and
+# wrenGetCallerLocation() so errors name the script line
+diff_files = wren-dragonfruit.patch
+
+[provide]
+wren = wren_dep

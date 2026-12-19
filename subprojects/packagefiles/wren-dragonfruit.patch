@@ -1,0 +1,131 @@
+diff -ruN a/src/include/wren.h b/src/include/wren.h
+--- a/src/include/wren.h	2026-12-13 16:12:26.318296607 -0500
++++ b/src/include/wren.h	2026-12-13 16:55:39.001530127 -0500
+@@ -4,6 +4,7 @@
+ #include <stdarg.h>
+ #include <stdlib.h>
+ #include <stdbool.h>
++#include <stdint.h>
+ 
+ // The Wren semantic version number components.
+ #define WREN_VERSION_MAJOR 0
+@@ -319,6 +320,21 @@
+ // Immediately run the garbage collector to free unused memory.
+ WREN_API void wrenCollectGarbage(WrenVM* vm);
+ 
++// Limits how long scripts may run before the next call to this function.
++// Each loop iteration and each method call uses one unit of [budget]. When it
++// reaches zero, the running fiber gets the runtime error "Script ran too
++// long." and every later loop step or call fails the same way, so a script
++// cannot catch the error and continue. A call deeper than [maxFrames] frames
++// fails with "Call stack too deep.". Zero turns a limit off (the default).
++WREN_API void wrenSetBudget(WrenVM* vm, uint64_t budget, int maxFrames);
++
++// Finds the innermost Wren frame of the running fiber whose module is not
++// [skipModule] (NULL skips nothing), and stores its module name and line.
++// Call it from a foreign method to find the script line that called it.
++// Returns false when no such frame exists.
++WREN_API bool wrenGetCallerLocation(WrenVM* vm, const char* skipModule,
++                                    const char** module, int* line);
++
+ // Runs [source], a string of Wren source code in a new fiber in [vm] in the
+ // context of resolved [module].
+ WREN_API WrenInterpretResult wrenInterpret(WrenVM* vm, const char* module,
+diff -ruN a/src/vm/wren_vm.c b/src/vm/wren_vm.c
+--- a/src/vm/wren_vm.c	2026-12-13 16:12:26.319576630 -0500
++++ b/src/vm/wren_vm.c	2026-12-13 16:55:39.001815305 -0500
+@@ -875,6 +875,27 @@
+         DISPATCH();                                                            \
+       } while (false)
+ 
++  // Uses one unit of the budget set by wrenSetBudget(), and fails the fiber
++  // when the budget or the frame limit is used up.
++  #define CHECK_BUDGET()                                                       \
++      do                                                                       \
++      {                                                                        \
++        if (vm->budgetLimited)                                                 \
++        {                                                                      \
++          if (vm->budget == 0)                                                 \
++          {                                                                    \
++            fiber->error = CONST_STRING(vm, "Script ran too long.");          \
++            RUNTIME_ERROR();                                                   \
++          }                                                                    \
++          vm->budget--;                                                        \
++        }                                                                      \
++        if (vm->maxFrames > 0 && fiber->numFrames >= vm->maxFrames)            \
++        {                                                                      \
++          fiber->error = CONST_STRING(vm, "Call stack too deep.");            \
++          RUNTIME_ERROR();                                                     \
++        }                                                                      \
++      } while (false)
++
+   #if WREN_DEBUG_TRACE_INSTRUCTIONS
+     // Prints the stack and instruction before each instruction is executed.
+     #define DEBUG_TRACE_INSTRUCTIONS()                                         \
+@@ -1034,6 +1055,7 @@
+       goto completeCall;
+ 
+     completeCall:
++      CHECK_BUDGET();
+       // If the class's method table doesn't include the symbol, bail.
+       if (symbol >= classObj->methods.count ||
+           (method = &classObj->methods.data[symbol])->type == METHOD_NONE)
+@@ -1155,6 +1177,7 @@
+ 
+     CASE_CODE(LOOP):
+     {
++      CHECK_BUDGET();
+       // Jump back to the top of the loop.
+       uint16_t offset = READ_SHORT();
+       ip -= offset;
+@@ -1991,3 +2014,35 @@
+ {
+ 	vm->config.userData = userData;
+ }
++
++void wrenSetBudget(WrenVM* vm, uint64_t budget, int maxFrames)
++{
++  vm->budgetLimited = budget > 0;
++  vm->budget = budget;
++  vm->maxFrames = maxFrames;
++}
++
++bool wrenGetCallerLocation(WrenVM* vm, const char* skipModule,
++                           const char** module, int* line)
++{
++  ObjFiber* fiber = vm->fiber;
++  if (fiber == NULL) return false;
++
++  // The top frame's ip is only stored when it calls into another frame, so
++  // during a foreign call it can be old. Callers skip that frame through
++  // [skipModule]: every lower frame's ip is current.
++  for (int i = fiber->numFrames - 1; i >= 0; i--)
++  {
++    CallFrame* frame = &fiber->frames[i];
++    ObjFn* fn = frame->closure->fn;
++    if (fn->module == NULL || fn->module->name == NULL) continue;
++    if (skipModule != NULL && strcmp(fn->module->name->value, skipModule) == 0)
++      continue;
++
++    *module = fn->module->name->value;
++    // -1 because ip has advanced past the instruction that it just executed.
++    *line = fn->debug->sourceLines.data[frame->ip - fn->code.data - 1];
++    return true;
++  }
++  return false;
++}
+diff -ruN a/src/vm/wren_vm.h b/src/vm/wren_vm.h
+--- a/src/vm/wren_vm.h	2026-12-13 16:12:26.319576630 -0500
++++ b/src/vm/wren_vm.h	2026-12-13 16:12:38.574475076 -0500
+@@ -100,6 +100,11 @@
+   Value* apiStack;
+ 
+   WrenConfiguration config;
++
++  // See wrenSetBudget(). budgetLimited is false when no budget is set.
++  bool budgetLimited;
++  uint64_t budget;
++  int maxFrames;
+   
+   // Compiler and debugger data:
+ 

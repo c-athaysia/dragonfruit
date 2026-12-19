@@ -27,7 +27,10 @@ nearest corner.
 
 | Key | Default | What it does |
 |---|---|---|
-| `canvas_shader` | *(none)* | `grain`, `dots`, `plus`, or a path to your own `.glsl`. On NVIDIA's proprietary driver it is drawn through a private context and a CPU copy, which avoids a driver leak. Set `DRAGONFRUIT_SHADER_COPY=0` or `1` in the environment to force either path. The CPU copy is read back asynchronously (one frame late, shifted to stay lined up while panning); `DRAGONFRUIT_SHADER_ASYNC=0` uses the older synchronous readback |
+| `canvas_shader` | *(none)* | `grain`, `dots`, `plus`, or a path to your own `.glsl`. On NVIDIA's proprietary driver it is drawn through a private context and a CPU copy, which avoids a driver leak. The CPU copy is read back asynchronously (one frame late, shifted to stay lined up while panning) |
+| `canvas_shader_dir` | *(none)* | A directory that is searched first for a shader name such as `grain` (`<dir>/grain.glsl`), before the installed shaders. With a `.conf` config, `DRAGONFRUIT_SHADER_DIR` in the environment is searched before it |
+| `canvas_shader_copy` | `auto` | `1` draws the shader through the CPU copy, `0` directly, `auto` uses the copy on NVIDIA's proprietary driver only. Read when the first shader frame is drawn, so a change needs a restart. With a `.conf` config, `DRAGONFRUIT_SHADER_COPY=0` or `1` in the environment wins over it |
+| `canvas_shader_async` | `1` | `0` uses the older synchronous readback for the CPU copy. Read like `canvas_shader_copy`; `DRAGONFRUIT_SHADER_ASYNC` wins over it the same way |
 | `canvas_placement` | `semiauto-center` | Where a new window lands. `semiauto-center` (the middle of the view, or the nearest free spot around it; before the rename it was called `center`, and an older config is renamed for you), `semiauto-cursor` (the same around the pointer instead of the middle of the view), `center` and `cursor` (exactly in the middle of the view or at the pointer, even on top of other windows), or one of the `auto` modes, which grow the window cluster's perimeter as little as possible: `auto-focused` (beside the focused window; `auto` is the same), `auto-recent` (beside the window you were working in, so a burst of new windows gathers around it), `auto-compact` (anywhere on the cluster, looking one window ahead) |
 | `canvas_follow_focus` | `0` | Pan the camera to whatever takes focus |
 | `canvas_follow_focus_delay` | `0` | Debounce for the above, in ms |
@@ -71,6 +74,8 @@ nearest corner.
 | `canvas_preview_shadow_size` / `_blur` / `_color` / `_position_x` / `_position_y` | the `shadows_*` values | Shadow details, same as for windows |
 | `canvas_preview_blur` | `0` | Blur what is behind the boxes (global `blur_params_*`) |
 | `canvas_desktop_icon_size` | `48` | Size of [desktop icons](#desktop-icons) in canvas units (16 to 512). The cell around each is twice as wide (at least 96) and 48 taller, for the name |
+| `canvas_desktop_css` | *(none)* | GTK CSS for the [desktop icons](#desktop-icons), above `~/.config/dragonfruit-desktop/style.css` |
+| `canvas_desktop_icon_theme` | *(none)* | Icon theme of the desktop icons. It wins over dragonfruit-desktop's `--icon-theme` |
 | `canvas_desktop_grid_snap` | `0` | A desktop icon that comes to rest (a drag, a key move, a drop, a new file) goes to the nearest free point of a grid from the canvas origin. A key move goes at least one grid step, past taken points |
 | `canvas_desktop_select_unfocus` | `0` | While desktop icons are selected (a click, the select band, a bind), no window has keyboard focus, and a launcher in on-demand focus mode closes. A click on a window, or `sloppyfocus` as the pointer enters one, focuses it again |
 | `canvas_desktop_grid_width` | `0` | Grid step across, canvas units. `0` makes the grid square, the icon cell's longer side |
@@ -203,7 +208,9 @@ even on top of a window.
 
 When a selected window changes tag, by `tag`, `tagsilent`, a drag in the
 workspace overview or a tag switch during a drag, the other selected windows of
-its tag go with it and keep their places relative to it.
+its tag go with it and keep their places relative to it. In the workspace
+overview they also lift and follow the pointer with the dragged window, and
+each one shows its snap preview, as on the canvas.
 
 ## Where a bind works
 

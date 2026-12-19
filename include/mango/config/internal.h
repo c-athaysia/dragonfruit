@@ -13,6 +13,8 @@ typedef enum {
 
 int config_current_file_index(void);
 const char *config_file_path_at(int index);
+// adds a file the config read, so the watcher reloads on it
+void config_add_file_path(const char *path);
 
 char *expand_config_variables(const char *value);
 bool is_valid_var_name(const char *name);

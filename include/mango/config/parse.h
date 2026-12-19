@@ -602,6 +602,17 @@ typedef struct {
 	int32_t mouse_natural_scrolling;
 	uint32_t mouse_accel_profile;
 	char canvas_shader[1024];
+	// where stock shader names are found first (DRAGONFRUIT_SHADER_DIR wins
+	// for a .conf config), NULL for none
+	char *canvas_shader_dir;
+	// -1 auto (copy through the CPU on NVIDIA), 0 or 1; and the pixel buffer
+	// ring of the copy path. Read at the first shader frame of a session
+	int32_t canvas_shader_copy;
+	int32_t canvas_shader_async;
+	// dragonfruit-desktop's style and icon theme, sent on watch desktop;
+	// NULL for none
+	char *canvas_desktop_css;
+	char *canvas_desktop_icon_theme;
 	int32_t canvas_placement;
 	int32_t canvas_follow_focus;
 	int32_t canvas_follow_focus_delay;
@@ -934,6 +945,8 @@ void set_value_default();
 void set_default_key_bindings(Config *config);
 
 bool parse_config(void);
+void free_window_rule(ConfigWinRule *rule);
+void free_monitor_rule(ConfigMonitorRule *rule);
 // changes each time parse_config() frees the config: a bind loop that ran a
 // dispatcher must stop when it changed, its bind array is gone
 extern uint32_t config_generation;

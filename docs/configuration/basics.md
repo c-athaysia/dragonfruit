@@ -37,6 +37,10 @@ Dragonfruit also reads TOML config files. When looking for a user config,
 See [TOML Conversion](toml.md) for the syntax and how to convert
 an existing conf file.
 
+### Wren Format
+
+If `~/.config/dragonfruit/config.wren` exists, Dragonfruit reads only that file and ignores the conf and TOML files. See [Wren Config](wren.md) for how to write it and how to convert a conf file.
+
 ### Sub-Configuration
 
 To keep your configuration organized, you can split it into multiple files and include them using the `source` keyword.

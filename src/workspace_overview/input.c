@@ -143,7 +143,7 @@ static void wsov_selectbox_motion(double x, double y) {
 	global.x += wsov.mon->m.x;
 	global.y += wsov.mon->m.y;
 	if (band.width >= 2 && band.height >= 2)
-		canvas_wsov_drop_show(server.layers[LyrSpecialOverlay], global,
+		canvas_wsov_drop_show(0, server.layers[LyrSpecialOverlay], global,
 							  cell->canvas_zoom);
 
 	bool changed = false;

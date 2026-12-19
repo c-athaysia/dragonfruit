@@ -35,6 +35,7 @@
 #include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
 #include "mango/manage/tab.h"
+#include "mango/script/wren.h"
 #include "mango/switcher/switcher.h"
 #include <unistd.h>
 #include <wlr/backend/libinput.h>
@@ -201,11 +202,41 @@ static bool resolve_config_path(const char *file_path, char *full_path,
 	return true;
 }
 
+void config_add_file_path(const char *path) {
+	char **grown =
+		realloc(file_paths, (file_paths_count + 1) * sizeof(char *));
+	if (!grown)
+		return;
+	file_paths = grown;
+	file_paths[file_paths_count] = strdup(path);
+	if (file_paths[file_paths_count])
+		file_paths_count++;
+}
+
 bool parse_config_file(Config *config, const char *file_path, bool must_exist) {
 	char full_path[1024];
 
 	if (!resolve_config_path(file_path, full_path, sizeof(full_path)))
 		return false;
+
+	if (script_is_wren_path(full_path)) {
+		// a script is the whole config, never a source= of another file
+		if (file_paths_count > 0) {
+			mango_error(false, WLR_ERROR,
+						"Only the main config can be a .wren file: "
+						"\033[1m\033[31m%s\033[0m\n",
+						full_path);
+			return false;
+		}
+		// binds made by the script name this file in conflict messages
+		int saved_file_index = current_file_index;
+		config_add_file_path(full_path);
+		if (file_paths_count > 0)
+			current_file_index = file_paths_count - 1;
+		bool ok = script_parse_file(config, full_path);
+		current_file_index = saved_file_index;
+		return ok;
+	}
 
 	FILE *file = fopen(full_path, "r");
 
@@ -347,6 +378,48 @@ bool parse_config(void) {
 
 	config_error_store_begin();
 
+	if (server.cli_config_path[0]) {
+		snprintf(filename, sizeof(filename), "%s", server.cli_config_path);
+	} else {
+		// Gets the current user home directory.
+		const char *homedir = getenv("HOME");
+		if (!homedir) {
+			// Cannot continue if that fails.
+			config_error_store_end();
+			return false;
+		}
+		// first hit wins - mango paths stay on purpose so an existing mango
+		// config works as is. a config.wren is the whole config, so it comes
+		// first and nothing else is read
+		const char *fmts[] = {
+			"%s/.config/dragonfruit/config.wren",
+			"%s/.config/dragonfruit/config.conf",
+			"%s/.config/dragonfruit/config.toml",
+			"%s/.config/mango/config.conf",
+			"%s/.config/mango/config.toml",
+			"%s/dragonfruit/config.wren",
+			"%s/dragonfruit/config.conf",
+			"%s/dragonfruit/config.toml",
+			"%s/mango/config.conf",
+			"%s/mango/config.toml",
+		};
+		for (size_t i = 0; i < LENGTH(fmts); i++) {
+			snprintf(filename, sizeof(filename), fmts[i],
+					 i < 5 ? homedir : SYSCONFDIR);
+			if (access(filename, F_OK) == 0)
+				break;
+		}
+	}
+
+	// a reload checks the new script before the running config is freed, so
+	// a typo keeps the binds and settings that work
+	bool wren = script_is_wren_path(filename);
+	if (wren && script_live() && !script_precheck(filename)) {
+		config_error_store_end();
+		config_error_nag_update();
+		return false;
+	}
+
 	if (file_paths) {
 		for (int i = 0; i < file_paths_count; i++) {
 			free(file_paths[i]);
@@ -409,35 +482,6 @@ bool parse_config(void) {
 
 	create_config_keymap();
 
-	if (server.cli_config_path[0]) {
-		snprintf(filename, sizeof(filename), "%s", server.cli_config_path);
-	} else {
-		// Gets the current user home directory.
-		const char *homedir = getenv("HOME");
-		if (!homedir) {
-			// Cannot continue if that fails.
-			config_error_store_end();
-			return false;
-		}
-		// first hit wins - mango paths stay on purpose so an existing mango
-		// config works as is
-		const char *fmts[] = {
-			"%s/.config/dragonfruit/config.conf",
-			"%s/.config/dragonfruit/config.toml",
-			"%s/.config/mango/config.conf",
-			"%s/.config/mango/config.toml",
-			"%s/dragonfruit/config.conf",
-			"%s/dragonfruit/config.toml",
-			"%s/mango/config.conf",
-			"%s/mango/config.toml",
-		};
-		for (size_t i = 0; i < LENGTH(fmts); i++) {
-			snprintf(filename, sizeof(filename), fmts[i],
-					 i < 4 ? homedir : SYSCONFDIR);
-			if (access(filename, F_OK) == 0)
-				break;
-		}
-	}
 
 	bool parse_correct = true;
 	bool keybindings_conflict = false;
@@ -445,9 +489,10 @@ bool parse_config(void) {
 	migrate_borders_forget();
 	// a config from before multiple borders is read the old way first. -p only
 	// checks, it must never touch files
-	bool may_fix = !server.cli_check_only && !borders_migrated;
+	// the migrations rewrite conf text, a script has no old keys
+	bool may_fix = !server.cli_check_only && !borders_migrated && !wren;
 	bool old = may_fix && migrate_borders_pending(filename);
-	bool old_select = !server.cli_check_only && !select_migrated &&
+	bool old_select = !server.cli_check_only && !select_migrated && !wren &&
 					  migrate_select_pending(filename);
 	config.borders_append = !old;
 	config.placement_old = may_fix && migrate_placement_pending(filename);
@@ -467,6 +512,8 @@ bool parse_config(void) {
 	keybindings_conflict |= check_gesture_binding_conflicts(&config);
 
 	bool result = parse_correct && !keybindings_conflict;
+	if (wren)
+		script_commit();
 	config_error_store_end();
 	config_error_nag_update();
 

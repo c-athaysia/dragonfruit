@@ -1,3 +1,4 @@
+#include "mango/script/wren.h"
 #include "mango/layout/canvas.h"
 #include "mango/animation/client.h"
 #include "mango/animation/common.h"
@@ -477,7 +478,7 @@ int32_t canvas_cascade(const Arg *arg) {
 // the plane has none a neighbour only counts if the two windows face each other
 // across the other axis
 // o moves with c - c itself, or both are in the multi select on c's monitor
-static bool canvas_in_group(Client *c, Client *o) {
+bool canvas_in_group(Client *c, Client *o) {
 	// by shared tag, not by view, so a drag keeps its group when the tag shown
 	// changes under it
 	return o == c ||
@@ -692,7 +693,7 @@ static void canvas_box_hide(canvas_box *b) {
 		wlr_scene_node_set_enabled(&b->tree->node, false);
 }
 
-static void canvas_drops_hide_from(size_t i) {
+void canvas_drops_hide_from(size_t i) {
 	for (; i < ndrops; i++)
 		canvas_box_hide(&drops[i]);
 }
@@ -1009,11 +1010,12 @@ static void canvas_drop_show(size_t i, Client *c, Monitor *m,
 	wlr_scene_node_set_enabled(&d->tree->node, true);
 }
 
-// workspace overview drop preview, box b in screen pixels at preview zoom z
-// parented next to the overview so it outlives a rebuild of the overview tree
-void canvas_wsov_drop_show(struct wlr_scene_tree *parent, struct wlr_box b,
-						   double z) {
-	canvas_box *d = canvas_drop_box(0);
+// workspace overview drop preview i (0 the dragged window, then the rest of
+// its selection), box b in screen pixels at preview zoom z. parented next to
+// the overview so it outlives a rebuild of the overview tree
+void canvas_wsov_drop_show(size_t i, struct wlr_scene_tree *parent,
+						   struct wlr_box b, double z) {
+	canvas_box *d = canvas_drop_box(i);
 	if (!d)
 		return;
 	canvas_box_ensure(d, parent);
@@ -3875,6 +3877,7 @@ void canvas_tag_camera_sync(Monitor *m) {
 		p->cam_saved[t] = true;
 	}
 	m->canvas_cam_tag = t;
+	script_tag_event(m); // config.wren Canvas.onTag, checked when idle
 	if (!m->canvas_overview)
 		canvas_bg_glide_start(m);
 	canvas_tag_cam_load(m);

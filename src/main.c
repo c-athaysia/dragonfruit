@@ -29,6 +29,7 @@
 #include "mango/layout/arrange.h"
 #include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
+#include "mango/script/wren.h"
 #include "mango/manage/monitor_state.h"
 #include "wlr/util/box.h"
 #include <fcntl.h>
@@ -444,6 +445,7 @@ void run(char *startup_cmd, int readiness_fd) {
 
 	run_exec();
 	run_exec_once();
+	script_run_event("start"); // config.wren onStart handlers
 
 	/*
 	 * If running inside supervision suite like s6, notify about successfull

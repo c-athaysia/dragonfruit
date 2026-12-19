@@ -16,6 +16,7 @@
 #include "mango/dispatch/bind.h"
 #include "mango/input/pointer.h"
 #include "mango/manage/client.h"
+#include "mango/script/wren.h"
 #include "mango/switcher/switcher.h"
 #include <wlr/types/wlr_keyboard.h>
 
@@ -627,6 +628,11 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 			(*arg).i = WORKSPACE_OVERVIEW_DROP_ADD;
 		else
 			(*arg).i = WORKSPACE_OVERVIEW_DROP_AUTO;
+	} else if (strcmp(func_name, "wren_call") == 0) {
+		// a config.wren bind: arg_value numbers its closure in the script VM
+		func = script_bind_call;
+		(*arg).i = atoi(arg_value);
+		(*arg).i2 = atoi(arg_value2); // 1: pass the window under the pointer
 	} else if (strcmp(func_name, "togglejump") == 0) {
 		func = toggle_jump;
 		(*arg).i = atoi(arg_value) == 1;

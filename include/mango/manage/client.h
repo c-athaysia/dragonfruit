@@ -82,6 +82,10 @@ struct Client {
 	bool canvas_resize_pending;
 	// window_rule canvas_width and canvas_height, 0 if the rules set none
 	float canvas_rule_width, canvas_rule_height;
+	// config.wren: Window.onOpen ran (once per window), and the window rule
+	// fields its handlers set, applied on every rule pass
+	bool script_opened;
+	char *script_rule;
 	struct wlr_box canvas_wsov_geom; // real geom while wsov previews zoom it
 	// overview-space spot a wsov preview last drew it at, reframes glide from
 	// it

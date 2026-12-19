@@ -103,6 +103,11 @@ struct Monitor {
 	double ov_restore_cx, ov_restore_cy, ov_restore_zoom;
 	uint32_t
 		canvas_cam_tag; // tag whose camera is live, see canvas_tag_camera_sync
+	// config.wren: Monitor.onAdd ran for this output (again after a reload),
+	// and the monitor_rule fields its handlers set
+	bool script_added;
+	char *script_rule;
+	uint32_t script_tag; // the tag Canvas.onTag last reported
 	int64_t cam_last_tick_ms;
 	// background shader - one offscreen buffer per output redrawn only when
 	// camera moves or output resizes - see draw/shader_bg.c
