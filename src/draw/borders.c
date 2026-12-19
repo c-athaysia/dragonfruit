@@ -1,4 +1,5 @@
 #include "mango/draw/borders.h"
+#include "mango/draw/border_widths.h"
 #include "mango/common/log.h"
 #include "mango/common/scenefx_compat.h"
 #include "mango/common/server.h"
@@ -182,48 +183,44 @@ uint32_t border_total_width(void) {
 	return total;
 }
 
-// border i >= 1 of a frame scaled by f
-static int32_t scaled(int i, double f) {
-	return (int32_t)lround(nominal(i) * f);
+// the rings for the width math in border_widths.c
+#define MAX_RINGS 64
+static void rings(struct border_rings *r, int32_t *buf) {
+	int n = MANGO_MIN(border_count(), MAX_RINGS);
+	for (int i = 0; i < n; i++)
+		buf[i] = nominal(i);
+	*r = (struct border_rings){
+		.nominal = buf,
+		.n = n,
+		.gap = config.inner_border_gap,
+		.total = (int32_t)config.borderpx,
+	};
 }
 
-// borders that fit and the width left for border 0
-static int fit(int32_t bw, int32_t *first, double *f, int32_t *gap) {
-	int n = border_count();
-	*first = bw;
-	*gap = 0;
-	*f = 1.0;
-	if (n < 2 || bw <= 0 || config.borderpx == 0)
-		return 1;
-	*f = (double)bw / (double)config.borderpx;
-	*gap = (int32_t)lround(config.inner_border_gap * *f);
-	int32_t left = bw;
-	for (int i = 1; i < n; i++) {
-		if (scaled(i, *f) < 1)
-			return 1;
-		left -= scaled(i, *f) + *gap;
-	}
-	if (left < 1)
-		return 1;
-	*first = left;
-	return n;
+uint32_t border_frame_width(double z) {
+	int32_t buf[MAX_RINGS];
+	struct border_rings r;
+	rings(&r, buf);
+	return (uint32_t)border_rings_frame(&r, z);
 }
 
 int border_count_at(int32_t bw) {
-	int32_t first, gap;
-	double f;
-	return fit(bw, &first, &f, &gap);
+	int32_t buf[MAX_RINGS], widths[MAX_RINGS], gap;
+	struct border_rings r;
+	rings(&r, buf);
+	return border_rings_split(&r, bw, widths, &gap);
 }
 
 void border_geom(int32_t bw, int i, int32_t *inset, int32_t *width,
 				 int32_t *overlap) {
-	int32_t first, gap;
-	double f;
-	int count = fit(bw, &first, &f, &gap);
-	int32_t in = 0, wd = first;
+	int32_t buf[MAX_RINGS], widths[MAX_RINGS], gap;
+	struct border_rings r;
+	rings(&r, buf);
+	int count = border_rings_split(&r, bw, widths, &gap);
+	int32_t in = 0, wd = widths[0];
 	for (int k = 1; k <= i && k < count; k++) {
 		in += wd + gap;
-		wd = scaled(k, f);
+		wd = widths[k];
 	}
 	*inset = in;
 	*width = wd;

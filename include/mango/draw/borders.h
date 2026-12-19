@@ -36,6 +36,8 @@ void border_colors_free(Config *config);
 int border_count(void);
 // width of the whole frame border at zoom 1
 uint32_t border_total_width(void);
+// width of the whole frame at camera zoom z (border_widths.c)
+uint32_t border_frame_width(double z);
 // borders in a frame bw wide, 1 when it is too thin for all of them
 int border_count_at(int32_t bw);
 // border i of a frame bw wide: how far in it starts and how wide it is. overlap
