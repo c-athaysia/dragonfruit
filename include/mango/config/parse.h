@@ -30,8 +30,6 @@ enum border_key {
 	BR_OLD_FOCUS,
 	BR_OLD_SELECT,
 	BR_OLD_PREVIEW,
-	// not a border key, canvas_placement=center from before its rename
-	OLD_PLACE_CENTER,
 	BR_KEYS,
 };
 
@@ -745,7 +743,6 @@ typedef struct {
 	struct width_list widths, preview_widths;
 	struct old_inner_border old_inner;
 	bool borders_append;	   // true while the config files are read
-	bool placement_old;		   // this config predates semiauto-center
 	uint32_t inner_border_gap; // transparent space between borders
 	uint32_t group_bar_height;
 	uint32_t tab_bar_height;
@@ -877,10 +874,6 @@ void sync_workspaces_to_tag_num(Monitor *m);
 
 void trim_whitespace(char *str);
 
-void strip_quotes(char *str);
-
-void remove_comment(char *str);
-
 int32_t parse_double_array(const char *input, double *output,
 						   int32_t max_count);
 
@@ -950,7 +943,6 @@ void free_monitor_rule(ConfigMonitorRule *rule);
 // changes each time parse_config() frees the config: a bind loop that ran a
 // dispatcher must stop when it changed, its bind array is gone
 extern uint32_t config_generation;
-void config_note_border_key(int key);
 
 void reset_blur_params(void);
 

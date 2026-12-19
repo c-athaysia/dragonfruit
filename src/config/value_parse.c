@@ -40,44 +40,6 @@ void trim_whitespace(char *str) {
 	}
 }
 
-void strip_quotes(char *str) {
-	if (str == NULL || *str == '\0')
-		return;
-
-	size_t len = strlen(str);
-	if (len >= 2 && ((str[0] == '"' && str[len - 1] == '"') ||
-					 (str[0] == '\'' && str[len - 1] == '\''))) {
-		str[len - 1] = '\0';
-		memmove(str, str + 1, len - 1);
-		trim_whitespace(str);
-	}
-}
-
-// remove comment, support double quote inside "#xxx" or '#xxx' not be treated
-// as comment
-void remove_comment(char *str) {
-	if (str == NULL || *str == '\0')
-		return;
-
-	char quote_char = '\0';
-
-	for (char *p = str; *p != '\0'; p++) {
-		if (quote_char == '\0') {
-			if (*p == '\'' || *p == '"') {
-				quote_char = *p;
-			} else if (*p == '#' && p > str &&
-					   isspace((unsigned char)*(p - 1))) {
-				*p = '\0';
-				return;
-			}
-		} else {
-			if (*p == quote_char) {
-				quote_char = '\0';
-			}
-		}
-	}
-}
-
 int32_t parse_double_array(const char *input, double *output,
 						   int32_t max_count) {
 	char *dup = strdup(input);

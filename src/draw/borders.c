@@ -29,8 +29,6 @@ static void push_width(struct width_list *l, int32_t px) {
 void border_color_add(Config *config, int key, float scalar[4], uint32_t hex) {
 	struct color_list *l = &config->border_colors[key];
 	// outside the config files (setoption) a value replaces, it never adds
-	// the note is ignored outside them too
-	config_note_border_key(key);
 	if (!config->borders_append)
 		l->n = 0;
 	float color[4];
@@ -43,7 +41,6 @@ void border_color_add(Config *config, int key, float scalar[4], uint32_t hex) {
 void border_width_add(Config *config, int key, int32_t *scalar, int32_t px) {
 	struct width_list *l =
 		key == BR_WIDTH ? &config->widths : &config->preview_widths;
-	config_note_border_key(key);
 	if (!config->borders_append)
 		l->n = 0;
 	push_width(l, CLAMP_INT(px, 0, 200));
@@ -51,7 +48,6 @@ void border_width_add(Config *config, int key, int32_t *scalar, int32_t px) {
 }
 
 void border_old_inner_width(Config *config, int32_t px) {
-	config_note_border_key(BR_OLD_PX);
 	config->old_inner.px = CLAMP_INT(px, 0, 200);
 }
 
@@ -62,7 +58,6 @@ bool border_old_inner_color(Config *config, int key, const char *name,
 		mango_error(false, WLR_ERROR, "Invalid %s format: %s\n", name, value);
 		return false;
 	}
-	config_note_border_key(key);
 	struct old_inner_border *o = &config->old_inner;
 	float *dst = key == BR_OLD_BORDER	? o->border
 				 : key == BR_OLD_FOCUS	? o->focus

@@ -1123,13 +1123,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 			: strcmp(value, "semiauto-cursor") == 0
 				? CANVAS_PLACE_SEMIAUTO_CURSOR
 			: strcmp(value, "cursor") == 0 ? CANVAS_PLACE_CURSOR
-			// in a config from before the rename center means semiauto-center
-			: strcmp(value, "center") == 0 && !config->placement_old
-				? CANVAS_PLACE_CENTER
-				: CANVAS_PLACE_SEMIAUTO_CENTER;
-		// what semiauto-center was called, the one time fix renames it
-		if (config->placement_old && strcmp(value, "center") == 0)
-			config_note_border_key(OLD_PLACE_CENTER);
+			: strcmp(value, "center") == 0 ? CANVAS_PLACE_CENTER
+											 : CANVAS_PLACE_SEMIAUTO_CENTER;
 	} else if (strcmp(key, "canvas_shader") == 0) {
 		snprintf(config->canvas_shader, sizeof(config->canvas_shader), "%s",
 				 value);
@@ -2345,30 +2340,6 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		config->env[config->env_count] = env;
 		config->env_count++;
 
-	} else if (strcmp(key, "var") == 0) {
-		char *comma = strchr(value, ',');
-		if (!comma) {
-			mango_error(false, WLR_ERROR,
-						"Invalid variable format (expected "
-						"\033[1mname,value\033[0m): \033[1m\033[31m%s\033[0m\n",
-						value);
-			return false;
-		}
-		*comma = '\0';
-		char *name = value;
-		char *var_value = comma + 1;
-		trim_whitespace(name);
-		trim_whitespace(var_value);
-
-		if (!is_valid_var_name(name)) {
-			mango_error(false, WLR_ERROR,
-						"Invalid variable name (allowed: "
-						"[A-Za-z_][A-Za-z0-9_]*): \033[1m\033[31m%s\033[0m\n",
-						name);
-			return false;
-		}
-		set_config_var(name, var_value);
-
 	} else if (strncmp(key, "exec", 9) == 0) {
 		char **new_exec =
 			realloc(config->exec, (config->exec_count + 1) * sizeof(char *));
@@ -2849,10 +2820,6 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 			config->gesture_bindings_count++;
 		}
 
-	} else if (strncmp(key, "source_optional", 15) == 0) {
-		parse_config_file(config, value, false);
-	} else if (strncmp(key, "source", 6) == 0) {
-		parse_config_file(config, value, true);
 	} else {
 		mango_error(false, WLR_ERROR,
 					"Unknown keyword: "
@@ -2862,15 +2829,6 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 	}
 
 	return true;
-}
-
-bool apply_option_expanded(Config *config, char *key, char *value,
-						   int line_number) {
-	char *expanded = expand_config_variables(value);
-	bool ok =
-		parse_option(config, key, expanded ? expanded : value, line_number);
-	free(expanded);
-	return ok;
 }
 
 void set_value_default() {

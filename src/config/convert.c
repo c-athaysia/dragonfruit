@@ -1,12 +1,11 @@
 /*
  * An old config, once.
  *
- * When dragonfruit finds a config.conf or config.toml in the user's config
- * directories and no config.wren, it runs dragonfruit-conf2wren
- * (assets/conf2wren.sh) and reads the config.wren it writes from then on. The
- * old file stays as it was. A config.wren that does not parse is renamed to
- * config.wren.failed and the old file is read again; the .failed file also
- * stops a second try, until the user removes it.
+ * Dragonfruit reads only config.wren. When it finds a config.conf in the
+ * user's dragonfruit or mango directory and no config.wren, it runs
+ * dragonfruit-conf2wren (assets/conf2wren.sh) and reads the config.wren it
+ * writes from then on. The old file stays as it was. A config.wren that does
+ * not parse stays too: the error bar shows what to fix.
  */
 #include "mango/config/convert.h"
 #include "mango/common/log.h"
@@ -116,15 +115,12 @@ bool config_convert_to_wren(const char *from, char *out, size_t size) {
 	const char *home = getenv("HOME");
 	if (!home || !from)
 		return false;
-	char dir[PATH_MAX], tmp[PATH_MAX + 8], failed[PATH_MAX + 16];
+	char dir[PATH_MAX], tmp[PATH_MAX + 8];
 	snprintf(dir, sizeof(dir), "%s/.config", home);
 	mkdir(dir, 0755);
 	snprintf(dir, sizeof(dir), "%s/.config/dragonfruit", home);
 	mkdir(dir, 0755);
 	snprintf(out, size, "%s/config.wren", dir);
-	snprintf(failed, sizeof(failed), "%s.failed", out);
-	if (access(failed, F_OK) == 0)
-		return false;
 	snprintf(tmp, sizeof(tmp), "%s.new", out);
 
 	int status = run_tool(from, tmp);
@@ -133,8 +129,8 @@ bool config_convert_to_wren(const char *from, char *out, size_t size) {
 		rename(tmp, out) != 0) {
 		unlink(tmp);
 		mango_error(false, WLR_ERROR,
-					"config: could not write %s from %s (exit %d), reading %s\n",
-					out, from, status, from);
+					"config: could not write %s from %s (exit %d)\n", out,
+					from, status);
 		return false;
 	}
 	mango_error(false, WLR_INFO,
@@ -142,14 +138,4 @@ bool config_convert_to_wren(const char *from, char *out, size_t size) {
 				"no longer read\n",
 				out, from, from);
 	return true;
-}
-
-void config_convert_failed(const char *wren, const char *from, char *note,
-						   size_t size) {
-	char failed[PATH_MAX + 16];
-	snprintf(failed, sizeof(failed), "%s.failed", wren);
-	rename(wren, failed);
-	snprintf(note, size,
-			 "config: %s from %s does not parse, renamed it to %s and read %s",
-			 wren, from, failed, from);
 }

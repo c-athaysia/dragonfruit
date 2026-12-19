@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# conf2wren.sh - turns a Dragonfruit (or Mango) config.conf or config.toml
-# into config.wren. Installed as dragonfruit-conf2wren: dragonfruit runs it
-# once when it finds a .conf or .toml and no config.wren.
+# conf2wren.sh - turns a Dragonfruit (or Mango) config.conf into config.wren,
+# the only config Dragonfruit reads. Installed as dragonfruit-conf2wren:
+# dragonfruit runs it once when it finds a config.conf and no config.wren.
 #
-#   dragonfruit-conf2wren [config.conf|config.toml] > config.wren
+#   dragonfruit-conf2wren [--current] [config.conf] > config.wren
 #
-# A .toml is read by dragonfruit itself (dragonfruit -p with
-# DRAGONFRUIT_TRACE_OPTIONS=1): put it in PATH or set DRAGONFRUIT=<binary>.
-# Its comments are not carried over.
+# --current: the config is already current, skip the one time fixes.
+# The double border keys (inner_border_px ...) need dragonfruit in PATH or
+# DRAGONFRUIT=<binary>. A .toml config is not converted.
 
 set -u
 
@@ -333,14 +333,21 @@ warn() { printf 'conf2wren: %s\n' "$*" >&2; }
 
 ((BASH_VERSINFO[0] >= 4)) || die "needs bash 4 or newer"
 
+current=0
+if [[ ${1-} == --current ]]; then
+	current=1
+	shift
+fi
 input=${1:-$HOME/.config/dragonfruit/config.conf}
 [[ -r $input ]] || die "cannot read $input"
+[[ ${input,,} == *.toml ]] &&
+	die "a .toml config is not converted: write a config.wren in its place"
 main_dir=$(cd "$(dirname "$input")" && pwd)
 
-# The one time fixes dragonfruit makes to a config it loads (migrate_*.c),
-# for a config that never had them: its <config>.<fix>-ok marker is missing,
-# as for every Mango config. A Wren config gets no fixes, so they are made here.
-pending() { [[ ! -e $input.$1-ok ]]; }
+# The one time fixes older releases made to a config they loaded, for a config
+# that never had them: its <config>.<fix>-ok marker is missing, as for every
+# Mango config.
+pending() { ((!current)) && [[ ! -e $input.$1-ok ]]; }
 fix_borders=0 fix_placement=0 fix_select=0
 pending borders && fix_borders=1
 pending placement && fix_placement=1
@@ -658,46 +665,78 @@ convert_file() {
 	done <"$file"
 }
 
-# a .toml through dragonfruit's own parser: each option it applies, in order,
-# with the key mode and bind scope it applies it in
-convert_toml() {
-	local bin=${DRAGONFRUIT:-dragonfruit} line kv mode=default scope_n=0 rc
-	command -v "$bin" >/dev/null ||
-		die "a .toml is read by dragonfruit: put it in PATH or set DRAGONFRUIT=<binary>"
-	local names=(everywhere canvas window desktop) trace
-	trace=$(DRAGONFRUIT_TRACE_OPTIONS=1 "$bin" -p -c "$input" 2>&1 >/dev/null)
-	rc=$?
-	((rc == 0)) || warn "dragonfruit -p reports errors in $input (exit $rc), converting what it read"
-	borders_line=$(grep -m1 '^BORDERS' <<<"$trace")
-	while IFS= read -r line; do
-		[[ $line =~ ^OPTION\ (.*)\ scope=([0-9]+)\ mode=(.*)$ ]] || continue
-		kv=${BASH_REMATCH[1]}
-		if [[ ${BASH_REMATCH[3]} != "$mode" ]]; then
-			mode=${BASH_REMATCH[3]}
-			convert_line key_mode "$mode"
-		fi
-		if [[ ${BASH_REMATCH[2]} != "$scope_n" ]]; then
-			scope_n=${BASH_REMATCH[2]}
-			convert_line canvas_bind_on "${names[scope_n]:-everywhere}"
-		fi
-		convert_line "${kv%%=*}" "${kv#*=}"
-	done <<<"$trace"
-}
-
-if [[ ${input,,} == *.toml ]]; then
-	convert_toml
-else
-	convert_file "$input"
-fi
+convert_file "$input"
 
 # the double border keys as repeats: what each list has beyond the config's
-# own definitions came from them, and goes in front (it is the inner border)
+# own definitions came from them, and goes in front (it is the inner border).
+# dragonfruit still reads the keys, so the lists come from a -p of the config
+# with them kept as options
 declare -A before=() after=()
-if ((has_old)) && [[ -z $borders_line ]]; then
+old_done=0
+
+# the output, with the deferred lines picked: the select box binds or the
+# move bind as it was; an old border key as a comment with its borders
+# written as repeats (old_done), or as an option
+emit() {
+	local add_select=$((fix_select && select_on && !has_select)) i line
+	local lines=() extra_lines comment option sel win orig names
+	for i in "${!body[@]}"; do
+		line=${body[i]}
+		if [[ -n ${before[$i]-} ]]; then
+			mapfile -t extra_lines <<<"${before[$i]%$'\n'}"
+			lines+=("${extra_lines[@]}")
+		fi
+		if [[ $line == "${DEFER}O$DEFER"* ]]; then
+			IFS=$DEFER read -r _ _ comment option <<<"$line"
+			((old_done)) && lines+=("$comment") || lines+=("$option")
+		elif [[ $line == "$DEFER"* ]]; then
+			IFS=$DEFER read -r _ sel win orig <<<"$line"
+			if ((add_select)); then
+				lines+=("// a move bind no longer draws the select box, canvas_select does:" "$sel" "$win")
+			else
+				lines+=("$orig")
+			fi
+		else
+			lines+=("$line")
+		fi
+		if [[ -n ${after[$i]-} ]]; then
+			mapfile -t extra_lines <<<"${after[$i]%$'\n'}"
+			lines+=("${extra_lines[@]}")
+		fi
+	done
+
+	local -A imports=()
+	for i in "${!used[@]}"; do imports[$i]=1; done
+	((has_old && !old_done)) && imports[Dragonfruit]=1
+	printf '// config.wren, made by conf2wren.sh from %s\n' "$input"
+	if ((${#imports[@]})); then
+		names=$(printf '%s\n' "${!imports[@]}" | sort | paste -sd, - | sed 's/,/, /g')
+		printf 'import "dragonfruit" for %s\n' "$names"
+	fi
+	printf '\n'
+	printf '%s\n' "${lines[@]}"
+	if ((${#start[@]})); then
+		printf '\nDragonfruit.onStart {\n'
+		printf '%s\n' "${start[@]}"
+		printf '}\n'
+	fi
+	if ((${#reload[@]})); then
+		printf '\nDragonfruit.onReload {\n'
+		printf '%s\n' "${reload[@]}"
+		printf '}\n'
+	fi
+}
+
+borders_line=''
+if ((has_old)); then
 	bin=${DRAGONFRUIT:-dragonfruit}
 	if command -v "$bin" >/dev/null; then
-		borders_line=$(DRAGONFRUIT_TRACE_OPTIONS=1 "$bin" -p -c "$input" 2>&1 >/dev/null |
-			grep -m1 '^BORDERS')
+		tmp=$(mktemp -d) && {
+			emit >"$tmp/config.wren"
+			borders_line=$(DRAGONFRUIT_TRACE_OPTIONS=1 "$bin" -p -c "$tmp/config.wren" 2>&1 >/dev/null |
+				grep -m1 '^BORDERS')
+			rm -rf "$tmp"
+		}
 	fi
 fi
 if ((has_old)) && [[ -n $borders_line ]]; then
@@ -720,58 +759,9 @@ if ((has_old)) && [[ -n $borders_line ]]; then
 		fi
 	done
 	old_done=1
-else
-	old_done=0
-	((has_old)) && used[Dragonfruit]=1
-	((has_old)) && warn "could not run dragonfruit for the double border keys" \
+elif ((has_old)); then
+	warn "could not run dragonfruit for the double border keys" \
 		"(inner_border_px ...): kept as Dragonfruit.option lines"
 fi
 
-# the deferred lines: the select box binds, or the move bind as it was; an
-# old border key as a comment, or as an option when its borders are not known
-add_select=$((fix_select && select_on && !has_select))
-lines=()
-for i in "${!body[@]}"; do
-	line=${body[i]}
-	if [[ -n ${before[$i]-} ]]; then
-		mapfile -t extra_lines <<<"${before[$i]%$'\n'}"
-		lines+=("${extra_lines[@]}")
-	fi
-	if [[ $line == "${DEFER}O$DEFER"* ]]; then
-		IFS=$DEFER read -r _ _ comment option <<<"$line"
-		((old_done)) && lines+=("$comment") || lines+=("$option")
-	elif [[ $line == "$DEFER"* ]]; then
-		IFS=$DEFER read -r _ sel win orig <<<"$line"
-		if ((add_select)); then
-			lines+=("// a move bind no longer draws the select box, canvas_select does:" "$sel" "$win")
-		else
-			lines+=("$orig")
-		fi
-	else
-		lines+=("$line")
-	fi
-	if [[ -n ${after[$i]-} ]]; then
-		mapfile -t extra_lines <<<"${after[$i]%$'\n'}"
-		lines+=("${extra_lines[@]}")
-	fi
-done
-
-{
-	printf '// config.wren, made by conf2wren.sh from %s\n' "$input"
-	if ((${#used[@]})); then
-		names=$(printf '%s\n' "${!used[@]}" | sort | paste -sd, - | sed 's/,/, /g')
-		printf 'import "dragonfruit" for %s\n' "$names"
-	fi
-	printf '\n'
-	printf '%s\n' "${lines[@]}"
-	if ((${#start[@]})); then
-		printf '\nDragonfruit.onStart {\n'
-		printf '%s\n' "${start[@]}"
-		printf '}\n'
-	fi
-	if ((${#reload[@]})); then
-		printf '\nDragonfruit.onReload {\n'
-		printf '%s\n' "${reload[@]}"
-		printf '}\n'
-	fi
-}
+emit

@@ -285,10 +285,10 @@ desktop_install_dir = join_paths(prefix, 'share/wayland-sessions')
 portal_install_dir = join_paths(prefix, 'share/xdg-desktop-portal')
 install_data('assets/dragonfruit.desktop', install_dir : desktop_install_dir)
 install_data('assets/dragonfruit-portals.conf', install_dir : portal_install_dir)
-install_data('assets/config.conf', install_dir : join_paths(sysconfdir, 'dragonfruit'))
+install_data('assets/config.wren', install_dir : join_paths(sysconfdir, 'dragonfruit'))
 
-# dragonfruit-conf2wren writes a config.wren from a .conf or .toml. dragonfruit
-# runs it when it finds one of those and no config.wren (src/config/convert.c):
+# dragonfruit-conf2wren writes a config.wren from a .conf. dragonfruit runs it
+# when it finds one and no config.wren (src/config/convert.c):
 # from next to its own binary first, so a build tree finds its copy
 conf2wren = configure_file(input : 'assets/conf2wren.sh',
   output : 'dragonfruit-conf2wren', copy : true)

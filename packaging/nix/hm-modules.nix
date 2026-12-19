@@ -179,7 +179,8 @@ in
         type = types.lines;
         default = "";
         description = ''
-          Extra configuration lines to add to `~/.config/dragonfruit/config.conf`.
+          Extra configuration lines, in the .conf syntax of the settings, added
+          before the config is written as `~/.config/dragonfruit/config.wren`.
           This is useful for advanced configurations that don't fit the structured
           settings format, or for options that aren't yet supported by the module.
         '';
@@ -242,9 +243,14 @@ in
         + lib.optionalString (cfg.extraConfig != "") cfg.extraConfig
         + lib.optionalString (cfg.autostart_sh != "") "\nexec_once=~/.config/dragonfruit/autostart.sh\n";
 
-      validatedConfig = pkgs.runCommand "dragonfruit-config.conf" { } ''
-        cp ${pkgs.writeText "dragonfruit-config.conf" finalConfigText} "$out"
-        ${cfg.package}/bin/dragonfruit -c "$out" -p || exit 1
+      # dragonfruit reads only config.wren: the settings are written as .conf
+      # lines, then converted by the package's own converter and checked
+      validatedConfig = pkgs.runCommand "dragonfruit-config.wren" { } ''
+        DRAGONFRUIT=${cfg.package}/bin/dragonfruit \
+          ${cfg.package}/bin/dragonfruit-conf2wren --current \
+          ${pkgs.writeText "dragonfruit-config.conf" finalConfigText} > config.wren || exit 1
+        ${cfg.package}/bin/dragonfruit -c config.wren -p || exit 1
+        cp config.wren "$out"
       '';
     in
     {
@@ -258,7 +264,7 @@ in
 
       home.packages = [ cfg.package ];
       xdg.configFile = {
-        "dragonfruit/config.conf" =
+        "dragonfruit/config.wren" =
           lib.mkIf (cfg.settings != { } || cfg.extraConfig != "" || cfg.autostart_sh != "")
             {
               source = validatedConfig;
