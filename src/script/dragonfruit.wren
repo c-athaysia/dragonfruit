@@ -742,6 +742,10 @@ class Settings {
   viewCurrentToBack=(v) { set_("viewCurrentToBack", "view_current_to_back", v, "Dragonfruit") }
   warpCursor=(v) { set_("warpCursor", "warp_cursor", v, "Drag Dragonfruit") }
   widthRatio=(v) { set_("widthRatio", "width_ratio", v, "Scratchpad") }
+  windowFling=(v) { set_("windowFling", "window_fling", v, "Canvas") }
+  windowFlingWindow=(v) { set_("windowFlingWindow", "window_fling_window", v, "Canvas") }
+  windowFriction=(v) { set_("windowFriction", "window_friction", v, "Canvas") }
+  windowRestSpeed=(v) { set_("windowRestSpeed", "window_rest_speed", v, "Canvas") }
   zoomEndRatio=(v) { set_("zoomEndRatio", "zoom_end_ratio", v, "Animation") }
   zoomInitialRatio=(v) { set_("zoomInitialRatio", "zoom_initial_ratio", v, "Animation") }
   zoomStep=(v) { set_("zoomStep", "zoom_step", v, "Canvas") }
