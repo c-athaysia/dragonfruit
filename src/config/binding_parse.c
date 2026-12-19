@@ -904,18 +904,25 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		func = canvas_drag;
 	} else if (strcmp(func_name, "canvas_move_window") == 0 ||
 			   strcmp(func_name, "canvas_resize_window") == 0) {
-		// an unset arg is "0" from a bind and "" over ipc
-		int target =
-			!*arg_value3 || strcmp(arg_value3, "0") == 0 ? CANVAS_TARGET_AUTO
-			: strcmp(arg_value3, "focused") == 0		 ? CANVAS_TARGET_FOCUSED
-			: strcmp(arg_value3, "selected") == 0 ? CANVAS_TARGET_SELECTED
-												  : -1;
-		if (target >= 0) {
-			func =
-				func_name[7] == 'm' ? canvas_move_window : canvas_resize_window;
+		// an unset arg is "0" from a bind and "" over ipc. canvas_move_window
+		// takes follow after the target, or in its place (an empty field
+		// ends the arguments): the camera moves with the window
+		bool move = func_name[7] == 'm';
+		bool follow3 = move && strcmp(arg_value3, "follow") == 0;
+		int target = !*arg_value3 || strcmp(arg_value3, "0") == 0 || follow3
+						 ? CANVAS_TARGET_AUTO
+					 : strcmp(arg_value3, "focused") == 0 ? CANVAS_TARGET_FOCUSED
+					 : strcmp(arg_value3, "selected") == 0
+						 ? CANVAS_TARGET_SELECTED
+						 : -1;
+		bool has4 = arg_value4 && *arg_value4 && strcmp(arg_value4, "0") != 0;
+		bool follow4 = move && has4 && strcmp(arg_value4, "follow") == 0;
+		if (target >= 0 && (!has4 || (follow4 && !follow3))) {
+			func = move ? canvas_move_window : canvas_resize_window;
 			(*arg).i = atoi(arg_value);
 			(*arg).i2 = atoi(arg_value2);
 			(*arg).ui = target;
+			(*arg).ui2 = follow3 || follow4;
 		}
 	} else if (strcmp(func_name, "canvas_resize_edge") == 0) {
 		static const char *const sides[] = {"left", "right", "up", "down"};

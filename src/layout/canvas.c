@@ -2143,6 +2143,8 @@ static struct {
 	uint32_t id;	// the coasting window, 0 for none
 	double tx, ty;	// where it comes to rest, snapped
 	int64_t last_ms;
+	bool alone;		// the rest of its selection stays (canvas_move_window,focused)
+	bool follow;	// the camera moves with it (canvas_move_window,...,follow)
 } wfling;
 
 void canvas_window_drag_sample(Client *c) {
@@ -2185,8 +2187,66 @@ bool canvas_window_fling_begin(Client *c) {
 	wfling.tx = tx;
 	wfling.ty = ty;
 	wfling.last_ms = now;
+	wfling.alone = false;
+	wfling.follow = false;
 	wlr_output_schedule_frame(c->mon->wlr_output);
 	return true;
+}
+
+static Client *canvas_window_fling_client(void) {
+	Client *c = NULL;
+	wl_list_for_each(c, &server.clients, link) if (c->id == wfling.id) return c;
+	return NULL;
+}
+
+// moves c (and its group, the camera) by dx dy for one step of a coast
+static void canvas_window_fling_step(Monitor *m, Client *c, double dx,
+									 double dy, bool rest) {
+	if (wfling.follow)
+		canvas_shift(m, dx, dy);
+	c->canvas_geom.x += dx;
+	c->canvas_geom.y += dy;
+	c->float_geom =
+		canvas_rect_to_layout(m, c->canvas_geom.x, c->canvas_geom.y,
+							  c->canvas_geom.width, c->canvas_geom.height);
+	resize(c, c->float_geom, (ResizeOpts){.interact = !rest});
+	if (!wfling.alone)
+		canvas_group_follow(c, dx, dy, false);
+}
+
+// a coasting window goes to its spot at once (another window starts one)
+static void canvas_window_fling_settle(void) {
+	Client *c = canvas_window_fling_client();
+	if (c && c->mon && canvas_on_plane(c)) {
+		canvas_window_fling_step(c->mon, c, wfling.tx - c->canvas_geom.x,
+								 wfling.ty - c->canvas_geom.y, true);
+		c->canvas_geom.x = wfling.tx;
+		c->canvas_geom.y = wfling.ty;
+		arrange(c->mon, false, false);
+	}
+	wfling.id = 0;
+}
+
+// canvas_move_window by keys: c coasts dx dy on, as a flung window does,
+// slowed by canvas_window_friction. A second press while it still moves adds
+// to where it goes. alone: its selection stays; follow: the camera comes along
+static void canvas_window_glide(Client *c, double dx, double dy, bool alone,
+								bool follow) {
+	if (wfling.id && wfling.id != c->id)
+		canvas_window_fling_settle();
+	if (wfling.id == c->id) {
+		wfling.tx += dx;
+		wfling.ty += dy;
+	} else {
+		wfling.tx = c->canvas_geom.x + dx;
+		wfling.ty = c->canvas_geom.y + dy;
+		wfling.last_ms = get_now_in_ms();
+	}
+	wfling.id = c->id;
+	wfling.alone = alone;
+	wfling.follow = follow;
+	c->canvas_layout_moving = false;
+	wlr_output_schedule_frame(c->mon->wlr_output);
 }
 
 bool canvas_window_coasting(Client *c) {
@@ -2230,13 +2290,7 @@ static bool canvas_window_fling_tick(Monitor *m, int64_t now) {
 	bool rest = hypot(rx - dx, ry - dy) * z < 0.5;
 	if (rest)
 		dx = rx, dy = ry;
-	c->canvas_geom.x += dx;
-	c->canvas_geom.y += dy;
-	c->float_geom =
-		canvas_rect_to_layout(m, c->canvas_geom.x, c->canvas_geom.y,
-							  c->canvas_geom.width, c->canvas_geom.height);
-	resize(c, c->float_geom, (ResizeOpts){.interact = !rest});
-	canvas_group_follow(c, dx, dy, false);
+	canvas_window_fling_step(m, c, dx, dy, rest);
 	if (rest) {
 		wfling.id = 0;
 		// it is on its snapped spot already: keep the exact canvas position,
@@ -2589,8 +2643,53 @@ static void canvas_edit(const Arg *arg, const struct canvas_edit *e) {
 	arrange(m, false, false);
 }
 
+// canvas_move_window,dx,dy[,target][,follow]: a window on the canvas coasts
+// there, slowed by canvas_window_friction; a floating one moves at once. The
+// selection moves as one: its first window leads, the rest follow
 int32_t canvas_move_window(const Arg *arg) {
-	canvas_edit(arg, &(struct canvas_edit){.dx = arg->i, .dy = arg->i2});
+	Monitor *m = arg->tc ? arg->tc->mon : server.selected_monitor;
+	bool follow = arg->ui2;
+	if (!m || !canvas_active(m) || m->canvas_overview ||
+		workspace_overview_is_active())
+		return 0;
+	Client *lead = NULL, *c = NULL;
+	bool alone = true;
+	if (!arg->tc && arg->ui != CANVAS_TARGET_FOCUSED) {
+		wl_list_for_each(c, &server.clients, link) {
+			if (c->mon == m && c->canvas_selected && VISIBLEON(c, m) &&
+				canvas_editable(c) && !c->isfloating) {
+				lead = c;
+				alone = false;
+				break;
+			}
+		}
+	}
+	if (!lead && (arg->tc || arg->ui != CANVAS_TARGET_SELECTED)) {
+		c = arg->tc ? arg->tc : m->sel;
+		if (canvas_editable(c) && !c->isfloating &&
+			(arg->tc || arg->ui == CANVAS_TARGET_FOCUSED ||
+			 !c->canvas_selected))
+			lead = c;
+	}
+	if (!lead) {
+		// floating windows move at once
+		canvas_edit(arg, &(struct canvas_edit){.dx = arg->i, .dy = arg->i2});
+		if (follow && lead)
+			canvas_shift(m, arg->i, arg->i2);
+		if (follow && lead)
+			arrange(m, false, false);
+		return 0;
+	}
+	// a floating window in the selection is not on the plane: at once
+	if (!alone) {
+		wl_list_for_each(c, &server.clients, link) {
+			if (c->mon == m && c->canvas_selected && VISIBLEON(c, m) &&
+				canvas_editable(c) && c->isfloating)
+				canvas_edit_one(c, &(struct canvas_edit){.dx = arg->i,
+														 .dy = arg->i2});
+		}
+	}
+	canvas_window_glide(lead, arg->i, arg->i2, alone, follow);
 	return 0;
 }
 

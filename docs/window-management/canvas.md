@@ -43,7 +43,7 @@ reads it as `4`, the nearest corner.
 | `Canvas.cameraRestSpeed` (`canvas_camera_rest_speed`) | `8` | Pixels per second under which a coasting camera stops |
 | `Canvas.cameraFlyDuration` (`canvas_camera_fly_duration`) | `0` | Milliseconds of a camera flight (`canvas_center_window`, follow focus, a jump). `0` uses `animation_duration_move` |
 | `Canvas.windowFling` (`canvas_window_fling`) | `0` | Window physics: a move drag of a canvas window released while the pointer still moves flings the window on with this share of its speed. The spot where it would stop is snapped at the release, as a drop there would be (see `enable_floating_snap`), and the window eases straight to that spot, so it does not jump at the end. `1` keeps the full speed, `0` (the default) drops it where you let go. The selected windows go along |
-| `Canvas.windowFriction` (`canvas_window_friction`) | `6` | How fast a flung window slows down, as a decay per second. A window flung at speed v coasts v / friction further, before the snap |
+| `Canvas.windowFriction` (`canvas_window_friction`) | `6` | How fast a flung window slows down, as a decay per second. A window flung at speed v coasts v / friction further, before the snap. A `canvas_move_window` coasts with it too |
 | `Canvas.windowFlingWindow` (`canvas_window_fling_window`) | `50` | Milliseconds: a release later than this after the last drag motion does not fling the window |
 | `Canvas.windowRestSpeed` (`canvas_window_rest_speed`) | `8` | Pixels per second: a release slower than this does not fling the window |
 | `Canvas.snapNoOverlap` (`canvas_snap_no_overlap`) | `0` | Refuse a snap that would land on top of another window |
@@ -132,7 +132,7 @@ Bind these like any other dispatch.
 |---|---|---|
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
 | `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it waits for a press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...) and leaves all other input alone, so you can pan, zoom, switch tags and click first. A click with `<button>` that draws nothing cancels. A second call replaces the pending command. For launchers and `dfmsg`. To make an app always wait for a box without `dfmsg`, see [Dragspawn by window rule](#dragspawn-by-window-rule) |
-| `canvas_move_window` | `<dx>,<dy>[,focused\|selected]` | Move by canvas units. With no third argument it moves the selected windows, or the focused one when none is selected. `client,<id>` over `dfmsg` names one window |
+| `canvas_move_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Move by canvas units. With no target it moves the selected windows, or the focused one when none is selected. The window coasts there like a flung window, slowed by `canvas_window_friction`, and a second press while it moves adds to the distance. `follow` moves the camera with it, so the window keeps its place on screen. `client,<id>` over `dfmsg` names one window |
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_resize_edge` | `left\|right\|up\|down,<px>[,focused\|selected]` | Move one side out by `<px>` canvas units (in, for a negative number). The side across from it stays where it is, and the other direction does not change. Same targets |
 | `canvas_resize_aspect` | `<percent>[,focused\|selected]` | Scale by `<percent>` about the middle of the window, so its shape stays: `110` grows by a tenth, `90` shrinks. The app's size limits hold both sides to the same factor. Same targets |
@@ -162,6 +162,7 @@ Bind these like any other dispatch.
 import "dragonfruit" for Keys, Mouse
 Keys.bind("SUPER+CTRL+Left", ["canvas_move_window", "-50,0"])
 Keys.bind("SUPER+CTRL+Right", ["canvas_move_window", "50,0"])
+Keys.bind("SUPER+CTRL+SHIFT+Right", ["canvas_move_window", "200,0,follow"])
 Keys.bind("SUPER+ALT+Left", ["canvas_resize_window", "-50,0"])
 Keys.bind("SUPER+ALT+Right", ["canvas_resize_window", "50,0"])
 Keys.bind("SUPER+ALT+SHIFT+Left", ["canvas_resize_edge", "left,50"])
@@ -173,8 +174,16 @@ Keys.bind("SUPER+SHIFT+v", ["canvas_select_window", "none"])
 ```
 
 These keep a window on the canvas, where Mango's `movewin` makes it float. A
-floating window takes the same numbers as screen pixels. Nothing happens while
-an overview is open.
+floating window takes the same numbers as screen pixels and moves at once.
+Nothing happens while an overview is open.
+
+`canvas_move_window` does not jump: the window coasts to its new place and
+slows down, as a flung window does (`canvas_window_friction`), and it lands
+exactly the given distance away, with no snap. Press again while it moves and
+the distance adds up. With `follow` the camera pans with the window, so the
+window stays where it is on screen and the canvas moves under it. Write
+`follow` after the target (`200,0,focused,follow`) or in its place
+(`200,0,follow`), never after an empty field.
 
 ## The select box and the move bind
 
