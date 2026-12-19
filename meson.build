@@ -62,6 +62,9 @@ install_data(
   install_dir : shader_dir,
 )
 add_project_arguments('-DSHADER_DIR="' + shader_dir + '"', language : 'c')
+# where dragonfruit-conf2wren is installed (src/config/convert.c)
+add_project_arguments('-DBINDIR="' + join_paths(prefix, get_option('bindir')) + '"',
+  language : 'c')
 
 # version info
 git = find_program('git', required : false)
@@ -283,6 +286,14 @@ portal_install_dir = join_paths(prefix, 'share/xdg-desktop-portal')
 install_data('assets/dragonfruit.desktop', install_dir : desktop_install_dir)
 install_data('assets/dragonfruit-portals.conf', install_dir : portal_install_dir)
 install_data('assets/config.conf', install_dir : join_paths(sysconfdir, 'dragonfruit'))
+
+# dragonfruit-conf2wren writes a config.wren from a .conf or .toml. dragonfruit
+# runs it when it finds one of those and no config.wren (src/config/convert.c):
+# from next to its own binary first, so a build tree finds its copy
+conf2wren = configure_file(input : 'assets/conf2wren.sh',
+  output : 'dragonfruit-conf2wren', copy : true)
+install_data(conf2wren, install_dir : get_option('bindir'),
+  install_mode : 'rwxr-xr-x')
 
 # ships dragonfruit-session.target so systemd user services wanting graphical-session.target start with the session
 # mango turns the target on itself - see set_activation_env in src/main.c

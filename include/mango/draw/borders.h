@@ -31,6 +31,7 @@ bool border_old_inner_color(Config *config, int key, const char *name,
 							const char *value);
 // adds the border the double border keys asked for
 void border_apply_old_inner(Config *config);
+void border_trace_lists(const Config *config);
 void border_colors_free(Config *config);
 
 int border_count(void);

@@ -94,7 +94,7 @@ A window can have more than one border. Every extra definition of a border color
 | Setting | Default | Description |
 | :--- | :--- | :--- |
 | `border_px` | `4` | Width of a border in pixels. Define it again to give the next border its own width. |
-| `inner_border_gap` | `0` | Width of the transparent gap between borders, in pixels. |
+| `inner_border_gap` | `0` | Width of the transparent gap between borders, in pixels. In a Wren config: `Border.gap`. |
 
 ```ini
 border_px=2

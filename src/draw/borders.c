@@ -142,6 +142,49 @@ void border_apply_old_inner(Config *config) {
 	}
 }
 
+// DRAGONFRUIT_TRACE_OPTIONS=1: the border lists a config ended with, the
+// double border keys applied, as "BORDERS key=v,v key=v". conf2wren.sh writes
+// those keys as repeats of these
+void border_trace_lists(const Config *config) {
+	const char *e = getenv("DRAGONFRUIT_TRACE_OPTIONS");
+	if (!e || *e != '1')
+		return;
+	// the order of plan_borders() in migrate_borders.c
+	static const struct {
+		int key;
+		const char *name;
+	} keys[] = {
+		{BR_WIDTH, "border_px"},
+		{BR_BORDER, "border_color"},
+		{BR_FOCUS, "focus_color"},
+		{BR_SELECT, "canvas_select_window_color"},
+		{BR_PREVIEW_WIDTH, "canvas_preview_border_width"},
+		{BR_PREVIEW, "canvas_preview_border_color"},
+	};
+	fprintf(stderr, "BORDERS");
+	for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); k++) {
+		const struct width_list *w = keys[k].key == BR_WIDTH ? &config->widths
+									 : keys[k].key == BR_PREVIEW_WIDTH
+										 ? &config->preview_widths
+										 : NULL;
+		const struct color_list *l =
+			w ? NULL : &config->border_colors[keys[k].key];
+		int n = w ? w->n : l->n;
+		for (int i = 0; i < n; i++) {
+			fprintf(stderr, "%s", i ? "," : " ");
+			if (!i)
+				fprintf(stderr, "%s=", keys[k].name);
+			if (w)
+				fprintf(stderr, "%d", w->v[i]);
+			else
+				fprintf(stderr, "0x%02lx%02lx%02lx%02lx",
+						lroundf(l->c[i][0] * 255), lroundf(l->c[i][1] * 255),
+						lroundf(l->c[i][2] * 255), lroundf(l->c[i][3] * 255));
+		}
+	}
+	fputc('\n', stderr);
+}
+
 void border_colors_free(Config *config) {
 	for (int k = 0; k < BR_COLORS; k++) {
 		free(config->border_colors[k].c);

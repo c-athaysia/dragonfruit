@@ -1,3 +1,4 @@
+#include "mango/config/convert.h"
 #include "mango/config/internal.h"
 #include "mango/config/migrate_borders.h"
 #include "mango/config/migrate_select.h"
@@ -375,8 +376,16 @@ void set_default_key_bindings(Config *config) {
 
 bool parse_config(void) {
 	char filename[1024];
+	// an old .conf or .toml written as config.wren this time (convert.c)
+	char converted_from[1024] = "";
+	static bool convert_tried;
+	static char convert_note[2600]; // a failed conversion, for the next parse
 
 	config_error_store_begin();
+	if (convert_note[0]) {
+		mango_error(false, WLR_ERROR, "%s\n", convert_note);
+		convert_note[0] = '\0';
+	}
 
 	if (server.cli_config_path[0]) {
 		snprintf(filename, sizeof(filename), "%s", server.cli_config_path);
@@ -403,11 +412,28 @@ bool parse_config(void) {
 			"%s/mango/config.conf",
 			"%s/mango/config.toml",
 		};
+		size_t found = LENGTH(fmts);
 		for (size_t i = 0; i < LENGTH(fmts); i++) {
 			snprintf(filename, sizeof(filename), fmts[i],
 					 i < 5 ? homedir : SYSCONFDIR);
-			if (access(filename, F_OK) == 0)
+			if (access(filename, F_OK) == 0) {
+				found = i;
 				break;
+			}
+		}
+		// the user's own .conf or .toml, once: written as config.wren, which
+		// is read from then on. never with -p, which must not write, nor for
+		// the system config
+		char wren_path[1024];
+		if (found >= 1 && found <= 4 && !server.cli_check_only &&
+			!convert_tried) {
+			convert_tried = true;
+			if (config_convert_to_wren(filename, wren_path,
+									   sizeof(wren_path))) {
+				snprintf(converted_from, sizeof(converted_from), "%s",
+						 filename);
+				snprintf(filename, sizeof(filename), "%s", wren_path);
+			}
 		}
 	}
 
@@ -487,19 +513,22 @@ bool parse_config(void) {
 	bool keybindings_conflict = false;
 	set_value_default();
 	migrate_borders_forget();
-	// a config from before multiple borders is read the old way first. -p only
+	// a config from before multiple borders is read the old way first, -p too
+	// so it reports what a load applies (conf2wren.sh reads that). -p only
 	// checks, it must never touch files
 	// the migrations rewrite conf text, a script has no old keys
-	bool may_fix = !server.cli_check_only && !borders_migrated && !wren;
-	bool old = may_fix && migrate_borders_pending(filename);
+	bool read_old = !borders_migrated && !wren;
+	bool may_fix = !server.cli_check_only && read_old;
+	bool old = read_old && migrate_borders_pending(filename);
 	bool old_select = !server.cli_check_only && !select_migrated && !wren &&
 					  migrate_select_pending(filename);
 	config.borders_append = !old;
-	config.placement_old = may_fix && migrate_placement_pending(filename);
-	bool fix = old || config.placement_old;
+	config.placement_old = read_old && migrate_placement_pending(filename);
+	bool fix = may_fix && (old || config.placement_old);
 	parse_correct = parse_config_file(&config, filename, true);
 	config.borders_append = false;
 	border_apply_old_inner(&config);
+	border_trace_lists(&config);
 	current_line = 0;
 	resolve_bindings_to_configured_layouts(&config);
 	set_default_key_bindings(&config);
@@ -517,6 +546,11 @@ bool parse_config(void) {
 	config_error_store_end();
 	config_error_nag_update();
 
+	if (converted_from[0] && !result) {
+		config_convert_failed(filename, converted_from, convert_note,
+							  sizeof(convert_note));
+		return parse_config();
+	}
 	if (fix && migrate_borders(filename, &config) > 0) {
 		borders_migrated = true;
 		result = parse_config();

@@ -291,16 +291,29 @@ Each run has a step limit. A step is one loop iteration or one method call. The 
 
 ## Converting a conf file
 
-The script `conf2wren.sh`, attached to each release, writes a `config.wren` from a `.conf` file. It needs bash 4 or newer.
+Dragonfruit converts an old config for you. When it starts and finds a `config.conf` or `config.toml` in `~/.config/dragonfruit` or `~/.config/mango`, and no `config.wren`, it writes `~/.config/dragonfruit/config.wren` from that file and reads the new file from then on. The old file stays as it was. The message bar tells you that the conversion happened. Dragonfruit does not convert a file given with `-c`, the system config, or anything during `dragonfruit -p`.
+
+If the new file does not parse, Dragonfruit renames it to `config.wren.failed`, reads the old file, and shows why. It does not try again while `config.wren.failed` exists. Fix the file and rename it to `config.wren`, or delete it to convert again.
+
+The converter is installed as `dragonfruit-conf2wren`. You can also run it yourself. It needs bash 4 or newer:
 
 ```bash
-conf2wren.sh ~/.config/dragonfruit/config.conf > ~/.config/dragonfruit/config.wren
+dragonfruit-conf2wren ~/.config/dragonfruit/config.conf > ~/.config/dragonfruit/config.wren
 dragonfruit -p -c ~/.config/dragonfruit/config.wren
 ```
 
 The script writes each setting as a property. It writes each bind by its dispatcher name, `env` lines as `Dragonfruit.env`, and `exec_once` lines in `Dragonfruit.onStart`. It keeps rule lines such as `window_rule` as `Dragonfruit.option` calls, because their `app_id` and `title` values are regular expressions and Wren has no regex.
 
-Once `config.wren` exists, Dragonfruit stops reading `config.conf`. Keep the old file or delete it.
+A `.toml` file is read by `dragonfruit` itself, so the script must find `dragonfruit` in `PATH` or in the `DRAGONFRUIT` environment variable. The comments of a `.toml` file are not copied.
+
+The script also makes the one-time changes that Dragonfruit makes to an old `.conf` file when it reads it (see [Theming](../visuals/theming.md)):
+
+- A repeated border key, where the last definition used to win, keeps only its last definition.
+- The double border keys, such as `inner_border_px` and `inner_focus_color`, become repeats of the border keys. A Wren config lists its borders in order, innermost first: `Border.px`, `Border.color`, `Border.focusColor`, and `Border.gap` for the gap between them.
+- A move bind that used to draw the select box gets a `canvas_select` bind on empty canvas.
+- `canvas_placement=center` becomes `semiauto-center`.
+
+A file that Dragonfruit already changed has marker files next to it (`config.conf.borders-ok` and others), and the script then skips that change.
 
 ## Syntax notes
 
