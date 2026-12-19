@@ -516,7 +516,7 @@ class Settings {
   clusterDistance=(v) { set_("clusterDistance", "cluster_distance", v, "Canvas") }
   clusterMaxDistance=(v) { set_("clusterMaxDistance", "cluster_max_distance", v, "Canvas") }
   clusterMinSize=(v) { set_("clusterMinSize", "cluster_min_size", v, "Canvas") }
-  color=(v) { set_("color", "color", v, "Border InnerBorder Scratchpad Shadows") }
+  color=(v) { set_("color", "color", v, "Border Scratchpad Shadows") }
   corner=(v) { set_("corner", "corner", v, "Drag Hotarea") }
   cornerRadius=(v) { set_("cornerRadius", "corner_radius", v, "Jump") }
   crossMonitor=(v) { set_("crossMonitor", "cross_monitor", v, "Focus Scratchpad") }
@@ -584,7 +584,7 @@ class Settings {
   floatFullToTop=(v) { set_("floatFullToTop", "float_full_to_top", v, "Dragonfruit") }
   focusBgColor=(v) { set_("focusBgColor", "focus_bg_color", v, "Jump") }
   focusCenter=(v) { set_("focusCenter", "focus_center", v, "Scroller") }
-  focusColor=(v) { set_("focusColor", "focus_color", v, "Border InnerBorder") }
+  focusColor=(v) { set_("focusColor", "focus_color", v, "Border") }
   focusDirFrom=(v) { set_("focusDirFrom", "focus_dir_from", v, "Canvas") }
   focusFgColor=(v) { set_("focusFgColor", "focus_fg_color", v, "Jump") }
   focusedColor=(v) { set_("focusedColor", "focused_color", v, "Dim") }
@@ -594,7 +594,7 @@ class Settings {
   followFocusDelay=(v) { set_("followFocusDelay", "follow_focus_delay", v, "Canvas") }
   followNewWindows=(v) { set_("followNewWindows", "follow_new_windows", v, "Canvas") }
   fontDesc=(v) { set_("fontDesc", "font_desc", v, "Jump") }
-  gap=(v) { set_("gap", "gap", v, "InnerBorder TitleBar WorkspaceOverview") }
+  gap=(v) { set_("gap", "gap", v, "Border TitleBar WorkspaceOverview") }
   gapInner=(v) { set_("gapInner", "gap_inner", v, "Overview") }
   gapInnerHorizontal=(v) { set_("gapInnerHorizontal", "gap_inner_horizontal", v, "Special") }
   gapInnerVertical=(v) { set_("gapInnerVertical", "gap_inner_vertical", v, "Special") }
@@ -672,7 +672,6 @@ class Settings {
   previewBorderRadius=(v) { set_("previewBorderRadius", "preview_border_radius", v, "Canvas") }
   previewBorderWidth=(v) { set_("previewBorderWidth", "preview_border_width", v, "Canvas") }
   previewColor=(v) { set_("previewColor", "preview_color", v, "Canvas") }
-  previewInnerBorderColor=(v) { set_("previewInnerBorderColor", "preview_inner_border_color", v, "Canvas") }
   previewShadow=(v) { set_("previewShadow", "preview_shadow", v, "Canvas") }
   previewShadowBlur=(v) { set_("previewShadowBlur", "preview_shadow_blur", v, "Canvas") }
   previewShadowColor=(v) { set_("previewShadowColor", "preview_shadow_color", v, "Canvas") }
@@ -680,7 +679,7 @@ class Settings {
   previewShadowPositionY=(v) { set_("previewShadowPositionY", "preview_shadow_position_y", v, "Canvas") }
   previewShadowSize=(v) { set_("previewShadowSize", "preview_shadow_size", v, "Canvas") }
   proportionPreset=(v) { set_("proportionPreset", "proportion_preset", v, "Scroller") }
-  px=(v) { set_("px", "px", v, "Border InnerBorder") }
+  px=(v) { set_("px", "px", v, "Border") }
   radius=(v) { set_("radius", "radius", v, "Border") }
   repeatDelay=(v) { set_("repeatDelay", "repeat_delay", v, "Keyboard") }
   repeatRate=(v) { set_("repeatRate", "repeat_rate", v, "Keyboard") }
@@ -701,7 +700,6 @@ class Settings {
   selectMode=(v) { set_("selectMode", "select_mode", v, "Canvas") }
   selectUnfocus=(v) { set_("selectUnfocus", "select_unfocus", v, "Desktop") }
   selectWindowColor=(v) { set_("selectWindowColor", "select_window_color", v, "Canvas") }
-  selectWindowInnerColor=(v) { set_("selectWindowInnerColor", "select_window_inner_color", v, "Canvas") }
   sendEventsMode=(v) { set_("sendEventsMode", "send_events_mode", v, "Dragonfruit Mouse Trackpad") }
   shader=(v) { set_("shader", "shader", v, "Canvas") }
   shaderAsync=(v) { set_("shaderAsync", "shader_async", v, "Canvas") }
@@ -756,7 +754,7 @@ class Settings {
 var Animation = Settings.new_("Animation", "animation_", {"enabled": "animations", "fadeInBeginOpacity": "fade_in_begin_opacity", "fadeOutBeginOpacity": "fade_out_begin_opacity", "zoomEndRatio": "zoom_end_ratio", "zoomInitialRatio": "zoom_initial_ratio"})
 var Axis = Settings.new_("Axis", "axis_", {})
 var Blur = Settings.new_("Blur", "blur_", {"enabled": "blur"})
-var Border = Settings.new_("Border", "border_", {"focusColor": "focus_color"})
+var Border = Settings.new_("Border", "border_", {"focusColor": "focus_color", "gap": "inner_border_gap"})
 var Canvas = Settings.new_("Canvas", "canvas_", {})
 var Cursor = Settings.new_("Cursor", "cursor_", {})
 var Desktop = Settings.new_("Desktop", "canvas_desktop_", {})
@@ -770,7 +768,6 @@ var Gesture = Settings.new_("Gesture", "gesture_", {})
 var GroupBar = Settings.new_("GroupBar", "group_bar_", {})
 var Hotarea = Settings.new_("Hotarea", "hotarea_", {"enabled": "enable_hotarea"})
 var Idle = Settings.new_("Idle", "idle_", {})
-var InnerBorder = Settings.new_("InnerBorder", "inner_border_", {"focusColor": "inner_focus_color"})
 var Jump = Settings.new_("Jump", "jump_label_decorate_", {"labels": "jump_labels"})
 var Keyboard = Settings.new_("Keyboard", "xkb_rules_", {"numlockOn": "numlock_on", "repeatDelay": "repeat_delay", "repeatRate": "repeat_rate"})
 var Layer = Settings.new_("Layer", "layer_", {})
