@@ -1427,11 +1427,14 @@ void pointer_end_grab_client(bool follow_pointer) {
 		// grab_client already cleared is what makes it glide
 		double gx0 = gc->canvas_geom.x, gy0 = gc->canvas_geom.y;
 		canvas_commit_box(gc, gc->float_geom);
+		// a fling coasts on and snaps where it stops (canvas_window_*)
+		bool flung = !resizing && canvas_window_fling_begin(gc);
 		// resize snap per canvas_resize_snap
 		// move rests beside the neighbour, edge snaps only the dragged edges,
 		// off does nothing
-		int mode =
-			resizing ? config.canvas_resize_snap : CANVAS_RESIZE_SNAP_MOVE;
+		int mode = flung	  ? CANVAS_RESIZE_SNAP_OFF
+				   : resizing ? config.canvas_resize_snap
+							  : CANVAS_RESIZE_SNAP_MOVE;
 		if (mode == CANVAS_RESIZE_SNAP_EDGE)
 			canvas_resize_snap_apply(gc, false);
 		else if (mode == CANVAS_RESIZE_SNAP_MOVE) {

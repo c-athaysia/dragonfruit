@@ -92,6 +92,9 @@ void canvas_select_clear(void);
 void canvas_select_press(bool on_empty_canvas, double x, double y);
 void canvas_select_release(double x, double y);
 void canvas_group_follow(Client *c, double dx, double dy, bool glide);
+void canvas_window_drag_sample(Client *c);
+bool canvas_window_fling_begin(Client *c);
+bool canvas_window_coasting(Client *c);
 // the other selected windows follow c to its new tags and by dx dy
 void canvas_group_retag(Client *c, uint32_t old_tags, double dx, double dy);
 

@@ -1181,6 +1181,15 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 	} else if (strcmp(key, "canvas_dragspawn_cursor") == 0) {
 		snprintf(config->canvas_dragspawn_cursor,
 				 sizeof(config->canvas_dragspawn_cursor), "%s", value);
+	} else if (strcmp(key, "canvas_window_friction") == 0) {
+		config->canvas_window_friction = CLAMP_FLOAT(atof(value), 0.1f, 100.0f);
+	} else if (strcmp(key, "canvas_window_fling") == 0) {
+		config->canvas_window_fling = CLAMP_FLOAT(atof(value), 0.0f, 10.0f);
+	} else if (strcmp(key, "canvas_window_fling_window") == 0) {
+		config->canvas_window_fling_window = CLAMP_INT(atoi(value), 0, 1000);
+	} else if (strcmp(key, "canvas_window_rest_speed") == 0) {
+		config->canvas_window_rest_speed =
+			CLAMP_FLOAT(atof(value), 0.1f, 10000.0f);
 	} else if (strcmp(key, "canvas_camera_friction") == 0) {
 		config->canvas_camera_friction = CLAMP_FLOAT(atof(value), 0.1f, 100.0f);
 	} else if (strcmp(key, "canvas_camera_fling") == 0) {
@@ -2892,6 +2901,10 @@ void set_value_default() {
 	config.canvas_camera_pan_accel = 6000.0;
 	config.canvas_camera_rest_speed = 8.0;
 	config.canvas_camera_fly_duration = 0;
+	config.canvas_window_friction = 6.0;
+	config.canvas_window_fling = 0.0; // off: the template turns it on
+	config.canvas_window_fling_window = 50;
+	config.canvas_window_rest_speed = 8.0;
 	snprintf(config.canvas_dragspawn_cursor,
 			 sizeof(config.canvas_dragspawn_cursor), "crosshair");
 	config.canvas_snap_no_overlap = 0;
