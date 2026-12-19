@@ -609,6 +609,7 @@ void client_drag_motion(Client *c, double x, double y, bool wsov_drop_target) {
 		// selected windows drag along
 		canvas_group_follow(c, c->canvas_geom.x - gx0, c->canvas_geom.y - gy0,
 							false);
+		canvas_window_drag_sample(c);
 		canvas_drop_preview(c);
 	}
 }
