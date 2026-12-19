@@ -5,12 +5,13 @@ description: Manage display outputs, resolution, scaling, and tearing.
 
 ## Monitor Rules
 
-You can configure each display output individually using the `monitor_rule` keyword.
+You can configure each display output individually with a `monitor_rule`: one `Dragonfruit.option("monitor_rule", ...)` call per rule. For a rule with logic, set the same fields in `Monitor.onAdd` (see [Wren config](wren.md)).
 
 **Syntax:**
 
-```ini
-monitor_rule=name:Values,Parameter:Values,Parameter:Values
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("monitor_rule", "name:Values,Parameter:Values,Parameter:Values")
 ```
 
 > **Info:** If any of the matching fields (`name`, `make`, `model`, `serial`) are set, **all** of the set ones must match to be considered a match. Use `wlr-randr` to get your monitor's name, make, model, and serial.
@@ -47,9 +48,10 @@ X11 clients — notably fullscreen games that confine or lock the pointer — us
 
 Add `primary:1` to the rule of the monitor you want X11 to treat as primary. The rules are matched in order and only the first matching rule applies to a monitor, so put the `primary:1` on the rule that actually matches your display. If several rules ask for it, the earliest one wins. Without any `primary:1` rule the monitor of the first matching rule is used, and the first connected monitor when no rule matches at all.
 
-```ini
-# Play on the second display: make it the X11 primary output
-monitor_rule=name:^DP-2$,width:2560,height:1440,refresh:144,x:1920,y:0,primary:1
+```wren
+import "dragonfruit" for Dragonfruit
+// Play on the second display: make it the X11 primary output
+Dragonfruit.option("monitor_rule", "name:^DP-2$,width:2560,height:1440,refresh:144,x:1920,y:0,primary:1")
 ```
 
 ### Transform Values
@@ -71,15 +73,16 @@ monitor_rule=name:^DP-2$,width:2560,height:1440,refresh:144,x:1920,y:0,primary:1
 
 ### Examples
 
-```ini
-# Laptop display: 1080p, 60Hz, positioned at origin
-monitor_rule=name:^eDP-1$,width:1920,height:1080,refresh:60,x:0,y:10
+```wren
+import "dragonfruit" for Dragonfruit
+// Laptop display: 1080p, 60Hz, positioned at origin
+Dragonfruit.option("monitor_rule", "name:^eDP-1$,width:1920,height:1080,refresh:60,x:0,y:10")
 
-# Match by make and model instead of name
-monitor_rule=make:Chimei Innolux Corporation,model:0x15F5,width:1920,height:1080,refresh:60,x:0,y:0
+// Match by make and model instead of name
+Dragonfruit.option("monitor_rule", "make:Chimei Innolux Corporation,model:0x15F5,width:1920,height:1080,refresh:60,x:0,y:0")
 
-# Virtual monitor with pattern matching
-monitor_rule=name:HEADLESS-.*,width:1920,height:1080,refresh:60,x:1926,y:0,scale:1,rr:0,vrr:0
+// Virtual monitor with pattern matching
+Dragonfruit.option("monitor_rule", "name:HEADLESS-.*,width:1920,height:1080,refresh:60,x:1926,y:0,scale:1,rr:0,vrr:0")
 ```
 
 ---
@@ -132,9 +135,10 @@ Tearing allows games to bypass the compositor's VSync for lower latency.
 - you must set `env=WLR_RENDERER,vulkan` before Dragonfruit starts.
 
 #### for example(must relogin once after setting):
-```ini
-env=WLR_RENDERER,vulkan
-monitor_rule=name:eDP-1,model:0x15F5,width:1920,height:1080,refresh:60,x:0,y:0,scale:1,vrr:0,rr:0:hdr:1
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.env["WLR_RENDERER"] = "vulkan"
+Dragonfruit.option("monitor_rule", "name:eDP-1,model:0x15F5,width:1920,height:1080,refresh:60,x:0,y:0,scale:1,vrr:0,rr:0:hdr:1")
 ```
 
 ### Toggling HDR at runtime
@@ -163,8 +167,9 @@ their state being touched.
 the mastering display fields at zero, so the panel has nothing to tone-map
 against. Set them to your panel's values:
 
-```ini
-monitor_rule=name:eDP-1,...,hdr:1,hdr_max_lum:616,hdr_max_avg_lum:400
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("monitor_rule", "name:eDP-1,...,hdr:1,hdr_max_lum:616,hdr_max_avg_lum:400")
 ```
 
 `di-edid-decode` prints them under *HDR Static Metadata Data Block*. `hdr_max_lum`
@@ -184,8 +189,9 @@ empty, so `hdr:1` is silently ignored on a panel that handles PQ.
 
 `hdr_force:1` skips the two EDID-derived checks:
 
-```ini
-monitor_rule=name:eDP-1,...,hdr:1,hdr_force:1,hdr_max_lum:616,hdr_max_avg_lum:400
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("monitor_rule", "name:eDP-1,...,hdr:1,hdr_force:1,hdr_max_lum:616,hdr_max_avg_lum:400")
 ```
 
 It does not skip the renderer check: output colour transforms only exist in the
@@ -196,16 +202,18 @@ Vulkan renderer, so `WLR_RENDERER=vulkan` is still required.
 
 **Enable Globally:**
 
-```ini
-allow_tearing=1
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.allowTearing = 1
 ```
 
 **Enable per Window:**
 
 Use a window rule to force tearing for specific games.
 
-```ini
-window_rule=force_tearing:1,title:vkcube
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("window_rule", "force_tearing:1,title:vkcube")
 ```
 
 ### Tearing Behavior Matrix
@@ -239,7 +247,7 @@ WLR_DRM_DEVICES=/dev/dri/card1 dragonfruit
 WLR_DRM_DEVICES=/dev/dri/card0:/dev/dri/card1 dragonfruit
 ```
 
-Some GPUs have compatibility issues with `sync_obj_enable=1` — it may crash apps like `kitty` that use syncobj. Set `env=WLR_DRM_NO_ATOMIC,1` in `config.conf` and relogin to resolve this.
+Some GPUs have compatibility issues with `Dragonfruit.syncObjEnable = 1` — it may crash apps like `kitty` that use syncobj. Set `Dragonfruit.env["WLR_DRM_NO_ATOMIC"] = "1"` in `config.wren` and relogin to resolve this.
 
 ---
 
@@ -276,13 +284,17 @@ wlr-randr
 
 ## Screen Scale(1.5 scale example)
 
-```ini
-# don't scale xwayland in global to avoid blurry
-xwayland_ignore_scale=1
-# scale:1.5 to scale native wayland app
-monitor_rule=name:eDP-1,width:1920,height:1080,refresh:60,x:0,y:0,scale:1.5
-# use dpi to scale xwayland(1.5 * 96 = 144)
-exec_once=echo "Xft.dpi: 144" | xrdb -merge
+```wren
+import "dragonfruit" for Dragonfruit, Spawn, Xwayland
+// don't scale xwayland in global to avoid blurry
+Xwayland.ignoreScale = 1
+// scale:1.5 to scale native wayland app
+Dragonfruit.option("monitor_rule", "name:eDP-1,width:1920,height:1080,refresh:60,x:0,y:0,scale:1.5")
+// use dpi to scale xwayland(1.5 * 96 = 144)
+
+Dragonfruit.onStart {
+  Spawn.run("echo \"Xft.dpi: 144\" | xrdb -merge")
+}
 ```
 
 ### Blurry Electron and Chromium apps under fractional scaling
@@ -295,9 +307,10 @@ and such a window becomes sharp again once it is maximized or fullscreened.
 Add a window rule to open the affected applications maximized, which fixes the
 blur:
 
-```ini
-# VSCodium
-window_rule=force_fake_maximize:1,app_id:codium
+```wren
+import "dragonfruit" for Dragonfruit
+// VSCodium
+Dragonfruit.option("window_rule", "force_fake_maximize:1,app_id:codium")
 ```
 
 ---

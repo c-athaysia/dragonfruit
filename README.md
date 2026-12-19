@@ -65,7 +65,7 @@ so it gets removed.
 
 ## Configuration
 
-A stock Mango config drops in perfectly functional. The canvas only adds keys of its own.
+A Mango config is converted to a `config.wren` on the first start and works as before. The canvas only adds settings of its own.
 See [docs/window-management/canvas.md](docs/window-management/canvas.md) for the
 canvas options and dispatches, and [docs/ipc.md](docs/ipc.md) for `dfmsg`.
 

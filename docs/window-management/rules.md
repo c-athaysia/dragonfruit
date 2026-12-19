@@ -7,16 +7,17 @@ description: Define behavior for specific windows, tags, and layers.
 
 Window rules allow you to set specific properties (floating, opacity, size, animations, etc.) for applications based on their `app_id` or `title`. You can set all parameters in one line, and if you both set app_id and title, the window will only follow the rules when app_id and title both match.
 
-**Format:**
+**Format:** a rule is one `Dragonfruit.option` call with the rule text, because its `app_id` and `title` values are regular expressions, which Wren does not have. For a rule with logic, set the same fields on the window in `Window.onOpen` (see [Wren config](../configuration/wren.md)).
 
-```ini
-# Set window rules that apply to every times when the window is opened
-window_rule=Parameter:Values,title:Values
-window_rule=Parameter:Values,Parameter:Values,app_id:Values,title:Values
+```wren
+import "dragonfruit" for Dragonfruit
+// Set window rules that apply to every times when the window is opened
+Dragonfruit.option("window_rule", "Parameter:Values,title:Values")
+Dragonfruit.option("window_rule", "Parameter:Values,Parameter:Values,app_id:Values,title:Values")
 
-# Set window rules that only apply once when the window is opened
-window_rule_once=Parameter:Values,title:Values
-window_rule_once=Parameter:Values,Parameter:Values,app_id:Values,title:Values
+// Set window rules that only apply once when the window is opened
+Dragonfruit.option("window_rule_once", "Parameter:Values,title:Values")
+Dragonfruit.option("window_rule_once", "Parameter:Values,Parameter:Values,app_id:Values,title:Values")
 ```
 
 ### State & Behavior Parameters
@@ -113,50 +114,51 @@ window_rule_once=Parameter:Values,Parameter:Values,app_id:Values,title:Values
 
 ### Examples
 
-```ini
-# Set specific window size and position
-window_rule=width:1000,height:900,app_id:yesplaymusic,title:Demons
+```wren
+import "dragonfruit" for Dragonfruit, Keys
+// Set specific window size and position
+Dragonfruit.option("window_rule", "width:1000,height:900,app_id:yesplaymusic,title:Demons")
 
-# Global keybindings for OBS Studio
-window_rule=global_key_binding:ctrl+alt-o,app_id:com.obsproject.Studio
-window_rule=global_key_binding:ctrl+alt-n,app_id:com.obsproject.Studio
-window_rule=is_open_silent:1,app_id:com.obsproject.Studio
+// Global keybindings for OBS Studio
+Dragonfruit.option("window_rule", "global_key_binding:ctrl+alt-o,app_id:com.obsproject.Studio")
+Dragonfruit.option("window_rule", "global_key_binding:ctrl+alt-n,app_id:com.obsproject.Studio")
+Dragonfruit.option("window_rule", "is_open_silent:1,app_id:com.obsproject.Studio")
 
-# Keep the focused password manager window from yielding focus automatically
-window_rule=stay_focused:1,app_id:org.keepassxc.KeePassXC
+// Keep the focused password manager window from yielding focus automatically
+Dragonfruit.option("window_rule", "stay_focused:1,app_id:org.keepassxc.KeePassXC")
 
-# Force tearing for games
-window_rule=force_tearing:1,title:vkcube
+// Force tearing for games
+Dragonfruit.option("window_rule", "force_tearing:1,title:vkcube")
 
-# Skip xdg-activation authentication for this app
-window_rule=activation_bypass:1,app_id:org.example.App
-window_rule=force_tearing:1,title:Counter-Strike 2
+// Skip xdg-activation authentication for this app
+Dragonfruit.option("window_rule", "activation_bypass:1,app_id:org.example.App")
+Dragonfruit.option("window_rule", "force_tearing:1,title:Counter-Strike 2")
 
-# Named scratchpad for file manager
-window_rule=is_named_scratchpad:1,width:1280,height:800,app_id:st-yazi
+// Named scratchpad for file manager
+Dragonfruit.option("window_rule", "is_named_scratchpad:1,width:1280,height:800,app_id:st-yazi")
 
-# Custom opacity for specific apps
-window_rule=focused_opacity:0.8,app_id:firefox
-window_rule=unfocused_opacity:0.6,app_id:foot
+// Custom opacity for specific apps
+Dragonfruit.option("window_rule", "focused_opacity:0.8,app_id:firefox")
+Dragonfruit.option("window_rule", "unfocused_opacity:0.6,app_id:foot")
 
-# Position windows relative to screen center
-window_rule=offset_x:20,offset_y:-30,width:800,height:600,app_id:alacritty
+// Position windows relative to screen center
+Dragonfruit.option("window_rule", "offset_x:20,offset_y:-30,width:800,height:600,app_id:alacritty")
 
-# Send to specific tag and monitor
-window_rule=tags:9,monitor:HDMI-A-1,app_id:discord
+// Send to specific tag and monitor
+Dragonfruit.option("window_rule", "tags:9,monitor:HDMI-A-1,app_id:discord")
 
-# Terminal swallowdby setup
-window_rule=is_term:1,app_id:st
-window_rule=no_swallow:1,app_id:foot
+// Terminal swallowdby setup
+Dragonfruit.option("window_rule", "is_term:1,app_id:st")
+Dragonfruit.option("window_rule", "no_swallow:1,app_id:foot")
 
-# Disable client-side decorations
-window_rule=allow_csd:1,app_id:firefox
+// Disable client-side decorations
+Dragonfruit.option("window_rule", "allow_csd:1,app_id:firefox")
 
-# Unmanaged global window (desktop pets, camera)
-window_rule=is_unmanaged_global:1,app_id:cheese
+// Unmanaged global window (desktop pets, camera)
+Dragonfruit.option("window_rule", "is_unmanaged_global:1,app_id:cheese")
 
-# Named scratchpad toggle
-bind=alt,h,toggle_named_scratchpad,st-yazi,none,st -c st-yazi -e yazi
+// Named scratchpad toggle
+Keys.bind("alt+h", ["toggle_named_scratchpad", "st-yazi,none,st -c st-yazi -e yazi"])
 ```
 
 ---
@@ -167,11 +169,12 @@ You can set all parameters in one line. If only `id` is set, the rule is followe
 
 **Format:**
 
-```ini
-tag_rule=id:Values,Parameter:Values,Parameter:Values
-tag_rule=id:Values,monitor_name:eDP-1,Parameter:Values,Parameter:Values
-tag_rule=id:Values,monitor_make:xxx,monitor_model:xxx,Parameter:Values
-tag_rule=id:*,Parameter:Values
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("tag_rule", "id:Values,Parameter:Values,Parameter:Values")
+Dragonfruit.option("tag_rule", "id:Values,monitor_name:eDP-1,Parameter:Values,Parameter:Values")
+Dragonfruit.option("tag_rule", "id:Values,monitor_make:xxx,monitor_model:xxx,Parameter:Values")
+Dragonfruit.option("tag_rule", "id:*,Parameter:Values")
 ```
 
 | Parameter | Type | Values | Description |
@@ -187,18 +190,19 @@ tag_rule=id:*,Parameter:Values
 
 ### Examples
 
-```ini
-# Persistent tags 1-4, shown even when empty
-tag_rule=id:1,no_hide:1
-tag_rule=id:2,no_hide:1
-tag_rule=id:3,monitor_name:eDP-1,no_hide:1
-tag_rule=id:4,monitor_name:eDP-1,no_hide:1
+```wren
+import "dragonfruit" for Dragonfruit
+// Persistent tags 1-4, shown even when empty
+Dragonfruit.option("tag_rule", "id:1,no_hide:1")
+Dragonfruit.option("tag_rule", "id:2,no_hide:1")
+Dragonfruit.option("tag_rule", "id:3,monitor_name:eDP-1,no_hide:1")
+Dragonfruit.option("tag_rule", "id:4,monitor_name:eDP-1,no_hide:1")
 
-# New windows on tag 5 open floating
-tag_rule=id:5,open_as_floating:1
+// New windows on tag 5 open floating
+Dragonfruit.option("tag_rule", "id:5,open_as_floating:1")
 ```
 
-Every tag uses the canvas. A `layout_name` in a tag rule still parses, so a Mango config loads, but it does nothing.
+Every tag uses the canvas. A `layout_name` in a tag rule still parses, so a converted Mango config loads, but it does nothing.
 
 
 > **Tip:** For Waybar configuration with persistent tags, see [Status Bar](../visuals/status-bar.md) documentation.
@@ -211,8 +215,9 @@ You can set all parameters in one line. Target "layer shell" surfaces like statu
 
 **Format:**
 
-```ini
-layer_rule=layer_name:Values,Parameter:Values,Parameter:Values
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("layer_rule", "layer_name:Values,Parameter:Values,Parameter:Values")
 ```
 
 > **Tip:** You can use `dfmsg get last_open_surface` to get the last open layer name for debugging.
@@ -231,16 +236,17 @@ layer_rule=layer_name:Values,Parameter:Values,Parameter:Values
 
 ### Examples
 
-```ini
-# No blur or animation for slurp selection layer (avoids occlusion and ghosting in screenshots)
-layer_rule=no_animation:1,no_blur:1,layer_name:selection
+```wren
+import "dragonfruit" for Dragonfruit
+// No blur or animation for slurp selection layer (avoids occlusion and ghosting in screenshots)
+Dragonfruit.option("layer_rule", "no_animation:1,no_blur:1,layer_name:selection")
 
-# Zoom animation for Rofi with multiple parameters
-layer_rule=animation_type_open:zoom,no_animation:0,layer_name:rofi
+// Zoom animation for Rofi with multiple parameters
+Dragonfruit.option("layer_rule", "animation_type_open:zoom,no_animation:0,layer_name:rofi")
 
-# Disable animations and shadows for notification daemon
-layer_rule=no_animation:1,no_shadow:1,layer_name:swaync
+// Disable animations and shadows for notification daemon
+Dragonfruit.option("layer_rule", "no_animation:1,no_shadow:1,layer_name:swaync")
 
-# Multiple effects for launcher
-layer_rule=animation_type_open:slide,animation_type_close:fade,no_blur:1,layer_name:wofi
+// Multiple effects for launcher
+Dragonfruit.option("layer_rule", "animation_type_open:slide,animation_type_close:fade,no_blur:1,layer_name:wofi")
 ```

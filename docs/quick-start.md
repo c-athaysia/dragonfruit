@@ -17,10 +17,10 @@ Now that you have Dragonfruit installed, let's get your environment set up.
 
 2. **Copy Default Config**
 
-   A default configuration file is provided at `/etc/dragonfruit/config.conf`. Copy it to your local directory to start customizing.
+   A default configuration file is provided at `/etc/dragonfruit/config.wren`. Copy it to your local directory to start customizing. An old `config.conf` in `~/.config/dragonfruit` or `~/.config/mango` is converted for you on the first start.
 
    ```bash
-   cp /etc/dragonfruit/config.conf ~/.config/dragonfruit/config.conf
+   cp /etc/dragonfruit/config.wren ~/.config/dragonfruit/config.wren
    ```
 
 3. **Launch Dragonfruit**
@@ -34,7 +34,7 @@ Now that you have Dragonfruit installed, let's get your environment set up.
    Optional: To specify a custom config file path:
 
    ```bash
-   dragonfruit -c /path/to/your/config.conf
+   dragonfruit -c /path/to/your/config.wren
    ```
 
 ## Essential Keybindings
@@ -52,7 +52,7 @@ Dragonfruit uses the following keybinds by default:
 | `Ctrl` + `1-9` | Switch to Tag 1-9 |
 | `Alt` + `1-9` | Move window to Tag 1-9 |
 
-> **Warning:** Some default bindings rely on specific tools like `foot` (terminal) and `rofi` (launcher). Ensure you have them installed or update your `config.conf` to use your preferred alternatives.
+> **Warning:** Some default bindings rely on specific tools like `foot` (terminal) and `rofi` (launcher). Ensure you have them installed or update your `config.wren` to use your preferred alternatives.
 
 ## Recommended Tools
 
@@ -78,6 +78,8 @@ Check out the [example configuration](https://github.com/DreamMaoMao/mango-confi
 ```bash
 git clone https://github.com/DreamMaoMao/mango-config.git ~/.config/dragonfruit
 ```
+
+Its `config.conf` is converted to a `config.wren` the first time Dragonfruit starts.
 
 ## Next Steps
 

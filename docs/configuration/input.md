@@ -15,24 +15,25 @@ Control key repeat rates and layout rules.
 
 | Setting | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `repeat_rate` | `int` | `25` | How many times a key repeats per second. |
-| `repeat_delay` | `int` | `600` | Delay (ms) before a held key starts repeating. |
-| `numlock_on` | `0` or `1` | `0` | Enable NumLock on startup. |
-| `xkb_rules_rules` | `string` | - | XKB rules file (e.g., `evdev`, `base`). Usually auto-detected. |
-| `xkb_rules_model` | `string` | - | Keyboard model (e.g., `pc104`, `macbook`). |
-| `xkb_rules_layout` | `string` | - | Keyboard layout code (e.g., `us`, `de`, `us,de`). |
-| `xkb_rules_variant` | `string` | - | Layout variant (e.g., `dvorak`, `colemak`, `intl`). |
-| `xkb_rules_options` | `string` | - | XKB options (e.g., `caps:escape`, `ctrl:nocaps`). |
+| `Keyboard.repeatRate` (`repeat_rate`) | `int` | `25` | How many times a key repeats per second. |
+| `Keyboard.repeatDelay` (`repeat_delay`) | `int` | `600` | Delay (ms) before a held key starts repeating. |
+| `Keyboard.numlockOn` (`numlock_on`) | `0` or `1` | `0` | Enable NumLock on startup. |
+| `Keyboard.rules` (`xkb_rules_rules`) | `string` | - | XKB rules file (e.g., `evdev`, `base`). Usually auto-detected. |
+| `Keyboard.model` (`xkb_rules_model`) | `string` | - | Keyboard model (e.g., `pc104`, `macbook`). |
+| `Keyboard.layout` (`xkb_rules_layout`) | `string` | - | Keyboard layout code (e.g., `us`, `de`, `us,de`). |
+| `Keyboard.variant` (`xkb_rules_variant`) | `string` | - | Layout variant (e.g., `dvorak`, `colemak`, `intl`). |
+| `Keyboard.options` (`xkb_rules_options`) | `string` | - | XKB options (e.g., `caps:escape`, `ctrl:nocaps`). |
 
 **Example:**
 
-```ini
-repeat_rate=40
-repeat_delay=300
-numlock_on=1
-xkb_rules_layout=us,de
-xkb_rules_variant=dvorak
-xkb_rules_options=caps:escape,ctrl:nocaps
+```wren
+import "dragonfruit" for Keyboard
+Keyboard.repeatRate = 40
+Keyboard.repeatDelay = 300
+Keyboard.numlockOn = 1
+Keyboard.layout = "us,de"
+Keyboard.variant = "dvorak"
+Keyboard.options = "caps:escape,ctrl:nocaps"
 ```
 
 ---
@@ -43,16 +44,16 @@ Configuration for external mice.
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `mouse_natural_scrolling` | `0` | Invert scrolling direction. |
-| `mouse_accel_profile` | `2` | `0` (None), `1` (Flat), `2` (Adaptive). |
-| `mouse_accel_speed` | `0.0` | Speed adjustment (-1.0 to 1.0). |
-| `mouse_left_handed` | `0` | Swap left and right buttons. |
-| `mouse_middle_button_emulation` | `0` | Emulate middle button. |
-| `mouse_scroll_method` | `1` | `1` (Two-finger), `2` (Edge), `4` (Button). |
-| `mouse_scroll_button` | `274` | The button used for button scrolling (272–279). |
-| `mouse_click_method` | `1` | `1` (Button areas), `2` (Clickfinger). |
-| `mouse_send_events_mode` | `0` | `0` (Enabled), `1` (Disabled), `2` (Disabled on external mouse). |
-| `axis_scroll_factor` | `1.0` | Scroll factor for axis scroll speed (0.1–10.0). |
+| `Mouse.naturalScrolling` (`mouse_natural_scrolling`) | `0` | Invert scrolling direction. |
+| `Mouse.accelProfile` (`mouse_accel_profile`) | `2` | `0` (None), `1` (Flat), `2` (Adaptive). |
+| `Mouse.accelSpeed` (`mouse_accel_speed`) | `0.0` | Speed adjustment (-1.0 to 1.0). |
+| `Mouse.leftHanded` (`mouse_left_handed`) | `0` | Swap left and right buttons. |
+| `Mouse.middleButtonEmulation` (`mouse_middle_button_emulation`) | `0` | Emulate middle button. |
+| `Mouse.scrollMethod` (`mouse_scroll_method`) | `1` | `1` (Two-finger), `2` (Edge), `4` (Button). |
+| `Mouse.scrollButton` (`mouse_scroll_button`) | `274` | The button used for button scrolling (272–279). |
+| `Mouse.clickMethod` (`mouse_click_method`) | `1` | `1` (Button areas), `2` (Clickfinger). |
+| `Mouse.sendEventsMode` (`mouse_send_events_mode`) | `0` | `0` (Enabled), `1` (Disabled), `2` (Disabled on external mouse). |
+| `Axis.scrollFactor` (`axis_scroll_factor`) | `1.0` | Scroll factor for axis scroll speed (0.1–10.0). |
 ---
 
 ### Trackpad Settings
@@ -61,43 +62,44 @@ Specific settings for laptop trackpads. Some settings may require a relogin to t
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `disable_trackpad` | `0` | Set to `1` to disable the trackpad entirely. |
-| `tap_to_click` | `1` | Tap to trigger a left click. |
-| `tap_and_drag` | `1` | Tap and hold to drag items. |
-| `trackpad_natural_scrolling` | `0` | Invert scrolling direction (natural scrolling). |
-| `trackpad_accel_profile` | `2` | `0` (None), `1` (Flat), `2` (Adaptive). |
-| `trackpad_accel_speed` | `0.0` | Speed adjustment (-1.0 to 1.0). |
-| `trackpad_scroll_button` | `274` | The button used for button scrolling (272–279). |
-| `trackpad_scroll_method` | `1` | `1` (Two-finger), `2` (Edge), `4` (Button). |
-| `trackpad_click_method` | `1` | `1` (Button areas), `2` (Clickfinger). |
-| `trackpad_send_events_mode` | `0` | `0` (Enabled), `1` (Disabled), `2` (Disabled on external mouse). |
-| `drag_lock` | `1` | Lock dragging after tapping. |
-| `trackpad_disable_while_typing` | `1` | Disable trackpad while typing. |
-| `trackpad_left_handed` | `0` | Swap left/right buttons. |
-| `trackpad_middle_button_emulation` | `0` | Emulate middle button. |
-| `swipe_min_threshold` | `1` | Minimum swipe threshold when use gesture. |
-| `gesture_live` | `1` | Drive tag/focus/overview transitions while the fingers are still moving (`1`), instead of only after release (`0`). |
-| `gesture_swipe_distance` | `300` | Finger travel (px) that corresponds to one full page transition. |
-| `gesture_swipe_cancel_ratio` | `0.5` | Release after dragging or pinching past this fraction of a transition to commit it; below it, the transition animates back. |
-| `gesture_swipe_min_speed_to_force` | `10` | Average per-event speed (px) that forces a commit even below the cancel ratio (for quick flicks). |
-| `button_map` | `0` | `0` (Left/right/middle), `1` (Left/middle/right). |
-| `trackpad_scroll_factor` | `1.0` | Scroll factor for trackpad scroll speed (0.1–10.0). |
+| `Trackpad.disabled` (`disable_trackpad`) | `0` | Set to `1` to disable the trackpad entirely. |
+| `Trackpad.tapToClick` (`tap_to_click`) | `1` | Tap to trigger a left click. |
+| `Trackpad.tapAndDrag` (`tap_and_drag`) | `1` | Tap and hold to drag items. |
+| `Trackpad.naturalScrolling` (`trackpad_natural_scrolling`) | `0` | Invert scrolling direction (natural scrolling). |
+| `Trackpad.accelProfile` (`trackpad_accel_profile`) | `2` | `0` (None), `1` (Flat), `2` (Adaptive). |
+| `Trackpad.accelSpeed` (`trackpad_accel_speed`) | `0.0` | Speed adjustment (-1.0 to 1.0). |
+| `Trackpad.scrollButton` (`trackpad_scroll_button`) | `274` | The button used for button scrolling (272–279). |
+| `Trackpad.scrollMethod` (`trackpad_scroll_method`) | `1` | `1` (Two-finger), `2` (Edge), `4` (Button). |
+| `Trackpad.clickMethod` (`trackpad_click_method`) | `1` | `1` (Button areas), `2` (Clickfinger). |
+| `Trackpad.sendEventsMode` (`trackpad_send_events_mode`) | `0` | `0` (Enabled), `1` (Disabled), `2` (Disabled on external mouse). |
+| `Trackpad.dragLock` (`drag_lock`) | `1` | Lock dragging after tapping. |
+| `Trackpad.disableWhileTyping` (`trackpad_disable_while_typing`) | `1` | Disable trackpad while typing. |
+| `Trackpad.leftHanded` (`trackpad_left_handed`) | `0` | Swap left/right buttons. |
+| `Trackpad.middleButtonEmulation` (`trackpad_middle_button_emulation`) | `0` | Emulate middle button. |
+| `Dragonfruit.swipeMinThreshold` (`swipe_min_threshold`) | `1` | Minimum swipe threshold when use gesture. |
+| `Gesture.live` (`gesture_live`) | `1` | Drive tag/focus/overview transitions while the fingers are still moving (`1`), instead of only after release (`0`). |
+| `Gesture.swipeDistance` (`gesture_swipe_distance`) | `300` | Finger travel (px) that corresponds to one full page transition. |
+| `Gesture.swipeCancelRatio` (`gesture_swipe_cancel_ratio`) | `0.5` | Release after dragging or pinching past this fraction of a transition to commit it; below it, the transition animates back. |
+| `Gesture.swipeMinSpeedToForce` (`gesture_swipe_min_speed_to_force`) | `10` | Average per-event speed (px) that forces a commit even below the cancel ratio (for quick flicks). |
+| `Dragonfruit.buttonMap` (`button_map`) | `0` | `0` (Left/right/middle), `1` (Left/middle/right). |
+| `Trackpad.scrollFactor` (`trackpad_scroll_factor`) | `1.0` | Scroll factor for trackpad scroll speed (0.1–10.0). |
 ---
 
 ### Workspace Overview Scroll Deceleration
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `workspace_overview_scroll_decel_start_interval` | `50` | Scroll events faster than this interval are decelerated. Range: 1–1000 ms. |
-| `workspace_overview_scroll_decel_gain` | `0.5` | Deceleration strength. Lower values are slower; `1.0` disables deceleration. Range: 0.0–1.0. |
+| `WorkspaceOverview.scrollDecelStartInterval` (`workspace_overview_scroll_decel_start_interval`) | `50` | Scroll events faster than this interval are decelerated. Range: 1–1000 ms. |
+| `WorkspaceOverview.scrollDecelGain` (`workspace_overview_scroll_decel_gain`) | `0.5` | Deceleration strength. Lower values are slower; `1.0` disables deceleration. Range: 0.0–1.0. |
 
-```ini
-workspace_overview_scroll_decel_start_interval=50
-workspace_overview_scroll_decel_gain=0.5
+```wren
+import "dragonfruit" for WorkspaceOverview
+WorkspaceOverview.scrollDecelStartInterval = 50
+WorkspaceOverview.scrollDecelGain = "0.5"
 ```
 
-Lower `workspace_overview_scroll_decel_gain` for stronger deceleration.
-Increase `workspace_overview_scroll_decel_start_interval` to start decelerating
+Lower `WorkspaceOverview.scrollDecelGain` for stronger deceleration.
+Increase `WorkspaceOverview.scrollDecelStartInterval` to start decelerating
 at a slower scroll speed.
 
 ### Touchscreen Settings
@@ -108,8 +110,8 @@ emulation so the touchscreen keeps working with non-touch clients.
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `touch_enable` | `1` | Set to `0` to completely disable touchscreen support. |
-| `touch_enable_mouse_emulation` | `0` | When `1`, touch events landing on surfaces that do not accept touch are emulated as left mouse button clicks/moves. Set to `0` to disable emulation (such touches are ignored). |
+| `Touch.enable` (`touch_enable`) | `1` | Set to `0` to completely disable touchscreen support. |
+| `Touch.enableMouseEmulation` (`touch_enable_mouse_emulation`) | `0` | When `1`, touch events landing on surfaces that do not accept touch are emulated as left mouse button clicks/moves. Set to `0` to disable emulation (such touches are ignored). |
 
 By default a touchscreen is restricted to the current screen (the monitor that
 currently has focus). To pin a specific touch device to a fixed output, use the
@@ -119,7 +121,7 @@ currently has focus). To pin a specific touch device to a fixed output, use the
 
 **Detailed descriptions:**
 
-- `scroll_button` values (use `mouse_scroll_button` / `trackpad_scroll_button`):
+- `scroll_button` values (use `Mouse.scrollButton` / `Trackpad.scrollButton`):
   - `272` — Left button.
   - `273` — Right button.
   - `274` — Middle button.
@@ -129,27 +131,27 @@ currently has focus). To pin a specific touch device to a fixed output, use the
   - `278` — Back button.
   - `279` — Task button.
 
-- `scroll_method` values (use `mouse_scroll_method` / `trackpad_scroll_method`):
+- `scroll_method` values (use `Mouse.scrollMethod` / `Trackpad.scrollMethod`):
   - `0` — Never send scroll events (no scrolling).
   - `1` — Two-finger scrolling: send scroll events when two fingers are logically down on the device.
   - `2` — Edge scrolling: send scroll events when a finger moves along the bottom or right edge.
   - `4` — Button scrolling: send scroll events when a button is held and the device moves along a scroll axis.
 
-- `click_method` values (use `mouse_click_method` / `trackpad_click_method`):
+- `click_method` values (use `Mouse.clickMethod` / `Trackpad.clickMethod`):
   - `0` — No software click emulation.
   - `1` — Button areas: use software-defined areas on the trackpad to generate button events.
   - `2` — Clickfinger: the number of fingers determines which button is pressed.
 
-- `mouse_accel_profile` or `trackpad_scroll_profile` values:
+- `Mouse.accelProfile` or `trackpad_scroll_profile` values:
   - `0` — No acceleration.
-  - `1` — Flat: no dynamic acceleration. Pointer speed = original input speed × (1 + `mouse_accel_speed`).
+  - `1` — Flat: no dynamic acceleration. Pointer speed = original input speed × (1 + `Mouse.accelSpeed`).
   - `2` — Adaptive: slow movement results in less acceleration, fast movement results in more.
 
-- `button_map` values:
+- `Dragonfruit.buttonMap` values:
   - `0` — 1/2/3 finger tap maps to left / right / middle.
   - `1` — 1/2/3 finger tap maps to left / middle / right.
 
-- `send_events_mode` values (use `mouse_send_events_mode` / `trackpad_send_events_mode`):
+- `Dragonfruit.sendEventsMode` values (use `Mouse.sendEventsMode` / `Trackpad.sendEventsMode`):
   - `0` — Send events from this device normally.
   - `1` — Do not send events from this device.
   - `2` — Disable this device when an external pointer device is plugged in.
@@ -159,20 +161,22 @@ currently has focus). To pin a specific touch device to a fixed output, use the
 
 ## Keyboard Layout Switching
 
-To bind multiple layouts and toggle between them, define the layouts in `xkb_rules_layout` and use `xkb_rules_options` to set a toggle key combination. Then bind `switch_keyboard_layout` to trigger a switch.
+To bind multiple layouts and toggle between them, define the layouts in `Keyboard.layout` and use `Keyboard.options` to set a toggle key combination. Then bind `switch_keyboard_layout` to trigger a switch.
 
-```ini
-# Define two layouts: US QWERTY and US Dvorak
-xkb_rules_layout=us,us
-xkb_rules_variant=,dvorak
-xkb_rules_options=grp:lalt_lshift_toggle
+```wren
+import "dragonfruit" for Keyboard
+// Define two layouts: US QWERTY and US Dvorak
+Keyboard.layout = "us,us"
+Keyboard.variant = ",dvorak"
+Keyboard.options = "grp:lalt_lshift_toggle"
 ```
 
 Or bind it manually to a key:
 
-```ini
-# Bind Alt+Shift_L to cycle keyboard layout
-bind=alt,shift_l,switch_keyboard_layout
+```wren
+import "dragonfruit" for Keys
+// Bind Alt+Shift_L to cycle keyboard layout
+Keys.bind("alt+shift_l", "switch_keyboard_layout")
 ```
 
 Use `dfmsg get keyboardlayout` to query the current layout.
@@ -187,21 +191,23 @@ To use Fcitx5 or IBus, set these environment variables in your config file.
 
 **For Fcitx5:**
 
-```ini
-env=GTK_IM_MODULE,fcitx
-env=QT_IM_MODULE,fcitx
-env=QT_IM_MODULES,wayland;fcitx
-env=SDL_IM_MODULE,fcitx
-env=XMODIFIERS,@im=fcitx
-env=GLFW_IM_MODULE,ibus
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.env["GTK_IM_MODULE"] = "fcitx"
+Dragonfruit.env["QT_IM_MODULE"] = "fcitx"
+Dragonfruit.env["QT_IM_MODULES"] = "wayland;fcitx"
+Dragonfruit.env["SDL_IM_MODULE"] = "fcitx"
+Dragonfruit.env["XMODIFIERS"] = "@im=fcitx"
+Dragonfruit.env["GLFW_IM_MODULE"] = "ibus"
 ```
 
 **For IBus:**
 
-```ini
-env=GTK_IM_MODULE,ibus
-env=QT_IM_MODULE,ibus
-env=XMODIFIERS,@im=ibus
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.env["GTK_IM_MODULE"] = "ibus"
+Dragonfruit.env["QT_IM_MODULE"] = "ibus"
+Dragonfruit.env["XMODIFIERS"] = "@im=ibus"
 ```
 
 ---
@@ -226,9 +232,10 @@ also lists all connected devices at once if you prefer.
 
 **Syntax:**
 
-```ini
-device_rule=name:<device-name>,option:value,option:value
-device_rule=type:<device-type>,option:value
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("device_rule", "name:<device-name>,option:value,option:value")
+Dragonfruit.option("device_rule", "type:<device-type>,option:value")
 ```
 
 Put the printed `name` after `name:` (the `identifier` field,
@@ -244,11 +251,12 @@ unmatched devices stay in the shared, synchronized keyboard group.
 
 **Examples:**
 
-```ini
-device_rule=name:AT Translated Set 2 keyboard,kb_layout:ru
-device_rule=name:A4Tech USB Mouse,natural_scrolling:1,accel_speed:0.1
-device_rule=type:trackpad,tap_to_click:1
-device_rule=name:ELAN Touchscreen,monitor:HDMI-A-1
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("device_rule", "name:AT Translated Set 2 keyboard,kb_layout:ru")
+Dragonfruit.option("device_rule", "name:A4Tech USB Mouse,natural_scrolling:1,accel_speed:0.1")
+Dragonfruit.option("device_rule", "type:trackpad,tap_to_click:1")
+Dragonfruit.option("device_rule", "name:ELAN Touchscreen,monitor:HDMI-A-1")
 ```
 
 Apply changes with `dfmsg dispatch reload_config` or restart Dragonfruit.
@@ -259,7 +267,7 @@ All options are optional; unset options fall back to the global settings.
 Keyboard `kb_*` options are independent of the global `xkb_rules_*` settings:
 a rule's keymap is compiled only from the options it sets (unset fields use
 the XKB defaults), so a rule like `kb_layout:pt` is not affected by a global
-`xkb_rules_variant`.
+`Keyboard.variant`.
 
 | Category | Option | Description |
 | :--- | :--- | :--- |

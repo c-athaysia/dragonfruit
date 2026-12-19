@@ -10,10 +10,11 @@ are present, both must match.
 The configuration below is a starting point for Worms Reloaded. Replace `app_id`
 with the game's own application ID, and remove options you do not need.
 
-```ini
-# Keep the game tiled, prevent idle while focused, and keep its rendering loop
-# alive when it is hidden or scrolled off-screen.
-window_rule=is_floating:0,idle_inhibit_when_focus:1,force_render:1,app_id:WormsReloaded.bin.x86
+```wren
+import "dragonfruit" for Dragonfruit
+// Keep the game tiled, prevent idle while focused, and keep its rendering loop
+// alive when it is hidden or scrolled off-screen.
+Dragonfruit.option("window_rule", "is_floating:0,idle_inhibit_when_focus:1,force_render:1,app_id:WormsReloaded.bin.x86")
 ```
 
 > **Note:** `vrr_only_fullscreen:1` can be added to the rule if you use variable
@@ -27,9 +28,10 @@ Start with the game's built-in VSync option. If it causes poor frame pacing and
 you accept tearing artifacts, enable tearing globally and force it for the game
 window:
 
-```ini
-allow_tearing=1
-window_rule=force_tearing:1,title:Counter-Strike 2
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.allowTearing = 1
+Dragonfruit.option("window_rule", "force_tearing:1,title:Counter-Strike 2")
 ```
 
 If the game offers working VSync, prefer that setting instead of forcing
@@ -47,8 +49,9 @@ Some games stop advancing their frame loop when their window is scrolled
 off-screen, moved to another tag, or otherwise hidden. Enable `force_render` for
 that game:
 
-```ini
-window_rule=force_render:1,app_id:WormsReloaded.bin.x86
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("window_rule", "force_render:1,app_id:WormsReloaded.bin.x86")
 ```
 
 This keeps sending frame callbacks to the hidden game surface so it can continue
@@ -64,8 +67,9 @@ and significantly reduce rendering overhead. On some GPUs, direct scanout has
 compatibility problems that appear as stuttering or other fullscreen issues.
 Disable it by adding this environment variable to your configuration:
 
-```ini
-env=WLR_SCENE_DISABLE_DIRECT_SCANOUT,1
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.env["WLR_SCENE_DISABLE_DIRECT_SCANOUT"] = "1"
 ```
 
 Log out and back in after changing it so the environment is applied to the new
@@ -80,12 +84,13 @@ If VRR causes flickering on the whole display, disable it in the matching
 [monitor rule](configuration/monitors.md#monitor-rules) and enable it only
 for fullscreen game windows:
 
-```ini
-# Add vrr:0 to the existing rule for the affected monitor.
-monitor_rule=name:^DP-1$,vrr:0
+```wren
+import "dragonfruit" for Dragonfruit
+// Add vrr:0 to the existing rule for the affected monitor.
+Dragonfruit.option("monitor_rule", "name:^DP-1$,vrr:0")
 
-# Replace the app ID with your game's application ID.
-window_rule=vrr_only_fullscreen:1,force_render:1,app_id:WormsReloaded.bin.x86
+// Replace the app ID with your game's application ID.
+Dragonfruit.option("window_rule", "vrr_only_fullscreen:1,force_render:1,app_id:WormsReloaded.bin.x86")
 ```
 
 `vrr_only_fullscreen:1` enables VRR only while the matching window is visible

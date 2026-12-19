@@ -3,7 +3,7 @@ title: Wren Config
 description: Write your configuration as a Wren script in config.wren.
 ---
 
-Dragonfruit can read its configuration as a script in Wren, a small programming language. One `config.wren` file holds your settings, your binds, your window rules, and the functions that run when something happens. The `.conf` and `.toml` formats still work. Dragonfruit uses the Wren file only when it exists.
+Dragonfruit reads its configuration as a script in Wren, a small programming language. One `config.wren` file holds your settings, your binds, your window rules, and the functions that run when something happens. It is the only config format: an old `config.conf` is converted on the first start (see [Converting a conf file](#converting-a-conf-file)).
 
 ## Example
 
@@ -57,7 +57,7 @@ The first line imports the names the file uses from the `dragonfruit` module. Ea
 
 ## Where the file goes
 
-Put the file at `~/.config/dragonfruit/config.wren`. Dragonfruit checks this path first. When the file exists, Dragonfruit reads only this file and the files it imports. It does not read `config.conf`, `config.toml`, the Mango config paths, the `style.css` of dragonfruit-desktop, or the `DRAGONFRUIT_SHADER_*` environment variables. Put those settings in the script instead.
+Put the file at `~/.config/dragonfruit/config.wren`. Without it, Dragonfruit reads the stock config at `/etc/dragonfruit/config.wren`. Dragonfruit reads only this file and the files it imports. It does not read the `style.css` of dragonfruit-desktop or the `DRAGONFRUIT_SHADER_*` environment variables. Put those settings in the script instead.
 
 To use a different file, pass it with `-c`. Dragonfruit picks the format from the extension.
 
@@ -71,14 +71,14 @@ Every setting is a property of a group object. The group name comes from the sta
 
 | Mango key | Wren property |
 | :--- | :--- |
-| `canvas_zoom_step` | `Canvas.zoomStep` |
-| `animation_duration_move` | `Animation.durationMove` |
-| `animations` | `Animation.enabled` |
-| `sloppy_focus` | `Dragonfruit.sloppyFocus` |
-| `drag_corner` | `Drag.corner` |
-| `focus_color` | `Border.focusColor` |
+| `Canvas.zoomStep` (`canvas_zoom_step`) | `Canvas.zoomStep` |
+| `Animation.durationMove` (`animation_duration_move`) | `Animation.durationMove` |
+| `Animation.enabled` (`animations`) | `Animation.enabled` |
+| `Dragonfruit.sloppyFocus` (`sloppy_focus`) | `Dragonfruit.sloppyFocus` |
+| `Drag.corner` (`drag_corner`) | `Drag.corner` |
+| `Border.focusColor` (`focus_color`) | `Border.focusColor` |
 
-A key with no group prefix belongs to `Dragonfruit`. A few keys do not follow the pattern, such as `animations` and `focus_color`, so the table in the source has their exact names. Setting a property on the wrong group is an error that names the right group, and the rest of the script still runs. For example, `Canvas.durationMove = 300` reports `Canvas has no setting durationMove: use Animation.durationMove.`
+A key with no group prefix belongs to `Dragonfruit`. A few keys do not follow the pattern, such as `Animation.enabled` and `Border.focusColor`, so the table in the source has their exact names. Setting a property on the wrong group is an error that names the right group, and the rest of the script still runs. For example, `Canvas.durationMove = 300` reports `Canvas has no setting durationMove: use Animation.durationMove.`
 
 ```wren
 import "dragonfruit" for Canvas, Animation, Dragonfruit
@@ -291,9 +291,11 @@ Each run has a step limit. A step is one loop iteration or one method call. The 
 
 ## Converting a conf file
 
-Dragonfruit converts an old config for you. When it starts and finds a `config.conf` or `config.toml` in `~/.config/dragonfruit` or `~/.config/mango`, and no `config.wren`, it writes `~/.config/dragonfruit/config.wren` from that file and reads the new file from then on. The old file stays as it was. The message bar tells you that the conversion happened. Dragonfruit does not convert a file given with `-c`, the system config, or anything during `dragonfruit -p`.
+Dragonfruit no longer reads `config.conf` or `config.toml` files, and it converts an old `config.conf` for you. When it starts and finds a `config.conf` in `~/.config/dragonfruit` or `~/.config/mango`, and no `config.wren`, it writes `~/.config/dragonfruit/config.wren` from that file and reads the new file from then on. The old file stays as it was. The message bar tells you that the conversion happened. Dragonfruit does not convert a file given with `-c`, or anything during `dragonfruit -p`. Then it only tells you that the old file is not read.
 
-If the new file does not parse, Dragonfruit renames it to `config.wren.failed`, reads the old file, and shows why. It does not try again while `config.wren.failed` exists. Fix the file and rename it to `config.wren`, or delete it to convert again.
+If the new file does not parse, the message bar shows its errors. Fix them in `config.wren`. To convert again, delete `config.wren`.
+
+A `config.toml` is not converted. Write a `config.wren` in its place.
 
 The converter is installed as `dragonfruit-conf2wren`. You can also run it yourself. It needs bash 4 or newer:
 
@@ -304,16 +306,16 @@ dragonfruit -p -c ~/.config/dragonfruit/config.wren
 
 The script writes each setting as a property. It writes each bind by its dispatcher name, `env` lines as `Dragonfruit.env`, and `exec_once` lines in `Dragonfruit.onStart`. It keeps rule lines such as `window_rule` as `Dragonfruit.option` calls, because their `app_id` and `title` values are regular expressions and Wren has no regex.
 
-A `.toml` file is read by `dragonfruit` itself, so the script must find `dragonfruit` in `PATH` or in the `DRAGONFRUIT` environment variable. The comments of a `.toml` file are not copied.
+For the double border keys below, the script runs `dragonfruit -p`, so it must find `dragonfruit` in `PATH` or in the `DRAGONFRUIT` environment variable.
 
-The script also makes the one-time changes that Dragonfruit makes to an old `.conf` file when it reads it (see [Theming](../visuals/theming.md)):
+The script also makes the one-time changes that older releases made to a `.conf` file when they read it:
 
 - A repeated border key, where the last definition used to win, keeps only its last definition.
 - The double border keys, such as `inner_border_px` and `inner_focus_color`, become repeats of the border keys. A Wren config lists its borders in order, innermost first: `Border.px`, `Border.color`, `Border.focusColor`, and `Border.gap` for the gap between them.
 - A move bind that used to draw the select box gets a `canvas_select` bind on empty canvas.
-- `canvas_placement=center` becomes `semiauto-center`.
+- `Canvas.placement = "center"` becomes `semiauto-center`.
 
-A file that Dragonfruit already changed has marker files next to it (`config.conf.borders-ok` and others), and the script then skips that change.
+A file that an older release already changed has marker files next to it (`config.conf.borders-ok` and others), and the script then skips that change. Give `--current` to skip all of them.
 
 ## Syntax notes
 
@@ -345,6 +347,6 @@ Dragonfruit.onStart {
 
 ## Memory and build
 
-A Wren config uses about 0.3 MiB more memory than a `.conf` with the same settings. This is a measurement on one config. A function block costs more memory than a dispatcher name, so write `Keys.bind("SUPER+q", "killclient")` instead of a block that only calls the same dispatcher.
+A Wren config used about 0.3 MiB more memory than a `.conf` with the same settings, when both formats were read. This is a measurement on one config. A function block costs more memory than a dispatcher name, so write `Keys.bind("SUPER+q", "killclient")` instead of a block that only calls the same dispatcher.
 
 Wren is built into Dragonfruit from the source in `subprojects/packagecache`, so the build needs no network. The meson option `-Dwren` sets the feature. `-Dwren=enabled` fails the build if Wren cannot be built. `-Dwren=disabled` leaves Wren out, and then a `.wren` config stops with the error `built without Wren`.

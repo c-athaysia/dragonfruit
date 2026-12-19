@@ -5,107 +5,119 @@ description: Define keyboard shortcuts and modes.
 
 ## Syntax
 
-Key bindings follow this format:
+A key binding names a key combination and what it does:
 
-```ini
-bind[flags]=MODIFIERS,KEY,COMMAND,PARAMETERS
+```wren
+import "dragonfruit" for Keys, Spawn
+Keys.bind("MODIFIERS+KEY", "dispatcher")
+Keys.bind("MODIFIERS+KEY", ["dispatcher", "arguments"])
+Keys.bind("MODIFIERS+KEY", {"flags": "lr"}, ["dispatcher", "arguments"])
+Keys.bind("MODIFIERS+KEY") { Spawn.run("foot") }
 ```
 
-- **Modifiers**: `SUPER`, `CTRL`, `ALT`, `SHIFT`, `NONE` (combine with `+`, e.g. `SUPER+CTRL+ALT`).
+The action is a dispatcher name, a list of the dispatcher name and its arguments, or a function. The optional map before the action holds the flags. See [Wren config](../configuration/wren.md) for functions and options.
+
+- **Modifiers**: `SUPER`, `CTRL`, `ALT`, `SHIFT`, `NONE` (combine with `+`, e.g. `SUPER+CTRL+ALT`). Leave them out for a key with no modifier.
 - **Key**: Key name (from `xev` or `wev`) or keycode (e.g., `code:24` for `q`).
 
-> **Info:** `bind` converts the key name to a keycode, so it keeps working while other layouts are active. The name is resolved against the layouts configured with `xkb_rules_layout` (`device:*:kb_layout` is not used here), in the order they are listed, and falls back to the reference `us` layout when none of them can produce the key name. This means `bind=SUPER,h` resolves to your own `h` key on layout variants such as Dvorak, and to the `us` position when only non-latin layouts are configured. Use `code:N` to bind a keycode directly, or `binds` to match the character the active layout produces.
+> **Info:** `Keys.bind` converts the key name to a keycode, so it keeps working while other layouts are active. The name is resolved against the layouts configured with `Keyboard.layout` (`device:*:kb_layout` is not used here), in the order they are listed, and falls back to the reference `us` layout when none of them can produce the key name. This means `Keys.bind("SUPER+h", ...)` resolves to your own `h` key on layout variants such as Dvorak, and to the `us` position when only non-latin layouts are configured. Use `code:N` to bind a keycode directly, or the `s` flag to match the character the active layout produces.
 
 ### Flags
+
+Put the flags in the `flags` option, for example `{"flags": "lr"}`.
 
 - `l`: Works even when screen is locked.
 - `s`: Uses keysym instead of keycode to bind.
 - `r`: Triggers on key release instead of press.
 - `p`: Pass key event to client.
 - `c`: allow keybind conflict(need set in all conflict key).
-- `n`: Fire once per press and ignore key repeat while the key is held (other binds keep repeating at `repeat_rate` / `repeat_delay`).
+- `n`: Fire once per press and ignore key repeat while the key is held (other binds keep repeating at `Keyboard.repeatRate` / `Keyboard.repeatDelay`).
 
 > **Info:** `c` has no effect on the `reload_config` and `load_config_file` dispatches, which always stop the current key event.
 
 **Examples:**
 
-```ini
-bind=SUPER,Q,killclient
-bindl=SUPER,L,spawn,swaylock
+```wren
+import "dragonfruit" for Keys
+Keys.bind("SUPER+Q", "killclient")
+Keys.bind("SUPER+L", {"flags": "l"}, ["spawn", "swaylock"])
 
-# Using keycode instead of key name
-bind=ALT,code:24,killclient
+// Using keycode instead of key name
+Keys.bind("ALT+code:24", "killclient")
 
-# Combining keycodes for modifiers and keys
-bind=code:64,code:24,killclient
-bind=code:64+code:133,code:24,killclient
+// Combining keycodes for modifiers and keys
+Keys.bind("code:64+code:24", "killclient")
+Keys.bind("code:64+code:133+code:24", "killclient")
 
-# Bind with no modifier
-bind=NONE,XF86MonBrightnessUp,spawn,brightnessctl set +5%
+// Bind with no modifier
+Keys.bind("XF86MonBrightnessUp", ["spawn", "brightnessctl set +5\%"])
 
-# Bind a modifier key itself as the trigger key
-bind=alt,shift_l,switch_keyboard_layout
+// Bind a modifier key itself as the trigger key
+Keys.bind("alt+shift_l", "switch_keyboard_layout")
 
-# Allow keybind conflict
-bindc=SUPER,a,resizewin,+10,0
-bindc=SUPER,a,centerwin
+// Allow keybind conflict
+Keys.bind("SUPER+a", {"flags": "c"}, ["resizewin", "+10,0"])
+Keys.bind("SUPER+a", {"flags": "c"}, "centerwin")
 
-# Fire once per press, ignore key repeat
-bindn=SUPER,Return,spawn,foot
+// Fire once per press, ignore key repeat
+Keys.bind("SUPER+Return", {"flags": "n"}, ["spawn", "foot"])
 ```
 
 ## Key Modes (Submaps)
 
 You can divide key bindings into named modes. Rules:
 
-1. Set `key_mode=<name>` before a group of `bind` lines — those binds only apply in that mode.
-2. If no `key_mode` is set before a bind, it belongs to the `default` mode.
-3. The special `common` key_mode applies its binds **across all modes**.
+1. Binds inside `Keys.mode("<name>") { ... }` only apply in that mode.
+2. Binds outside a `Keys.mode` block belong to the `default` mode.
+3. The special `common` mode applies its binds **across all modes**.
 
-> **Info:** Key modes also apply to the other input bindings — `mousebind`, `axisbind`, `gesturebind` and `switchbind` — which share the exact same `key_mode` rules as `bind`.
+> **Info:** Key modes also apply to the other bindings (`Mouse.bind`, `Axis.bind`, `Gesture.bind` and `Switch.bind`) inside the same block.
 
 ### View Key Modes
 
-While one of these views is open, Mango tries the `bind`, `mousebind`, `axisbind` and `gesturebind` lines of the key_mode with the same name first:
+While one of these views is open, Dragonfruit tries the key, mouse, axis and gesture binds of the key mode with the same name first:
 
-| key_mode | Active while |
+| Key mode | Active while |
 | :--- | :--- |
 | `switcher` | The window switcher is open. |
 | `workspace_overview` | The workspace overview is open. |
 | `jump` | Canvas jump mode (`canvas_jump`) is on. |
 | `overview` | The canvas overview is open and jump mode is off. |
 
-If no bind of that key_mode matches, the binds of the current key_mode run as usual. You do not use `setkeymode` for these key modes.
+If no bind of that key mode matches, the binds of the current key mode run as usual. You do not use `setkeymode` for these key modes.
 
 Use `setkeymode` to switch modes, and `dfmsg get keymode` to query the current mode.
 
-```ini
-# Binds in 'common' apply in every mode
-key_mode=common
-bind=SUPER,r,reload_config
+```wren
+import "dragonfruit" for Keys
+// Binds in 'common' apply in every mode
+Keys.mode("common") {
+  Keys.bind("SUPER+r", "reload_config")
+}
 
-# Default mode bindings
-key_mode=default
-bind=ALT,Return,spawn,foot
-bind=SUPER,F,setkeymode,resize
+// Default mode bindings
+Keys.bind("ALT+Return", ["spawn", "foot"])
+Keys.bind("SUPER+F", ["setkeymode", "resize"])
 
-# 'resize' mode bindings
-key_mode=resize
-bind=NONE,Left,resizewin,-10,0
-bind=NONE,Right,resizewin,+10,0
-bind=NONE,Escape,setkeymode,default
+// 'resize' mode bindings
+Keys.mode("resize") {
+  Keys.bind("Left", ["resizewin", "-10,0"])
+  Keys.bind("Right", ["resizewin", "+10,0"])
+  Keys.bind("Escape", ["setkeymode", "default"])
+}
 ```
 
 ### Single Modifier Key Binding
 
-When binding a modifier key itself, use `NONE` for press and the modifier name for release:
+When binding a modifier key itself, give the key alone for press, and the modifier and the key with the `r` flag for release:
 
-```ini
-# Trigger on press of Super key
-bind=none,Super_L,spawn,rofi -show run
+```wren
+import "dragonfruit" for Keys
+// Trigger on press of Super key
+Keys.bind("Super_L", ["spawn", "rofi -show run"])
 
-# Trigger on release of Super key
-bindr=Super,Super_L,spawn,rofi -show run
+// Trigger on release of Super key
+Keys.bind("Super+Super_L", {"flags": "r"}, ["spawn", "rofi -show run"])
 ```
 
 ## Dispatchers List
@@ -229,32 +241,35 @@ It is formed by tag numbers `1`–`9`, optionally combined with `|`.
 
 Requires: `brightnessctl`
 
-```ini
-bind=NONE,XF86MonBrightnessUp,spawn,brightnessctl s +2%
-bind=SHIFT,XF86MonBrightnessUp,spawn,brightnessctl s 100%
-bind=NONE,XF86MonBrightnessDown,spawn,brightnessctl s 2%-
-bind=SHIFT,XF86MonBrightnessDown,spawn,brightnessctl s 1%
+```wren
+import "dragonfruit" for Keys
+Keys.bind("XF86MonBrightnessUp", ["spawn", "brightnessctl s +2\%"])
+Keys.bind("SHIFT+XF86MonBrightnessUp", ["spawn", "brightnessctl s 100\%"])
+Keys.bind("XF86MonBrightnessDown", ["spawn", "brightnessctl s 2\%-"])
+Keys.bind("SHIFT+XF86MonBrightnessDown", ["spawn", "brightnessctl s 1\%"])
 ```
 
 #### Volume
 
 Requires: `wpctl` (WirePlumber)
 
-```ini
-bind=NONE,XF86AudioRaiseVolume,spawn,wpctl set-volume @DEFAULT_SINK@ 5%+
-bind=NONE,XF86AudioLowerVolume,spawn,wpctl set-volume @DEFAULT_SINK@ 5%-
-bind=NONE,XF86AudioMute,spawn,wpctl set-mute @DEFAULT_SINK@ toggle
-bind=SHIFT,XF86AudioMute,spawn,wpctl set-mute @DEFAULT_SOURCE@ toggle
+```wren
+import "dragonfruit" for Keys
+Keys.bind("XF86AudioRaiseVolume", ["spawn", "wpctl set-volume @DEFAULT_SINK@ 5\%+"])
+Keys.bind("XF86AudioLowerVolume", ["spawn", "wpctl set-volume @DEFAULT_SINK@ 5\%-"])
+Keys.bind("XF86AudioMute", ["spawn", "wpctl set-mute @DEFAULT_SINK@ toggle"])
+Keys.bind("SHIFT+XF86AudioMute", ["spawn", "wpctl set-mute @DEFAULT_SOURCE@ toggle"])
 ```
 
 #### Playback
 
 Requires: `playerctl`
 
-```ini
-bind=NONE,XF86AudioNext,spawn,playerctl next
-bind=NONE,XF86AudioPrev,spawn,playerctl previous
-bind=NONE,XF86AudioPlay,spawn,playerctl play-pause
+```wren
+import "dragonfruit" for Keys
+Keys.bind("XF86AudioNext", ["spawn", "playerctl next"])
+Keys.bind("XF86AudioPrev", ["spawn", "playerctl previous"])
+Keys.bind("XF86AudioPlay", ["spawn", "playerctl play-pause"])
 ```
 
 ### Floating Window Movement

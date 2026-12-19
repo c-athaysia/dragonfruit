@@ -247,9 +247,10 @@ xdg-desktop-portal with `wlr` for screencast and screenshot.
 }
 ```
 
-The module writes `~/.config/dragonfruit/config.conf` and **checks it at build
-time** by running `dragonfruit -c ... -p` against the exact package you're
-installing. A typo in a key name fails the rebuild instead of silently doing
+The module writes the settings as `.conf` lines, converts them with the
+package's `dragonfruit-conf2wren` to `~/.config/dragonfruit/config.wren`, and
+**checks it at build time** by running `dragonfruit -c ... -p` against the
+exact package you're installing. A typo in a key name fails the rebuild instead of silently doing
 nothing at runtime, which is what this config format would otherwise do.
 
 **4. Start it on login**
@@ -413,19 +414,17 @@ the three background shaders in `/usr/share/dragonfruit/shaders`.
 ### Running from a build tree
 
 You don't have to install. `build/dragonfruit` runs as is, with one catch: a
-bare `canvas_shader=grain` resolves against the install directory baked into
-the binary, which doesn't exist until you install. Point it at the source tree
-instead:
+bare `Canvas.shader = "grain"` resolves against the install directory baked into
+the binary, which doesn't exist until you install. Point the config at the
+source tree instead, with `Canvas.shaderDir`:
 
 ```bash
-export DRAGONFRUIT_SHADER_DIR=$PWD/assets/shaders
-./build/dragonfruit -c "$PWD/assets/config.conf"
+cp assets/config.wren /tmp/config.wren
+echo "Canvas.shaderDir = \"$PWD/assets/shaders\"" >> /tmp/config.wren
+./build/dragonfruit -c /tmp/config.wren
 ```
 
-Give `-c` an absolute path. A path starting with `./` is resolved the same way
-a `source=./other.conf` line inside a config is, relative to the config file's
-own directory. So `-c ./assets/config.conf` looks for
-`./assets/assets/config.conf` and tells you the original path is missing.
+A relative `-c` path is relative to the directory you start Dragonfruit in.
 
 ---
 
@@ -433,38 +432,27 @@ own directory. So `-c ./assets/config.conf` looks for
 
 ### Your config
 
-Dragonfruit reads the first of these that exists:
-
-```
-~/.config/dragonfruit/config.conf
-~/.config/mango/config.conf          ← a stock Mango config, unchanged
-/etc/dragonfruit/config.conf
-/etc/mango/config.conf
-```
+Dragonfruit reads `~/.config/dragonfruit/config.wren`, else the shipped
+`/etc/dragonfruit/config.wren`. It is a Wren script, see
+[Wren config](configuration/wren.md). An old `config.conf` in
+`~/.config/dragonfruit` or `~/.config/mango` (a stock Mango config too) is
+converted to a `config.wren` on the first start.
 
 Start from the shipped one:
 
 ```bash
 mkdir -p ~/.config/dragonfruit
-cp /etc/dragonfruit/config.conf ~/.config/dragonfruit/config.conf
+cp /etc/dragonfruit/config.wren ~/.config/dragonfruit/config.wren
 ```
 
-**Check a config before you trust it.** Unknown keys are dropped silently and
-unknown binds fall through to the focused window, so a typo looks like a
-feature that doesn't work instead of an error:
+**Check a config before you trust it.** A typo can look like a feature that
+doesn't work instead of an error:
 
 ```bash
-dragonfruit -c ~/.config/dragonfruit/config.conf -p
+dragonfruit -c ~/.config/dragonfruit/config.wren -p
 ```
 
-It prints the offending line and its line number, and exits non-zero. Two
-things to know about that command:
-
-- **`-c` must come before `-p`.** Options act as they're parsed, so
-  `dragonfruit -p -c FILE` checks your *default* config, ignores `FILE`
-  entirely, and exits 0. That's a pass that means nothing.
-- **Give `-c` an absolute path**, for the reason under
-  [running from a build tree](#running-from-a-build-tree).
+It prints each error with its line number, and exits non-zero.
 
 ### Starting it
 
@@ -477,7 +465,8 @@ dragonfruit
 Or pick **Dragonfruit** from your display manager's session list. The
 `.desktop` entry gets installed for you.
 
-To start something with the session, use `exec_once=` in the config, or
+To start something with the session, use `Spawn.run` in `Dragonfruit.onStart`
+in the config, or
 `dragonfruit -s 'command'` for a one-off.
 
 ### Checking it came up right
@@ -527,7 +516,7 @@ the line. Run `dragonfruit -c FILE -p`, with an absolute `FILE` and `-c` before
 `dragonfruit -p -c FILE`. That checks the default config and never opens
 `FILE`. Put `-c` first.
 
-**`canvas_shader=grain` does nothing**: the shaders aren't where the binary
+**`Canvas.shader = "grain"` does nothing**: the shaders aren't where the binary
 expects them. Installed, they live in `$prefix/share/dragonfruit/shaders`. From
 a build tree, set `DRAGONFRUIT_SHADER_DIR`.
 

@@ -217,7 +217,7 @@ list of string
 
 
 
-Extra configuration lines to add to ` ~/.config/dragonfruit/config.conf `\.
+Extra configuration lines, in the \.conf syntax of the settings, added before the config is written as ` ~/.config/dragonfruit/config.wren `\.
 This is useful for advanced configurations that don’t fit the structured
 settings format, or for options that aren’t yet supported by the module\.
 

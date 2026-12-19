@@ -11,15 +11,16 @@ Any window can be sent to the "scratchpad" pile, which hides it. You can then cy
 
 **Keybindings:**
 
-```ini
-# Send current window to scratchpad
-bind=SUPER,i,minimized
+```wren
+import "dragonfruit" for Keys
+// Send current window to scratchpad
+Keys.bind("SUPER+i", "minimized")
 
-# Toggle (show/hide) the scratchpad
-bind=ALT,z,toggle_scratchpad
+// Toggle (show/hide) the scratchpad
+Keys.bind("ALT+z", "toggle_scratchpad")
 
-# Retrieve window from scratchpad (restore)
-bind=SUPER+SHIFT,i,restore_minimized
+// Retrieve window from scratchpad (restore)
+Keys.bind("SUPER+SHIFT+i", "restore_minimized")
 ```
 
 ---
@@ -38,26 +39,28 @@ You must identify the app using a unique `app_id` or `title` and mark it as a na
 
 Use `none` as a placeholder when you only want to match by one field.
 
-```ini
-# Match by app_id
-window_rule=is_named_scratchpad:1,width:1280,height:800,app_id:st-yazi
+```wren
+import "dragonfruit" for Dragonfruit
+// Match by app_id
+Dragonfruit.option("window_rule", "is_named_scratchpad:1,width:1280,height:800,app_id:st-yazi")
 
-# Match by title
-window_rule=is_named_scratchpad:1,width:1000,height:700,title:kitty-scratch
+// Match by title
+Dragonfruit.option("window_rule", "is_named_scratchpad:1,width:1000,height:700,title:kitty-scratch")
 ```
 
 **2. Bind the Toggle Key**
 
-Format: `bind=MOD,KEY,toggle_named_scratchpad,app_id,title,command`
+Format: `Keys.bind("MOD+KEY", ["toggle_named_scratchpad", "app_id,title,command"])`
 
 Use `none` for whichever field you are not matching on.
 
-```ini
-# Match by app_id: launch 'st' with class 'st-yazi' running 'yazi'
-bind=alt,h,toggle_named_scratchpad,st-yazi,none,st -c st-yazi -e yazi
+```wren
+import "dragonfruit" for Keys
+// Match by app_id: launch 'st' with class 'st-yazi' running 'yazi'
+Keys.bind("alt+h", ["toggle_named_scratchpad", "st-yazi,none,st -c st-yazi -e yazi"])
 
-# Match by title: launch 'kitty' with window title 'kitty-scratch'
-bind=alt,k,toggle_named_scratchpad,none,kitty-scratch,kitty -T kitty-scratch
+// Match by title: launch 'kitty' with window title 'kitty-scratch'
+Keys.bind("alt+k", ["toggle_named_scratchpad", "none,kitty-scratch,kitty -T kitty-scratch"])
 ```
 
 ---
@@ -74,13 +77,14 @@ whatever width or height the application requested (or the size it had before
 being sent to the scratchpad). Setting both to `0` leaves the scratchpad size
 entirely untouched.
 
-```ini
-scratchpad_width_ratio=0.8
-scratchpad_height_ratio=0.9
-scratchpad_color=0x516c93ff
+```wren
+import "dragonfruit" for Dragonfruit, Scratchpad
+Scratchpad.widthRatio = "0.8"
+Scratchpad.heightRatio = "0.9"
+Scratchpad.color = "0x516c93ff"
 
-# Uses the ratios above because no width or height is set
-window_rule=is_named_scratchpad:1,app_id:st-yazi
+// Uses the ratios above because no width or height is set
+Dragonfruit.option("window_rule", "is_named_scratchpad:1,app_id:st-yazi")
 ```
 
 ---
@@ -91,46 +95,49 @@ The special workspace (Tag 0) provides an overlay workspace of windows that can 
 
 ### Keybindings
 
-```ini
-# Toggle the special workspace overlay (Tag 0)
-bind=SUPER,s,toggle_special_tag
+```wren
+import "dragonfruit" for Keys
+// Toggle the special workspace overlay (Tag 0)
+Keys.bind("SUPER+s", "toggle_special_tag")
 
-# Move focused window to/from the special workspace
-bind=SUPER+SHIFT,s,tag_special_tag
+// Move focused window to/from the special workspace
+Keys.bind("SUPER+SHIFT+s", "tag_special_tag")
 
-# Silently send active window to the special workspace without switching
-bind=SUPER+CTRL,s,tag_special_silent
+// Silently send active window to the special workspace without switching
+Keys.bind("SUPER+CTRL+s", "tag_special_silent")
 ```
 
 ### Window Rules for Special Workspace
 
 You can automatically assign applications to launch directly on the special workspace using `tags:0`:
 
-```ini
-# Automatically open Spotify and Discord in the special workspace
-window_rule=tags:0,app_id:spotify
-window_rule=tags:0,app_id:discord
+```wren
+import "dragonfruit" for Dragonfruit
+// Automatically open Spotify and Discord in the special workspace
+Dragonfruit.option("window_rule", "tags:0,app_id:spotify")
+Dragonfruit.option("window_rule", "tags:0,app_id:discord")
 ```
 
 ### Configuration Options
 
 You can configure background dimming and custom layout gaps for the special workspace:
 
-```ini
-# Background dim level when special workspace is active (0.0 to 1.0, default 0.5)
-special_dim=0.5
+```wren
+import "dragonfruit" for Special
+// Background dim level when special workspace is active (0.0 to 1.0, default 0.5)
+Special.dim = "0.5"
 
-# Inner and outer gaps for windows on the special workspace
-special_gap_inner_horizontal=10
-special_gap_inner_vertical=10
-special_gap_outer_horizontal=20
-special_gap_outer_vertical=20
+// Inner and outer gaps for windows on the special workspace
+Special.gapInnerHorizontal = 10
+Special.gapInnerVertical = 10
+Special.gapOuterHorizontal = 20
+Special.gapOuterVertical = 20
 
-# Gather special tag windows from all monitors on the active monitor
-special_tag_cross_monitor=0
+// Gather special tag windows from all monitors on the active monitor
+Special.tagCrossMonitor = 0
 ```
 
-With `special_tag_cross_monitor=1`, opening the special workspace or moving a
+With `Special.tagCrossMonitor = 1`, opening the special workspace or moving a
 window into it also migrates special-tag windows from other monitors and copies
 their special-tag layout. Floating windows are rescaled and centered for the
 target monitor.

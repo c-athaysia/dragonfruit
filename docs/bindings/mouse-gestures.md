@@ -7,28 +7,33 @@ description: Configure mouse buttons, scrolling, gestures, and lid switches.
 
 Assign actions to mouse button presses with optional modifier keys.
 
-> **Info:** All of the bindings in this page (`mousebind`, `axisbind`, `gesturebind`, `switchbind`) support key modes via `key_mode=<name>`, using the exact same rules as `bind`. See [Keys: Key Modes](keys.md).
+> **Info:** All of the bindings in this page (`Mouse.bind`, `Axis.bind`, `Gesture.bind`, `Switch.bind`) work in key modes: put them in a `Keys.mode("<name>") { ... }` block, as for key binds. See [Keys: Key Modes](keys.md).
 
 ### Syntax
 
-```ini
-mousebind=MODIFIERS,BUTTON,COMMAND,PARAMETERS
+```wren
+import "dragonfruit" for Mouse
+Mouse.bind("MODIFIERS+BUTTON", "dispatcher")
+Mouse.bind("MODIFIERS+BUTTON", ["dispatcher", "arguments"])
+Mouse.bind("MODIFIERS+BUTTON", Mouse.canvas, "dispatcher")
 ```
 
-- **Modifiers**: `SUPER`, `CTRL`, `ALT`, `SHIFT`, `NONE`. Combine with `+` (e.g., `SUPER+CTRL`).
+- **Modifiers**: `SUPER`, `CTRL`, `ALT`, `SHIFT`. Combine with `+` (e.g., `SUPER+CTRL`). Leave them out for a plain click.
+- **Scope** (optional): `Mouse.canvas`, `Mouse.window` or `Mouse.desktop` limits the bind to where the pointer is. See [Wren config](../configuration/wren.md).
 - **Buttons**: Can be specified in one of the following ways:
   - **Standard Names**: `btn_left`, `btn_right`, `btn_middle`, `btn_side`, `btn_extra`, `btn_forward`, `btn_back`, `btn_task`
   - **Hardware Codes**: `code:NUMBER` (e.g., `code:272`, `code:273`, useful for binding non-standard or extra mouse buttons)
 
 ### Examples
 
-```ini
-# Window manipulation
-mousebind=SUPER,btn_left,moveresize,curmove
-mousebind=SUPER,btn_right,moveresize,curresize
-mousebind=SUPER+CTRL,btn_right,killclient
+```wren
+import "dragonfruit" for Mouse
+// Window manipulation
+Mouse.bind("SUPER+btn_left", ["moveresize", "curmove"])
+Mouse.bind("SUPER+btn_right", ["moveresize", "curresize"])
+Mouse.bind("SUPER+CTRL+btn_right", "killclient")
 
-mousebind=NONE,code:273,togglemaximizescreen,0
+Mouse.bind("code:273", ["togglemaximizescreen", "0"])
 ```
 
 ---
@@ -39,20 +44,22 @@ Map scroll wheel movements to actions for workspace and window navigation.
 
 ### Syntax
 
-```ini
-axisbind=MODIFIERS,DIRECTION,COMMAND,PARAMETERS
+```wren
+import "dragonfruit" for Axis
+Axis.bind("MODIFIERS+DIRECTION", ["dispatcher", "arguments"])
 ```
 
 - **Direction**: `UP`, `DOWN`, `LEFT`, `RIGHT`
 
-Matched wheel actions use `axis_bind_apply_timeout`. Lower values apply the
+Matched wheel actions use `Axis.bindApplyTimeout`. Lower values apply the
 binding more often; higher values apply it less often.
 
 ### Examples
 
-```ini
-axisbind=SUPER,UP,viewtoleft_have_client
-axisbind=SUPER,DOWN,viewtoright_have_client
+```wren
+import "dragonfruit" for Axis
+Axis.bind("SUPER+UP", "viewtoleft_have_client")
+Axis.bind("SUPER+DOWN", "viewtoright_have_client")
 ```
 
 ---
@@ -63,74 +70,78 @@ Enable trackpad swipe and pinch gestures for navigation and window management.
 
 ### Syntax
 
-```ini
-gesturebind=MODIFIERS,DIRECTION,FINGERS,COMMAND,PARAMETERS
+```wren
+import "dragonfruit" for Gesture
+Gesture.bind("MODIFIERS+DIRECTION", {"fingers": 3}, ["dispatcher", "arguments"])
 ```
 
 - **Direction**: `up`, `down`, `left`, `right`, `inward`, `outward`, or `alldir` for any
 - **Fingers**: `2`, `3` or `4` for swipes, `2` or more for pinches. A
-  two-finger swipe is the trackpad's scroll: it runs a `gesturebind` when one
+  two-finger swipe is the trackpad's scroll: it runs a `Gesture.bind` when one
   matches and scrolls the client otherwise
 
-> **Info:** Use `gesturebind` for all finger gestures. Do not use `axisbind`
+> **Info:** Use `Gesture.bind` for all finger gestures. Do not use `Axis.bind`
 > for trackpad gestures.
 
-> **Info:** Gestures require proper trackpad configuration. See [Input Devices](../configuration/input.md) for trackpad settings like `tap_to_click` and `trackpad_disable_while_typing`.
+> **Info:** Gestures require proper trackpad configuration. See [Input Devices](../configuration/input.md) for trackpad settings like `Trackpad.tapToClick` and `Trackpad.disableWhileTyping`.
 
 ### Pinch bindings
 
-```ini
-gesture_live=1
+```wren
+import "dragonfruit" for Gesture
+Gesture.live = 1
 
-# Pinch inward -> open workspace overview
-gesturebind=none,inward,2,enterworkspaceoverview,all
+// Pinch inward -> open workspace overview
+Gesture.bind("inward", {"fingers": 2}, ["enterworkspaceoverview", "all"])
 
-# Pinch outward -> close workspace overview
-gesturebind=none,outward,2,leaveworkspaceoverview
+// Pinch outward -> close workspace overview
+Gesture.bind("outward", {"fingers": 2}, "leaveworkspaceoverview")
 ```
 
 ### Drag previews for bound gestures
 
-`gesture_live=1` shows the transition while dragging for these gesturebind
-commands:
+`Gesture.live = 1` shows the transition while dragging for these gesture
+binds:
 
-```ini
-# right drag -> previous tag
-gesturebind=none,right,4,viewprev_have_client
-# left drag -> next tag
-gesturebind=none,left,4,viewnext_have_client
+```wren
+import "dragonfruit" for Gesture
+// right drag -> previous tag
+Gesture.bind("right", {"fingers": 4}, "viewprev_have_client")
+// left drag -> next tag
+Gesture.bind("left", {"fingers": 4}, "viewnext_have_client")
 
-# swipe up -> overview
-gesturebind=none,up,4,toggleoverview
-# swipe down -> close overview
-gesturebind=none,down,4,toggleoverview
+// swipe up -> overview
+Gesture.bind("up", {"fingers": 4}, "toggleoverview")
+// swipe down -> close overview
+Gesture.bind("down", {"fingers": 4}, "toggleoverview")
 
-# swipe up -> workspace overview, needs animations=1
-gesturebind=none,up,4,enterworkspaceoverview
-# swipe down -> close workspace overview
-gesturebind=none,down,4,leaveworkspaceoverview
+// swipe up -> workspace overview, needs Animation.enabled = 1
+Gesture.bind("up", {"fingers": 4}, "enterworkspaceoverview")
+// swipe down -> close workspace overview
+Gesture.bind("down", {"fingers": 4}, "leaveworkspaceoverview")
 ```
 
-Set `gesture_live=0` to disable previews and act only on release.
+Set `Gesture.live = 0` to disable previews and act only on release.
 
 ### Examples
 
-```ini
-# 2-finger: Window focus while holding the modifier
-gesturebind=SUPER,left,2,focusdir,left
-gesturebind=SUPER,right,2,focusdir,right
+```wren
+import "dragonfruit" for Gesture
+// 2-finger: Window focus while holding the modifier
+Gesture.bind("SUPER+left", {"fingers": 2}, ["focusdir", "left"])
+Gesture.bind("SUPER+right", {"fingers": 2}, ["focusdir", "right"])
 
-# 3-finger: Window focus
-gesturebind=none,left,3,focusdir,left
-gesturebind=none,right,3,focusdir,right
-gesturebind=none,up,3,focusdir,up
-gesturebind=none,down,3,focusdir,down
+// 3-finger: Window focus
+Gesture.bind("left", {"fingers": 3}, ["focusdir", "left"])
+Gesture.bind("right", {"fingers": 3}, ["focusdir", "right"])
+Gesture.bind("up", {"fingers": 3}, ["focusdir", "up"])
+Gesture.bind("down", {"fingers": 3}, ["focusdir", "down"])
 
-# 4-finger: Workspace navigation (right drag -> previous tag, left drag -> next)
-gesturebind=none,right,4,viewprev_have_client
-gesturebind=none,left,4,viewnext_have_client
-gesturebind=none,up,4,toggleoverview
-gesturebind=none,down,4,toggleoverview
+// 4-finger: Workspace navigation (right drag -> previous tag, left drag -> next)
+Gesture.bind("right", {"fingers": 4}, "viewprev_have_client")
+Gesture.bind("left", {"fingers": 4}, "viewnext_have_client")
+Gesture.bind("up", {"fingers": 4}, "toggleoverview")
+Gesture.bind("down", {"fingers": 4}, "toggleoverview")
 ```
 
 ---
@@ -142,11 +153,13 @@ and keypad slide.
 
 ### Syntax
 
-```ini
-switchbind=SWITCH_STATE,COMMAND[,PARAMETERS]
+```wren
+import "dragonfruit" for Switch
+Switch.bind("SWITCH_STATE", "dispatcher")
+Switch.bind("SWITCH_STATE", ["dispatcher", "arguments"])
 ```
 
-`PARAMETERS` is optional for commands that do not require an argument.
+Give the arguments only for a dispatcher that needs them.
 
 | Switch state | Meaning |
 | :--- | :--- |
@@ -173,9 +186,10 @@ Each binding matches both the switch type and its state. In particular, a
 
 ### Examples
 
-```ini
-switchbind=lid_on,spawn,swaylock -f -c 000000
-switchbind=lid_off,spawn,wlr-dpms on
-switchbind=tablet_on,spawn,on-screen-keyboard
-switchbind=tablet_off,spawn,killall on-screen-keyboard
+```wren
+import "dragonfruit" for Switch
+Switch.bind("lid_on", ["spawn", "swaylock -f -c 000000"])
+Switch.bind("lid_off", ["spawn", "wlr-dpms on"])
+Switch.bind("tablet_on", ["spawn", "on-screen-keyboard"])
+Switch.bind("tablet_off", ["spawn", "killall on-screen-keyboard"])
 ```

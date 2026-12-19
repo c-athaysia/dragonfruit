@@ -5,27 +5,29 @@ description: Frequently asked questions and troubleshooting.
 
 ### Why is my background blurry or why does blur look wrong?
 
-Blur applies to the transparent areas of windows. To disable it entirely, set `blur=0`.
+Blur applies to the transparent areas of windows. To disable it entirely, set `Blur.enabled = 0`.
 
-If you are experiencing **performance issues with blur**, make sure `blur_optimized=1` (the default). This caches the wallpaper as the blur background, which is much cheaper on the GPU:
+If you are experiencing **performance issues with blur**, make sure `Blur.optimized = 1` (the default). This caches the wallpaper as the blur background, which is much cheaper on the GPU:
 
-```ini
-blur_optimized=1
+```wren
+import "dragonfruit" for Blur
+Blur.optimized = 1
 ```
 
 ---
 
 ### Blur shows my wallpaper instead of the real background content
 
-This is expected behavior when `blur_optimized=1` (the default). The optimizer caches the wallpaper to reduce GPU load — windows will blur against the wallpaper rather than the actual content stacked beneath them.
+This is expected behavior when `Blur.optimized = 1` (the default). The optimizer caches the wallpaper to reduce GPU load — windows will blur against the wallpaper rather than the actual content stacked beneath them.
 
 If you want blur to composite against the true background (i.e., show whatever is actually behind the window), set:
 
-```ini
-blur_optimized=0
+```wren
+import "dragonfruit" for Blur
+Blur.optimized = 0
 ```
 
-> **Warning:** Disabling `blur_optimized` significantly increases GPU consumption and may cause rendering lag, especially on lower-end hardware.
+> **Warning:** Disabling `Blur.optimized` significantly increases GPU consumption and may cause rendering lag, especially on lower-end hardware.
 
 ---
 
@@ -33,8 +35,9 @@ blur_optimized=0
 
 Try enabling **SyncObj** timeline support.
 
-```ini
-sync_obj_enable=1
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.syncObjEnable = 1
 ```
 
 ---
@@ -45,14 +48,16 @@ You can enable **Tearing** (similar to VSync off).
 
 First, enable it globally:
 
-```ini
-allow_tearing=1
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.allowTearing = 1
 ```
 
 Then force it for your specific game:
 
-```ini
-window_rule=force_tearing:1,title:Counter-Strike 2
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("window_rule", "force_tearing:1,title:Counter-Strike 2")
 ```
 
 > **Warning:** Some graphics cards require setting `env=WLR_DRM_NO_ATOMIC,1` in config before Dragonfruit starts for tearing to work. 
@@ -66,8 +71,9 @@ Some X11 games (typically Proton/Wine titles, e.g. Satisfactory) capture the mou
 
 Add a window rule to force the cursor to stay inside the game window while it is focused:
 
-```ini
-window_rule=confine_pointer:1,app_id:steam_app_526870
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("window_rule", "confine_pointer:1,app_id:steam_app_526870")
 ```
 
 Use `app_id:` or `title:` to match your game — see [Window Rules](window-management/rules.md) for the available matching options.
@@ -80,17 +86,19 @@ Use `app_id:` or `title:` to match your game — see [Window Rules](window-manag
 
 Some games (Proton/Wine titles) open a short-lived helper window (a splash/loading window showing the app id) before the real game window. A rule like
 
-```ini
-window_rule=confine_pointer:1,is_fullscreen:1,app_id:steam_app_526870
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("window_rule", "confine_pointer:1,is_fullscreen:1,app_id:steam_app_526870")
 ```
 
 matches **every** window of that app, including that helper window, so Dragonfruit forces it to fullscreen as well. The helper window then gets `_NET_WM_STATE_FULLSCREEN` and a resize to the whole monitor, and when the real game window maps mango's "a new tiled window kicks the fullscreen window out of fullscreen" logic un-fullscreens and re-tiles it again. Wine ties its mouse capture and cursor visibility to those window states, so after this churn the game ends up with a broken capture state: the cursor is not hidden, the pointer lock is created and dropped repeatedly, and the game's own cursor and the compositor cursor disagree (e.g. the menu cursor is not where the game thinks it is).
 
 Restrict `is_fullscreen` to the real game window with `title:` (the helper window has no title):
 
-```ini
-window_rule=confine_pointer:1,app_id:steam_app_526870
-window_rule=is_fullscreen:1,app_id:steam_app_526870,title:Satisfactory
+```wren
+import "dragonfruit" for Dragonfruit
+Dragonfruit.option("window_rule", "confine_pointer:1,app_id:steam_app_526870")
+Dragonfruit.option("window_rule", "is_fullscreen:1,app_id:steam_app_526870,title:Satisfactory")
 ```
 
 Rules match on `app_id` **and** `title` when both are given, so only the main window is made fullscreen.
@@ -101,28 +109,31 @@ Rules match on `app_id` **and** `title` when both are given, so only the main wi
 
 The standard `spawn` command does not support shell pipes directly. You must use `spawn_shell` instead.
 
-```ini
-bind=SUPER,P,spawn_shell,echo "hello" | rofi -dmenu
+```wren
+import "dragonfruit" for Keys
+Keys.bind("SUPER+P", ["spawn_shell", "echo \"hello\" | rofi -dmenu"])
 ```
 
 ---
 
 ### Certain key combinations do not work on my keyboard layout.
 
-`bind` automatically converts keysym to keycode, which is compatible with most layouts but can sometimes be imprecise. If a key combination is not triggering, use the **keycode** directly instead of the key name.
+`Keys.bind` automatically converts keysym to keycode, which is compatible with most layouts but can sometimes be imprecise. If a key combination is not triggering, use the **keycode** directly instead of the key name.
 
 Run `wev` and press the key to find its keycode, then use it in your bind:
 
-```ini
-# Instead of:
-bind=ALT,q,killclient
+```wren
+import "dragonfruit" for Keys
+// Instead of:
+Keys.bind("ALT+q", "killclient")
 
-# Use the keycode (e.g., code:24 = q on most layouts):
-bind=ALT,code:24,killclient
+// Use the keycode (e.g., code:24 = q on most layouts):
+Keys.bind("ALT+code:24", "killclient")
 ```
 
 You can also use `binds` (the `s` flag) to match by keysym instead of keycode:
 
-```ini
-binds=ALT,q,killclient
+```wren
+import "dragonfruit" for Keys
+Keys.bind("ALT+q", {"flags": "s"}, "killclient")
 ```

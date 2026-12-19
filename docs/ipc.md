@@ -215,7 +215,7 @@ zooms during the drag.
 {"event":"clear"}
 ```
 
-* `begin` has the press point. `mode` is `canvas_select_mode`, `intersect` or `contain`.
+* `begin` has the press point. `mode` is `Canvas.selectMode`, `intersect` or `contain`.
 * `motion` is sent when the rect changes, not for every pointer event.
 * `end` has the final rect. `click` is true when the pointer did not move (a
   press and release), which also clears the selection, so a `clear` follows.
