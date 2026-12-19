@@ -2124,10 +2124,14 @@ void canvas_pan_motion(double cx, double cy) {
 // canvas_cascade() want layout_anim_until
 // window physics
 // a move drag of a canvas window released while the pointer still moves
-// flings it on: it keeps the speed of its last drag motion times
-// canvas_window_fling and slows by canvas_window_friction, as the camera
-// does, then snaps where it stops as a release would. Speeds are in canvas
-// units, so a pan or zoom during the coast does not bend it
+// flings it on with canvas_window_fling times the speed of its last drag
+// motion. A free coast slowed by canvas_window_friction would stop speed /
+// friction further on; that spot is snapped at the release, as a drop there
+// would be, and the window eases toward the snapped spot from the start
+// (speed proportional to the distance left, so the same exponential slow down
+// as the camera). Snapping only after the window had stopped made it jump at
+// the end. Positions are in canvas units, so a pan or zoom during the coast
+// does not bend it
 static struct {
 	uint32_t id; // the window of the last drag sample
 	double x, y; // its canvas position then
@@ -2135,8 +2139,8 @@ static struct {
 	int64_t ms;
 } wdrag;
 static struct {
-	uint32_t id; // the coasting window, 0 for none
-	double vx, vy;
+	uint32_t id;	// the coasting window, 0 for none
+	double tx, ty;	// where it comes to rest, snapped
 	int64_t last_ms;
 } wfling;
 
@@ -2169,12 +2173,16 @@ bool canvas_window_fling_begin(Client *c) {
 	double vx = wdrag.vx * config.canvas_window_fling;
 	double vy = wdrag.vy * config.canvas_window_fling;
 	double z = c->mon->zoom > 0.0 ? c->mon->zoom : 1.0;
-	// the rest speed is screen pixels, as for the camera
+	// a release slower than the rest speed (screen pixels) does not fling
 	if (hypot(vx, vy) * z < config.canvas_window_rest_speed)
 		return false;
+	// the free coast would end speed / friction further on; snap that spot
+	double f = config.canvas_window_friction;
+	double tx = c->canvas_geom.x + vx / f, ty = c->canvas_geom.y + vy / f;
+	canvas_snap_point(c, c->mon, &tx, &ty);
 	wfling.id = c->id;
-	wfling.vx = vx;
-	wfling.vy = vy;
+	wfling.tx = tx;
+	wfling.ty = ty;
 	wfling.last_ms = now;
 	wlr_output_schedule_frame(c->mon->wlr_output);
 	return true;
@@ -2212,33 +2220,32 @@ static bool canvas_window_fling_tick(Monitor *m, int64_t now) {
 	}
 	if (dt > CAM_MAX_DT)
 		dt = 1.0 / 60.0;
-	double dx = wfling.vx * dt, dy = wfling.vy * dt;
-	double decay = exp(-config.canvas_window_friction * dt);
-	wfling.vx *= decay;
-	wfling.vy *= decay;
+	// close the distance left by the share friction takes this frame
+	double k = 1.0 - exp(-config.canvas_window_friction * dt);
+	double rx = wfling.tx - c->canvas_geom.x, ry = wfling.ty - c->canvas_geom.y;
+	double dx = rx * k, dy = ry * k;
 	double z = m->zoom > 0.0 ? m->zoom : 1.0;
-	bool rest = hypot(wfling.vx, wfling.vy) * z < config.canvas_window_rest_speed;
-
+	// under half a screen pixel left: on the spot
+	bool rest = hypot(rx - dx, ry - dy) * z < 0.5;
+	if (rest)
+		dx = rx, dy = ry;
 	c->canvas_geom.x += dx;
 	c->canvas_geom.y += dy;
 	c->float_geom =
 		canvas_rect_to_layout(m, c->canvas_geom.x, c->canvas_geom.y,
 							  c->canvas_geom.width, c->canvas_geom.height);
-	if (!rest) {
-		resize(c, c->float_geom, (ResizeOpts){.interact = 1});
-		canvas_group_follow(c, dx, dy, false);
-		wlr_output_schedule_frame(m->wlr_output);
-		return true;
+	resize(c, c->float_geom, (ResizeOpts){.interact = !rest});
+	canvas_group_follow(c, dx, dy, false);
+	if (rest) {
+		wfling.id = 0;
+		// it is on its snapped spot already: keep the exact canvas position,
+		// not one rounded from the pixel box
+		c->canvas_geom.x = wfling.tx;
+		c->canvas_geom.y = wfling.ty;
+		return false;
 	}
-	// at rest: the release snap, as pointer_end_grab_client() does it
-	wfling.id = 0;
-	double gx0 = c->canvas_geom.x - dx, gy0 = c->canvas_geom.y - dy;
-	canvas_commit_box(c, c->float_geom);
-	canvas_snap_layout(c, &c->float_geom);
-	resize(c, c->float_geom, (ResizeOpts){.interact = 0});
-	canvas_group_follow(c, c->canvas_geom.x - gx0, c->canvas_geom.y - gy0,
-						true);
-	return false;
+	wlr_output_schedule_frame(m->wlr_output);
+	return true;
 }
 
 bool canvas_camera_tick(Monitor *m) {
