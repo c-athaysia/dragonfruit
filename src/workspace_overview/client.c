@@ -47,7 +47,7 @@ bool wsov_cell_contains_live_client(const struct wsov_cell *cell,
 }
 
 struct wsov_cell *wsov_live_owner_for_client(Client *client) {
-	if (wsov.moved && wsov.has_drag_client && client == wsov.drag_client) {
+	if (wsov_drag_carries(client)) {
 		struct wsov_cell *source = wsov_cell_for_tag(wsov.source_tag);
 		if (source && wsov_cell_contains_live_client(source, client))
 			return source;
@@ -390,7 +390,7 @@ bool wsov_sync_live_client_layers(struct wsov_cell *cell) {
 			continue;
 
 		struct wlr_scene_tree *target = cell->live_layer_trees[item->layer];
-		if (wsov.moved && item->client == wsov.drag_client &&
+		if (wsov_drag_carries(item->client) &&
 			live->tree->node.parent == wsov.drag_tree)
 			continue;
 		if (live->tree->node.parent != target) {
@@ -426,8 +426,8 @@ bool wsov_cell_live_projection_matches(const struct wsov_cell *cell) {
 			 * so this only falls back to a full rebuild if reconciliation could
 			 * not preserve the projected tree.
 			 */
-			bool dragging = wsov.moved && item->client == wsov.drag_client &&
-							live && live->tree &&
+			bool dragging = wsov_drag_carries(item->client) && live &&
+							live->tree &&
 							live->tree->node.parent == wsov.drag_tree;
 			if (!live || !live->tree ||
 				(!dragging && live->tree->node.parent !=
@@ -1025,7 +1025,8 @@ void wsov_layout_live_projection_impl(void) {
 
 		for (int i = 0; i < cell->live_surface_count; i++) {
 			struct wsov_live_surface *entry = cell->live_surfaces[i];
-			if (wsov.moved && entry->client == wsov.drag_client)
+			if (wsov.moved && (entry->client == wsov.drag_client ||
+								wsov_drag_carries(entry->client)))
 				continue;
 			struct wsov_item *item =
 				wsov_cell_item_for_client(cell, entry->client);
@@ -1079,26 +1080,16 @@ void wsov_layout_live_projection_impl(void) {
 	wsov_layout_drag_live_projection();
 }
 
-void wsov_layout_drag_live_projection(void) {
-	if (!wsov.moved || !wsov.has_drag_client || !wsov.drag_client ||
-		!wsov.drag_tree || !wsov.mon)
-		return;
-
-	struct wsov_cell *cell = wsov_cell_for_tag(wsov.source_tag);
-	struct wsov_item *item =
-		cell ? wsov_cell_item_for_client(cell, wsov.drag_client) : NULL;
-	struct wsov_live_client *live =
-		cell ? wsov_cell_live_client_for(cell, wsov.drag_client) : NULL;
+/* One lifted window at window_box: its live surfaces clipped to the box less
+ * its border, as the preview draws it. */
+static void wsov_layout_drag_one(struct wsov_cell *cell, Client *client,
+								 struct wlr_box window_box,
+								 const struct wlr_box *monitor_clip) {
+	struct wsov_item *item = wsov_cell_item_for_client(cell, client);
+	struct wsov_live_client *live = wsov_cell_live_client_for(cell, client);
 	if (!item || !live || !live->tree ||
 		live->tree->node.parent != wsov.drag_tree)
 		return;
-
-	struct wlr_box window_box = {
-		.x = wsov.drag_preview_x,
-		.y = wsov.drag_preview_y,
-		.width = MANGO_MAX(1, wsov.drag_width),
-		.height = MANGO_MAX(1, wsov.drag_height),
-	};
 	double border_scale_x =
 		(double)window_box.width / MANGO_MAX(1, item->box.width);
 	double border_scale_y =
@@ -1115,18 +1106,51 @@ void wsov_layout_drag_live_projection(void) {
 		.width = MANGO_MAX(1, window_box.width - 2 * border_x),
 		.height = MANGO_MAX(1, window_box.height - 2 * border_y),
 	};
+	for (int i = 0; i < cell->live_surface_count; i++) {
+		struct wsov_live_surface *entry = cell->live_surfaces[i];
+		if (entry->client == client)
+			wsov_layout_live_surface(entry, item, &window_box, &content_clip,
+									 monitor_clip, true);
+	}
+}
+
+void wsov_layout_drag_live_projection(void) {
+	if (!wsov.moved || !wsov.has_drag_client || !wsov.drag_client ||
+		!wsov.drag_tree || !wsov.mon)
+		return;
+
+	struct wsov_cell *cell = wsov_cell_for_tag(wsov.source_tag);
+	if (!cell)
+		return;
+	Client *c = wsov.drag_client;
+	struct wlr_box window_box = {
+		.x = wsov.drag_preview_x,
+		.y = wsov.drag_preview_y,
+		.width = MANGO_MAX(1, wsov.drag_width),
+		.height = MANGO_MAX(1, wsov.drag_height),
+	};
 	struct wlr_box monitor_clip = wsov_monitor_clip();
 	if (wsov.drag_tree->node.parent != wsov.root) {
 		monitor_clip = server.scene_geometry;
 		wlr_scene_node_raise_to_top(&wsov.drag_tree->node);
 	}
+	wsov_layout_drag_one(cell, c, window_box, &monitor_clip);
 
-	for (int i = 0; i < cell->live_surface_count; i++) {
-		struct wsov_live_surface *entry = cell->live_surfaces[i];
-		if (entry->client != wsov.drag_client)
-			continue;
-		wsov_layout_live_surface(entry, item, &window_box, &content_clip,
-								 &monitor_clip, true);
+	// the rest of the selection keeps its canvas offset from c, at the scale
+	// c is drawn at, so it lines up with the snap preview boxes
+	double sx = window_box.width / MANGO_MAX(1.0, c->canvas_geom.width);
+	double sy = window_box.height / MANGO_MAX(1.0, c->canvas_geom.height);
+	for (int i = 0; i < wsov.drag_carried_count; i++) {
+		Client *o = wsov.drag_carried[i];
+		struct wlr_box b = {
+			.x = window_box.x +
+				 (int)lround((o->canvas_geom.x - c->canvas_geom.x) * sx),
+			.y = window_box.y +
+				 (int)lround((o->canvas_geom.y - c->canvas_geom.y) * sy),
+			.width = MANGO_MAX(1, (int)lround(o->canvas_geom.width * sx)),
+			.height = MANGO_MAX(1, (int)lround(o->canvas_geom.height * sy)),
+		};
+		wsov_layout_drag_one(cell, o, b, &monitor_clip);
 	}
 	if (wsov.drag_group_bar) {
 		wlr_scene_node_set_position(

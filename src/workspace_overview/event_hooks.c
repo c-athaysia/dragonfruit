@@ -262,7 +262,7 @@ void workspace_overview_client_removed(Client *c) {
 	struct wsov_state *previous = wsov_enter_state(c->mon);
 	if (c == wsov.close_client)
 		wsov.close_client = NULL;
-	if (c == wsov.drag_client)
+	if (c == wsov.drag_client || wsov_drag_carries(c))
 		wsov_cancel_drag();
 	c->wsov_hidden = false;
 	if (wsov.closing) {

@@ -208,7 +208,9 @@ even on top of a window.
 
 When a selected window changes tag, by `tag`, `tagsilent`, a drag in the
 workspace overview or a tag switch during a drag, the other selected windows of
-its tag go with it and keep their places relative to it.
+its tag go with it and keep their places relative to it. In the workspace
+overview they also lift and follow the pointer with the dragged window, and
+each one shows its snap preview, as on the canvas.
 
 ## Where a bind works
 
