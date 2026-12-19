@@ -2299,9 +2299,15 @@ void resize(Client *c, struct wlr_box geo, ResizeOpts opts) {
 	// still belongs to the old tag: leaving a 100% tag for a zoomed one made
 	// canvas_zoomed() false here and the new tag's zoomed frames were sent to
 	// their clients as the size to draw at
-	bool canvas_size = canvas_active(c->mon) &&
-					   (canvas_zoomed(c->mon) ||
-						c->mon->canvas_cam_tag != c->mon->pertag->curtag);
+	// a window not on the shown tag, animating out or hidden, still has the
+	// frame of the camera it left: with follow focus a fast trip to a zoomed
+	// tag and back laid it out at zoom 1 and sent that zoomed frame to the app
+	// as its size, so it shrank
+	bool canvas_size =
+		canvas_active(c->mon) &&
+		(canvas_zoomed(c->mon) ||
+		 c->mon->canvas_cam_tag != c->mon->pertag->curtag ||
+		 (!VISIBLEON(c, c->mon) && c->canvas_placed && canvas_on_plane(c)));
 	if (canvas_size && !c->isfullscreen && !c->ismaximizescreen) {
 		// configure at canvas size not zoomed size so zoom never relayouts
 		// the app explicit resize still gets through skipping it when
