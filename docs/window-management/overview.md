@@ -35,6 +35,10 @@ still work, so a converted Mango configuration needs no change:
 | `togglejump` | Same as `canvas_jump`. |
 | `overcircle` | Open the canvas overview. When it is open, focus the next (`next`, `current_next`) or previous (`prev`, `current_prev`) window. |
 
+Mango's settings for its grid overview also still parse and do nothing here:
+`overview_gap_inner`, `overview_gap_outer`, `animation_duration_overview` and
+`animation_curve_overview`.
+
 The default configuration has four-finger swipe gestures for the overview:
 
 ```wren
@@ -204,6 +208,24 @@ or a gesture started the press, the next button release ends it.
 These binds do the same as the built-in input. The built-in buttons also
 accept modifiers, but a `Mouse.bind` needs the exact modifiers. In the scrolling
 layout, the built-in wheel scrolls the strip smoothly.
+
+Your canvas binds do not run in the workspace overview, and its built-in right
+click closes the window under the pointer. To use the overview like the
+canvas, give it the same buttons. With these binds, `SUPER` and a right drag
+move windows, and a right drag draws the select box:
+
+```wren
+import "dragonfruit" for Keys, Mouse
+Keys.mode("workspace_overview") {
+  Mouse.bind("btn_left", "workspace_overview_drag")
+  Mouse.bind("SUPER+btn_right", "workspace_overview_drag")
+  Mouse.bind("btn_right", "canvas_select")
+}
+```
+
+A drag of a selected window carries the whole selection: the other selected
+windows lift and follow the pointer, each shows its snap preview, and all of
+them move to the workspace where you let go.
 
 ```wren
 import "dragonfruit" for Keys, Mouse

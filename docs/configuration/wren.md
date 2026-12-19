@@ -222,6 +222,8 @@ Each entry in `Border.layers` is one border, innermost first. A layer uses the s
 
 A layer that leaves out a role keeps the value of the layer before it. The first layer must set each role that a later layer uses.
 
+A color is a `Color` or a string such as `"0xc6a0f6ff"`. `Color.hex("c6a0f6")` reads 6 or 8 hex digits, with or without `#` or `0x`. `Color.rgba(198, 160, 246, 0.5)` takes whole channels from 0 to 255 and an alpha from 0 to 1. `color.alpha(0.5)` gives the same color with another alpha, and `r`, `g`, `b` and `a` read the channels.
+
 ```wren
 import "dragonfruit" for Border, Color
 
