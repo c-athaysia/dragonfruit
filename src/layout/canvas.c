@@ -3328,8 +3328,7 @@ uint32_t canvas_border_width(Monitor *m) {
 	if (!m || !canvas_active(m) || m->zoom >= 1.0 || m->zoom <= 0.0 ||
 		config.borderpx == 0)
 		return config.borderpx;
-	long b = lround((double)config.borderpx * m->zoom);
-	return b < 1 ? 1 : (uint32_t)b;
+	return border_frame_width(m->zoom);
 }
 
 // border width for one client. a floating window isnt on the plane, the
