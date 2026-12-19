@@ -372,10 +372,11 @@ class Settings {
     Df.option("canvas_bind_on", "everywhere")
   }
 
-  // a button name as a mousebind takes it: left, BTN_LEFT -> btn_left
+  // a button name as a mousebind takes it: left, BTN_LEFT -> btn_left; a
+  // button code (code:273) as it is
   button_(name) {
     var key = Df.lower_(name)
-    return key.startsWith("btn_") ? key : "btn_" + key
+    return key.startsWith("btn_") || key.startsWith("code:") ? key : "btn_" + key
   }
 
   // Mouse.chord("left+right", ["canvas_dragspawn", "foot"]): hold the first
