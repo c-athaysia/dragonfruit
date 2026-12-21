@@ -351,4 +351,4 @@ Dragonfruit.onStart {
 
 A Wren config used about 0.3 MiB more memory than a `.conf` with the same settings, when both formats were read. This is a measurement on one config. A function block costs more memory than a dispatcher name, so write `Keys.bind("SUPER+q", "killclient")` instead of a block that only calls the same dispatcher.
 
-Wren is built into Dragonfruit from the source in `subprojects/packagecache`, so the build needs no network. The meson option `-Dwren` sets the feature. `-Dwren=enabled` fails the build if Wren cannot be built. `-Dwren=disabled` leaves Wren out, and then a `.wren` config stops with the error `built without Wren`.
+Wren is built into Dragonfruit from the source in `subprojects/packagecache`, so the build needs no network. It is always built: `config.wren` is the only config.

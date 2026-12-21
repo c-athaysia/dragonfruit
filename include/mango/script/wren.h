@@ -17,7 +17,6 @@ static inline bool script_is_wren_path(const char *path) {
 	return dot && strcasecmp(dot, ".wren") == 0;
 }
 
-#ifdef DRAGONFRUIT_WREN
 
 // Runs the script at [path] into [config], in a new VM. The VM becomes the
 // live one at script_commit(). Returns false on any error.
@@ -57,43 +56,6 @@ void script_tag_event(Monitor *m);
 ConfigMonitorRule *script_monitor_rule(Monitor *m);
 void script_monitor_rule_free(ConfigMonitorRule *rule);
 
-#else
 
-static inline bool script_parse_file(Config *config, const char *path) {
-	(void)config;
-	mango_error(false, WLR_ERROR,
-				"%s: this Dragonfruit is built without Wren (-Dwren)\n", path);
-	return false;
-}
-static inline bool script_precheck(const char *path) {
-	(void)path;
-	return true;
-}
-static inline void script_commit(void) {}
-static inline bool script_live(void) { return false; }
-static inline void script_run_event(const char *event) { (void)event; }
-static inline int32_t script_bind_call(const Arg *arg) {
-	(void)arg;
-	return 0;
-}
-static inline ConfigWinRule *script_window_rule(Client *c) {
-	(void)c;
-	return NULL;
-}
-static inline void script_window_rule_free(ConfigWinRule *rule) { (void)rule; }
-static inline void script_window_event(const char *event, Client *c) {
-	(void)event;
-	(void)c;
-}
-static inline void script_tag_event(Monitor *m) { (void)m; }
-static inline ConfigMonitorRule *script_monitor_rule(Monitor *m) {
-	(void)m;
-	return NULL;
-}
-static inline void script_monitor_rule_free(ConfigMonitorRule *rule) {
-	(void)rule;
-}
-
-#endif
 
 #endif

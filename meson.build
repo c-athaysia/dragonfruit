@@ -44,15 +44,13 @@ pangocairo_dep = dependency('pangocairo')
 gles2_dep = dependency('glesv2')
 egl_dep = dependency('egl')
 gbm_dep = dependency('gbm')
-# always the subproject: its patch adds the run-time limit (wrenSetBudget)
-# that a system wren does not have. the source is in subprojects/packagecache,
-# so a build needs no network
-wren_dep = dependency('', required : false)
-wren_proj = subproject('wren', required : get_option('wren'),
+# config.wren is the only config, so wren is always built. always the
+# subproject: its patch adds the run-time limit (wrenSetBudget) that a system
+# wren does not have. the source is in subprojects/packagecache, so a build
+# needs no network
+wren_proj = subproject('wren',
   default_options : ['default_library=static', 'warning_level=0'])
-if wren_proj.found()
-  wren_dep = wren_proj.get_variable('wren_dep')
-endif
+wren_dep = wren_proj.get_variable('wren_dep')
 
 # stock background shaders - installed so canvas_shader=dots works without a path
 # $DRAGONFRUIT_SHADER_DIR overrides for a build tree
@@ -108,10 +106,6 @@ if libscenefx_dep.found()
   c_args += '-DMANGO_SCENEFX'
 endif
 
-if wren_dep.found()
-  c_args += '-DDRAGONFRUIT_WREN'
-endif
-
 if get_option('canvas_desktop')
   c_args += '-DDRAGONFRUIT_CANVAS_DESKTOP'
 endif
@@ -142,12 +136,10 @@ find = find_program('find')
 dragonfruit_sources = files(run_command(find, 'src', '-name', '*.c', check: true).stdout().split())
 
 # config.wren's "dragonfruit" module, carried in the binary
-if wren_dep.found()
-  dragonfruit_sources += custom_target('wren-prelude',
-    input : 'src/script/dragonfruit.wren',
-    output : 'wren_prelude.c',
-    command : [find_program('python3'), files('src/script/embed.py'), '@INPUT@', '@OUTPUT@'])
-endif
+dragonfruit_sources += custom_target('wren-prelude',
+  input : 'src/script/dragonfruit.wren',
+  output : 'wren_prelude.c',
+  command : [find_program('python3'), files('src/script/embed.py'), '@INPUT@', '@OUTPUT@'])
 
 dragonfruit_inc = include_directories('.', 'include')
 

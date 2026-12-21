@@ -4,8 +4,6 @@
 // of class Df below.
 #include "mango/script/wren.h"
 
-#ifdef DRAGONFRUIT_WREN
-
 #include <ctype.h>
 #include <libgen.h>
 #include <limits.h>
@@ -1178,5 +1176,3 @@ void script_monitor_rule_free(ConfigMonitorRule *rule) {
 	free_monitor_rule(rule);
 	free(rule);
 }
-
-#endif
