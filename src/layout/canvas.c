@@ -1938,57 +1938,65 @@ static int64_t pan_anchor_ms;
 // server.binding_press_keycode and canvas_pan_key_released() clears it tracking
 // a set is what makes diagonals work
 #define CANVAS_MAX_HELD 4
-static struct {
+struct pan_hold {
 	uint32_t keycode;
 	double nx, ny;
 	double speed; // multiple of base pan speed and 1.0 is normal
 	bool active;
-} pan_held[CANVAS_MAX_HELD];
+};
+static struct pan_hold pan_held[CANVAS_MAX_HELD];
+// the same for canvas_pan_window, which pushes a window instead of the camera
+static struct pan_hold win_held[CANVAS_MAX_HELD];
 
 // true when this starts a new hold and false when it just refreshes one already
 // down caller must not restart the camera clock on a key repeat
-static bool pan_held_add(uint32_t keycode, double nx, double ny, double speed) {
+static bool pan_held_add(struct pan_hold *set, uint32_t keycode, double nx,
+						 double ny, double speed) {
 	int free_slot = -1;
 	for (int i = 0; i < CANVAS_MAX_HELD; i++) {
-		if (pan_held[i].active && pan_held[i].keycode == keycode) {
-			pan_held[i].nx =
+		if (set[i].active && set[i].keycode == keycode) {
+			set[i].nx =
 				nx; // key repeat refreshes it so adding twice is fine
-			pan_held[i].ny = ny;
-			pan_held[i].speed = speed;
+			set[i].ny = ny;
+			set[i].speed = speed;
 			return false;
 		}
-		if (!pan_held[i].active && free_slot < 0)
+		if (!set[i].active && free_slot < 0)
 			free_slot = i;
 	}
 	if (free_slot < 0)
 		return false;
-	pan_held[free_slot] = (typeof(pan_held[0])){
+	set[free_slot] = (struct pan_hold){
 		.keycode = keycode, .nx = nx, .ny = ny, .speed = speed, .active = true};
 	return true;
 }
 
 void canvas_pan_key_released(uint32_t keycode) {
-	for (int i = 0; i < CANVAS_MAX_HELD; i++)
+	for (int i = 0; i < CANVAS_MAX_HELD; i++) {
 		if (pan_held[i].active && pan_held[i].keycode == keycode)
 			pan_held[i].active = false;
+		if (win_held[i].active && win_held[i].keycode == keycode)
+			win_held[i].active = false;
+	}
 }
 
 // adds up the held directions into one force and gives the speed to use along
 // it direction is normalised so diagonals arent faster speed is the biggest of
 // the held keys own magnitudes fast key plus normal key gives a fast diagonal
 // and not some average nobody wanted
-static bool pan_held_force(double *fx, double *fy, double *speed) {
+static bool pan_held_force_in(const struct pan_hold *set, double *fx,
+							  double *fy, double *speed) {
 	*fx = 0.0;
 	*fy = 0.0;
 	*speed = 0.0;
 	bool any = false;
 	for (int i = 0; i < CANVAS_MAX_HELD; i++) {
-		if (!pan_held[i].active)
+		if (!set[i].active)
 			continue;
-		*fx += pan_held[i].nx;
-		*fy += pan_held[i].ny;
-		if (pan_held[i].speed > *speed)
-			*speed = pan_held[i].speed;
+		*fx += set[i].nx;
+		*fy += set[i].ny;
+		if (set[i].speed > *speed)
+			*speed = set[i].speed;
 		any = true;
 	}
 	if (!any)
@@ -2001,6 +2009,10 @@ static bool pan_held_force(double *fx, double *fy, double *speed) {
 	if (*speed <= 0.0)
 		*speed = 1.0;
 	return true;
+}
+
+static bool pan_held_force(double *fx, double *fy, double *speed) {
+	return pan_held_force_in(pan_held, fx, fy, speed);
 }
 
 // re-entry guard
@@ -2147,6 +2159,17 @@ static struct {
 	bool follow;	// the camera moves with it (canvas_move_window,...,follow)
 } wfling;
 
+// window pan: canvas_pan_window pushes a window the way canvas_pan pushes the
+// camera. Its held keys (win_held) add up into one force, so two keys give a
+// diagonal; canvas_camera_pan_accel speeds it up, canvas_window_friction slows
+// it, and it stops under canvas_window_rest_speed. Canvas units per second
+static struct {
+	uint32_t id; // the window pushed, 0 for none
+	double vx, vy;
+	bool alone, follow;
+	int64_t last_ms;
+} wpan;
+
 void canvas_window_drag_sample(Client *c) {
 	if (!c || !c->mon || !canvas_active(c->mon) || !ISFAKETILED(c))
 		return;
@@ -2163,6 +2186,7 @@ void canvas_window_drag_sample(Client *c) {
 	wdrag.y = c->canvas_geom.y;
 	wdrag.ms = now;
 	wfling.id = 0; // a grab ends any coast of its own
+	wpan.id = 0;
 }
 
 bool canvas_window_fling_begin(Client *c) {
@@ -2200,9 +2224,9 @@ static Client *canvas_window_fling_client(void) {
 }
 
 // moves c (and its group, the camera) by dx dy for one step of a coast
-static void canvas_window_fling_step(Monitor *m, Client *c, double dx,
-									 double dy, bool rest) {
-	if (wfling.follow)
+static void canvas_window_step(Monitor *m, Client *c, double dx, double dy,
+							   bool rest, bool alone, bool follow) {
+	if (follow)
 		canvas_shift(m, dx, dy);
 	c->canvas_geom.x += dx;
 	c->canvas_geom.y += dy;
@@ -2210,8 +2234,66 @@ static void canvas_window_fling_step(Monitor *m, Client *c, double dx,
 		canvas_rect_to_layout(m, c->canvas_geom.x, c->canvas_geom.y,
 							  c->canvas_geom.width, c->canvas_geom.height);
 	resize(c, c->float_geom, (ResizeOpts){.interact = !rest});
-	if (!wfling.alone)
+	if (!alone)
 		canvas_group_follow(c, dx, dy, false);
+}
+
+static void canvas_window_fling_step(Monitor *m, Client *c, double dx,
+									 double dy, bool rest) {
+	canvas_window_step(m, c, dx, dy, rest, wfling.alone, wfling.follow);
+}
+
+
+static Client *canvas_client_by_id(uint32_t id) {
+	Client *c = NULL;
+	wl_list_for_each(c, &server.clients, link) if (c->id == id) return c;
+	return NULL;
+}
+
+// one frame of the window pan on m, true while it still moves
+static bool canvas_window_pan_tick(Monitor *m, int64_t now) {
+	if (!wpan.id)
+		return false;
+	Client *c = canvas_client_by_id(wpan.id);
+	if (!c || c->mon != m)
+		return false;
+	if (server.grab_client == c || c->iskilling || !canvas_on_plane(c) ||
+		!VISIBLEON(c, m) || m->canvas_overview) {
+		wpan.id = 0;
+		memset(win_held, 0, sizeof(win_held));
+		return false;
+	}
+	double dt = (double)(now - wpan.last_ms) / 1000.0;
+	wpan.last_ms = now;
+	if (dt <= 0.0) {
+		wlr_output_schedule_frame(m->wlr_output);
+		return true;
+	}
+	if (dt > CAM_MAX_DT)
+		dt = 1.0 / 60.0;
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	double fx, fy, speed;
+	bool forced = pan_held_force_in(win_held, &fx, &fy, &speed);
+	if (forced) {
+		// as the camera: a screen feel turned into canvas units at this zoom
+		wpan.vx += fx * (CAM_KEY_ACCEL * speed / z) * dt;
+		wpan.vy += fy * (CAM_KEY_ACCEL * speed / z) * dt;
+	}
+	if (!forced &&
+		hypot(wpan.vx, wpan.vy) * z < config.canvas_window_rest_speed) {
+		wpan.id = 0;
+		wpan.vx = wpan.vy = 0.0;
+		// the last step was interactive: settle the size the client has
+		canvas_window_step(m, c, 0.0, 0.0, true, wpan.alone, wpan.follow);
+		return false;
+	}
+	canvas_window_step(m, c, wpan.vx * dt, wpan.vy * dt, false, wpan.alone,
+					   wpan.follow);
+	double decay = exp(-config.canvas_window_friction * dt);
+	wpan.vx *= decay;
+	wpan.vy *= decay;
+	wlr_output_schedule_frame(m->wlr_output);
+	return true;
 }
 
 // a coasting window goes to its spot at once (another window starts one)
@@ -2310,6 +2392,8 @@ bool canvas_camera_tick(Monitor *m) {
 	bool busy = false;
 	int64_t now = get_now_in_ms();
 	if (canvas_window_fling_tick(m, now))
+		busy = true;
+	if (canvas_window_pan_tick(m, now))
 		busy = true;
 	// a cascade gliding in canvas space needs a rigid arrange every frame until
 	// it lands the last one puts every window on target
@@ -2500,7 +2584,7 @@ int32_t canvas_pan_action(const Arg *arg) {
 			m->cam_vx *= cap / now;
 			m->cam_vy *= cap / now;
 		}
-	} else if (!pan_held_add(key, nx / len, ny / len, speed)) {
+	} else if (!pan_held_add(pan_held, key, nx / len, ny / len, speed)) {
 		moving = true; // a key repeat so the clock is live
 	}
 	if (!moving)
@@ -2643,23 +2727,18 @@ static void canvas_edit(const Arg *arg, const struct canvas_edit *e) {
 	arrange(m, false, false);
 }
 
-// canvas_move_window,dx,dy[,target][,follow]: a window on the canvas coasts
-// there, slowed by canvas_window_friction; a floating one moves at once. The
-// selection moves as one: its first window leads, the rest follow
-int32_t canvas_move_window(const Arg *arg) {
-	Monitor *m = arg->tc ? arg->tc->mon : server.selected_monitor;
-	bool follow = arg->ui2;
-	if (!m || !canvas_active(m) || m->canvas_overview ||
-		workspace_overview_is_active())
-		return 0;
+// the window that canvas_move_window and canvas_pan_window move on the plane:
+// the first of the selection (alone false, the rest follow it), else the
+// focused window, by arg->ui and arg->tc. NULL when there is none on the plane
+static Client *canvas_move_lead(const Arg *arg, Monitor *m, bool *alone) {
 	Client *lead = NULL, *c = NULL;
-	bool alone = true;
+	*alone = true;
 	if (!arg->tc && arg->ui != CANVAS_TARGET_FOCUSED) {
 		wl_list_for_each(c, &server.clients, link) {
 			if (c->mon == m && c->canvas_selected && VISIBLEON(c, m) &&
 				canvas_editable(c) && !c->isfloating) {
 				lead = c;
-				alone = false;
+				*alone = false;
 				break;
 			}
 		}
@@ -2671,13 +2750,78 @@ int32_t canvas_move_window(const Arg *arg) {
 			 !c->canvas_selected))
 			lead = c;
 	}
+	return lead;
+}
+
+// canvas_pan_window,dx,dy[,target][,follow]: pushes the window (and its
+// selection) like canvas_pan pushes the camera, while the key is held. The
+// direction is dx dy, the magnitude the speed (5 is normal). Without a held
+// key (dfmsg, a mouse bind) it is one push to cruise speed
+int32_t canvas_pan_window(const Arg *arg) {
+	Monitor *m = arg->tc ? arg->tc->mon : server.selected_monitor;
+	if (!m || !canvas_active(m) || m->canvas_overview ||
+		workspace_overview_is_active())
+		return 0;
+	double nx = (double)arg->i, ny = (double)arg->i2;
+	double len = hypot(nx, ny);
+	bool alone;
+	Client *lead = canvas_move_lead(arg, m, &alone);
+	if (len == 0.0 || !lead)
+		return 0;
+	if (wfling.id)
+		canvas_window_fling_settle();
+	int64_t now = get_now_in_ms();
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	double hfx, hfy, hsp;
+	bool moving = wpan.id == lead->id &&
+				  (pan_held_force_in(win_held, &hfx, &hfy, &hsp) ||
+				   hypot(wpan.vx, wpan.vy) * z >= config.canvas_window_rest_speed);
+	if (wpan.id != lead->id) {
+		// another window: its push starts from rest
+		wpan.vx = wpan.vy = 0.0;
+		memset(win_held, 0, sizeof(win_held));
+	}
+	wpan.id = lead->id;
+	wpan.alone = alone;
+	wpan.follow = arg->ui2;
+	lead->canvas_layout_moving = false;
+	double speed = len / CANVAS_PAN_REF_MAG;
+	uint32_t key = server.binding_press_keycode;
+	if (!key) {
+		// one push to the cruise speed of this pan, never above it
+		double v = CAM_KEY_ACCEL * speed / config.canvas_window_friction / z;
+		double cap = fmax(v, hypot(wpan.vx, wpan.vy));
+		wpan.vx += nx / len * v;
+		wpan.vy += ny / len * v;
+		double got = hypot(wpan.vx, wpan.vy);
+		if (got > cap) {
+			wpan.vx *= cap / got;
+			wpan.vy *= cap / got;
+		}
+	} else if (!pan_held_add(win_held, key, nx / len, ny / len, speed)) {
+		moving = true; // a key repeat, the clock is live
+	}
+	if (!moving)
+		wpan.last_ms = now;
+	wlr_output_schedule_frame(m->wlr_output);
+	return 0;
+}
+
+// canvas_move_window,dx,dy[,target][,follow]: a window on the canvas coasts
+// there, slowed by canvas_window_friction; a floating one moves at once. The
+// selection moves as one: its first window leads, the rest follow
+int32_t canvas_move_window(const Arg *arg) {
+	Monitor *m = arg->tc ? arg->tc->mon : server.selected_monitor;
+	bool follow = arg->ui2;
+	if (!m || !canvas_active(m) || m->canvas_overview ||
+		workspace_overview_is_active())
+		return 0;
+	Client *c = NULL;
+	bool alone;
+	Client *lead = canvas_move_lead(arg, m, &alone);
 	if (!lead) {
 		// floating windows move at once
 		canvas_edit(arg, &(struct canvas_edit){.dx = arg->i, .dy = arg->i2});
-		if (follow && lead)
-			canvas_shift(m, arg->i, arg->i2);
-		if (follow && lead)
-			arrange(m, false, false);
 		return 0;
 	}
 	// a floating window in the selection is not on the plane: at once

@@ -133,6 +133,7 @@ Bind these like any other dispatch.
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
 | `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it waits for a press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...) and leaves all other input alone, so you can pan, zoom, switch tags and click first. A click with `<button>` that draws nothing cancels. A second call replaces the pending command. For launchers and `dfmsg`. To make an app always wait for a box without `dfmsg`, see [Dragspawn by window rule](#dragspawn-by-window-rule) |
 | `canvas_move_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Move by canvas units. With no target it moves the selected windows, or the focused one when none is selected. The window coasts there like a flung window, slowed by `canvas_window_friction`, and a second press while it moves adds to the distance. `follow` moves the camera with it, so the window keeps its place on screen. `client,<id>` over `dfmsg` names one window |
+| `canvas_pan_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Push the window like `canvas_pan` pushes the camera: while the key is held it speeds up (`canvas_camera_pan_accel`), after the release it coasts and slows down (`canvas_window_friction`). Two held keys add up to a diagonal. `dx,dy` is the direction, its length the speed (5 is normal). The targets and `follow` work as for `canvas_move_window`. Without a held key (`dfmsg`, a mouse bind) it is one push |
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_resize_edge` | `left\|right\|up\|down,<px>[,focused\|selected]` | Move one side out by `<px>` canvas units (in, for a negative number). The side across from it stays where it is, and the other direction does not change. Same targets |
 | `canvas_resize_aspect` | `<percent>[,focused\|selected]` | Scale by `<percent>` about the middle of the window, so its shape stays: `110` grows by a tenth, `90` shrinks. The app's size limits hold both sides to the same factor. Same targets |
@@ -163,6 +164,8 @@ import "dragonfruit" for Keys, Mouse
 Keys.bind("SUPER+CTRL+Left", ["canvas_move_window", "-50,0"])
 Keys.bind("SUPER+CTRL+Right", ["canvas_move_window", "50,0"])
 Keys.bind("SUPER+CTRL+SHIFT+Right", ["canvas_move_window", "200,0,follow"])
+Keys.bind("SUPER+ALT+CTRL+Right", ["canvas_pan_window", "5,0"])
+Keys.bind("SUPER+ALT+CTRL+Down", ["canvas_pan_window", "0,5"])
 Keys.bind("SUPER+ALT+Left", ["canvas_resize_window", "-50,0"])
 Keys.bind("SUPER+ALT+Right", ["canvas_resize_window", "50,0"])
 Keys.bind("SUPER+ALT+SHIFT+Left", ["canvas_resize_edge", "left,50"])
@@ -184,6 +187,13 @@ the distance adds up. With `follow` the camera pans with the window, so the
 window stays where it is on screen and the canvas moves under it. Write
 `follow` after the target (`200,0,focused,follow`) or in its place
 (`200,0,follow`), never after an empty field.
+
+`canvas_move_window` moves by a distance, one step for each press or key
+repeat, so holding two keys does not give a diagonal: the keyboard repeats only
+the last one. To steer a window with held keys, bind `canvas_pan_window`. It
+works like `canvas_pan` for the camera: each held key pushes, the held
+directions add up, and the window coasts on after you let go. A floating window
+does not pan.
 
 ## The select box and the move bind
 

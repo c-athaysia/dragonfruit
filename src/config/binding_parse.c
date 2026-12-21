@@ -903,11 +903,14 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 	} else if (strcmp(func_name, "canvas_drag") == 0) {
 		func = canvas_drag;
 	} else if (strcmp(func_name, "canvas_move_window") == 0 ||
+			   strcmp(func_name, "canvas_pan_window") == 0 ||
 			   strcmp(func_name, "canvas_resize_window") == 0) {
 		// an unset arg is "0" from a bind and "" over ipc. canvas_move_window
 		// takes follow after the target, or in its place (an empty field
 		// ends the arguments): the camera moves with the window
-		bool move = func_name[7] == 'm';
+		// canvas_move_window and canvas_pan_window move, canvas_resize_window
+		// does not
+		bool move = func_name[7] == 'm' || func_name[7] == 'p';
 		bool follow3 = move && strcmp(arg_value3, "follow") == 0;
 		int target = !*arg_value3 || strcmp(arg_value3, "0") == 0 || follow3
 						 ? CANVAS_TARGET_AUTO
@@ -918,7 +921,9 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		bool has4 = arg_value4 && *arg_value4 && strcmp(arg_value4, "0") != 0;
 		bool follow4 = move && has4 && strcmp(arg_value4, "follow") == 0;
 		if (target >= 0 && (!has4 || (follow4 && !follow3))) {
-			func = move ? canvas_move_window : canvas_resize_window;
+			func = func_name[7] == 'p'	 ? canvas_pan_window
+				   : func_name[7] == 'm' ? canvas_move_window
+										 : canvas_resize_window;
 			(*arg).i = atoi(arg_value);
 			(*arg).i2 = atoi(arg_value2);
 			(*arg).ui = target;

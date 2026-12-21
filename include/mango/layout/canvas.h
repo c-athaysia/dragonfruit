@@ -57,6 +57,7 @@ enum {
 	CANVAS_MARK_NONE, // clears the whole selection
 };
 int32_t canvas_move_window(const Arg *arg);
+int32_t canvas_pan_window(const Arg *arg);
 int32_t canvas_resize_window(const Arg *arg);
 // canvas_resize_edge's sides, canvas_resize_drag's modes
 enum { CANVAS_SIDE_LEFT, CANVAS_SIDE_RIGHT, CANVAS_SIDE_UP, CANVAS_SIDE_DOWN };
