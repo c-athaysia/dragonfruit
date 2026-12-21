@@ -1294,6 +1294,7 @@ static struct {
 
 static void dragspawn_release_client(bool place);
 static bool canvas_follow_fly(Client *c);
+static void canvas_window_fling_settle(void);
 
 // canvas_dragspawn_cursor, or NULL for none
 static const char *dragspawn_cursor_name(void) {
@@ -2287,6 +2288,28 @@ static bool canvas_window_pan_tick(Monitor *m, int64_t now) {
 		// as the camera: a screen feel turned into canvas units at this zoom
 		wpan.vx += fx * (CAM_KEY_ACCEL * speed / z) * dt;
 		wpan.vy += fy * (CAM_KEY_ACCEL * speed / z) * dt;
+	} else if (hypot(wpan.vx, wpan.vy) * z >= config.canvas_window_rest_speed) {
+		// the keys are up: the free coast would stop speed / friction further
+		// on. Snap that spot, as a fling does, and hand the coast to the fling,
+		// which closes the same share of the distance left each frame as this
+		// speed decays, so an unsnapped coast runs as before and a snapped one
+		// heads for its spot from the start, with no jump at the end
+		double f = config.canvas_window_friction;
+		double tx = c->canvas_geom.x + wpan.vx / f;
+		double ty = c->canvas_geom.y + wpan.vy / f;
+		canvas_snap_point(c, m, &tx, &ty);
+		if (wfling.id && wfling.id != c->id)
+			canvas_window_fling_settle();
+		wfling.id = c->id;
+		wfling.tx = tx;
+		wfling.ty = ty;
+		wfling.last_ms = now;
+		wfling.alone = wpan.alone;
+		wfling.follow = wpan.follow;
+		wpan.id = 0;
+		wpan.vx = wpan.vy = 0.0;
+		wlr_output_schedule_frame(m->wlr_output);
+		return true;
 	}
 	if (!forced &&
 		hypot(wpan.vx, wpan.vy) * z < config.canvas_window_rest_speed) {
@@ -2777,14 +2800,27 @@ int32_t canvas_pan_window(const Arg *arg) {
 	Client *lead = canvas_move_lead(arg, m, &alone);
 	if (len == 0.0 || !lead)
 		return 0;
-	if (wfling.id)
-		canvas_window_fling_settle();
 	int64_t now = get_now_in_ms();
 	double z = m->zoom > 0.0 ? m->zoom : 1.0;
 	double hfx, hfy, hsp;
-	bool moving = wpan.id == lead->id &&
-				  (pan_held_force_in(win_held, &hfx, &hfy, &hsp) ||
-				   hypot(wpan.vx, wpan.vy) * z >= config.canvas_window_rest_speed);
+	bool coasting = wfling.id == lead->id;
+	if (coasting) {
+		// a key while it coasts after a pan: it goes on from the speed it
+		// still has (distance left times friction), it does not jump
+		double f = config.canvas_window_friction;
+		wpan.vx = (wfling.tx - lead->canvas_geom.x) * f;
+		wpan.vy = (wfling.ty - lead->canvas_geom.y) * f;
+		wpan.id = lead->id;
+		wpan.last_ms = wfling.last_ms;
+		wfling.id = 0;
+	} else if (wfling.id) {
+		canvas_window_fling_settle();
+	}
+	bool moving =
+		coasting ||
+		(wpan.id == lead->id &&
+		 (pan_held_force_in(win_held, &hfx, &hfy, &hsp) ||
+		  hypot(wpan.vx, wpan.vy) * z >= config.canvas_window_rest_speed));
 	if (wpan.id != lead->id) {
 		// another window: its push starts from rest
 		wpan.vx = wpan.vy = 0.0;

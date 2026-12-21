@@ -31,7 +31,7 @@ reads it as `4`, the nearest corner.
 | `Canvas.placement` (`canvas_placement`) | `semiauto-center` | Where a new window lands. `semiauto-center` (the middle of the view, or the nearest free spot around it; before the rename it was called `center`, and an older config is renamed when it is converted), `semiauto-cursor` (the same around the pointer instead of the middle of the view), `center` and `cursor` (exactly in the middle of the view or at the pointer, even on top of other windows), or one of the `auto` modes, which grow the window cluster's perimeter as little as possible: `auto-focused` (beside the focused window; `auto` is the same), `auto-recent` (beside the window you were working in, so a burst of new windows gathers around it), `auto-compact` (anywhere on the cluster, looking one window ahead) |
 | `Canvas.followFocus` (`canvas_follow_focus`) | `0` | Pan the camera to whatever takes focus |
 | `Canvas.followFocusDelay` (`canvas_follow_focus_delay`) | `0` | Debounce for the above, in ms |
-| `Canvas.followNewWindows` (`canvas_follow_new_windows`) | `0` | Pan the camera to a newly opened window, even with `canvas_follow_focus` off |
+| `Canvas.followNewWindows` (`canvas_follow_new_windows`) | `0` | Pan the camera to a newly opened window, even with `canvas_follow_focus` off. A window that waits for its dragspawn box is followed when it opens, not before |
 | `Canvas.focusDirFrom` (`canvas_focus_dir_from`) | `focused` | Where `canvas_focus_dir` steps from: `focused` (the focused window) or `center` (the window nearest the middle of the view, so after panning away the keys move from what you're looking at; it centres the camera on each window it moves to, so the next press starts there) |
 | `Canvas.spawnWidth` (`canvas_spawn_width`) | *(half the view)* | Width of a new window. Above `1`: canvas units, which are pixels at 100% zoom, borders included. `1` or below: a share of the usable screen at 100%, so `0.5` is half. Unset or `0` is half of what is in view, so zoomed out windows open larger |
 | `Canvas.spawnHeight` (`canvas_spawn_height`) | *(half the view)* | The same for height |
@@ -133,7 +133,7 @@ Bind these like any other dispatch.
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
 | `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it waits for a press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...) and leaves all other input alone, so you can pan, zoom, switch tags and click first. A click with `<button>` that draws nothing cancels. A second call replaces the pending command. For launchers and `dfmsg`. To make an app always wait for a box without `dfmsg`, see [Dragspawn by window rule](#dragspawn-by-window-rule) |
 | `canvas_move_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Move by canvas units. With no target it moves the selected windows, or the focused one when none is selected. The window coasts there like a flung window, slowed by `canvas_window_friction`, and a second press while it moves adds to the distance. `follow` moves the camera with it, so the window keeps its place on screen. `client,<id>` over `dfmsg` names one window |
-| `canvas_pan_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Push the window like `canvas_pan` pushes the camera: while the key is held it speeds up (`canvas_camera_pan_accel`), after the release it coasts and slows down (`canvas_window_friction`). Two held keys add up to a diagonal. `dx,dy` is the direction, its length the speed (5 is normal). The targets and `follow` work as for `canvas_move_window`. Without a held key (`dfmsg`, a mouse bind) it is one push |
+| `canvas_pan_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Push the window like `canvas_pan` pushes the camera: while the key is held it speeds up (`canvas_camera_pan_accel`), after the release it coasts and slows down (`canvas_window_friction`). Two held keys add up to a diagonal. When you let go, the spot where the coast would stop is snapped as for a flung window, and the window heads straight there. `dx,dy` is the direction, its length the speed (5 is normal). The targets and `follow` work as for `canvas_move_window`. Without a held key (`dfmsg`, a mouse bind) it is one push |
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_resize_edge` | `left\|right\|up\|down,<px>[,focused\|selected]` | Move one side out by `<px>` canvas units (in, for a negative number). The side across from it stays where it is, and the other direction does not change. Same targets |
 | `canvas_resize_aspect` | `<percent>[,focused\|selected]` | Scale by `<percent>` about the middle of the window, so its shape stays: `110` grows by a tenth, `90` shrinks. The app's size limits hold both sides to the same factor. Same targets |
@@ -192,8 +192,11 @@ window stays where it is on screen and the canvas moves under it. Write
 repeat, so holding two keys does not give a diagonal: the keyboard repeats only
 the last one. To steer a window with held keys, bind `canvas_pan_window`. It
 works like `canvas_pan` for the camera: each held key pushes, the held
-directions add up, and the window coasts on after you let go. A floating window
-does not pan.
+directions add up, and the window coasts on after you let go. As with a fling,
+the spot where that coast would stop is snapped (`enable_floating_snap`,
+`snap_distance`) at the release, so the window heads for its snapped spot from
+the start and lands without a jump. A key pressed while it still coasts goes
+on from the speed it has. A floating window does not pan.
 
 ## The select box and the move bind
 
