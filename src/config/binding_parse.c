@@ -906,6 +906,16 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		func = canvas_dragspawn_box;
 	} else if (strcmp(func_name, "canvas_dragspawn_cancel") == 0) {
 		func = canvas_dragspawn_cancel;
+	} else if (strcmp(func_name, "canvas_cancel") == 0) {
+		// no argument: the innermost thing, else only that kind
+		bool any = !*arg_value || strcmp(arg_value, "0") == 0;
+		for (int i = 0; !any && i < CANVAS_CANCEL_COUNT; i++)
+			if (strcmp(arg_value, canvas_cancel_names[i]) == 0) {
+				func = canvas_cancel;
+				(*arg).v = strdup(arg_value);
+			}
+		if (any)
+			func = canvas_cancel;
 	} else if (strcmp(func_name, "canvas_move_window") == 0 ||
 			   strcmp(func_name, "canvas_pan_window") == 0 ||
 			   strcmp(func_name, "canvas_resize_window") == 0) {

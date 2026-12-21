@@ -97,6 +97,15 @@ struct Client {
 	// in the multi select set - drawn in canvas_select_window_color and moves
 	// with any dragged selected window
 	bool canvas_selected;
+	// canvas_selected when the select box began, a cancel puts it back
+	bool canvas_sel_saved;
+	// where a move or resize grab found it (canvas_grab_save), a cancel puts
+	// it back
+	bool canvas_cancel_saved;
+	struct {
+		double x, y, width, height;
+	} canvas_cancel_from;
+	struct wlr_box canvas_cancel_box;
 	// resized with a dragged selected window, from this canvas_geom
 	bool canvas_rsz_follow;
 	struct {

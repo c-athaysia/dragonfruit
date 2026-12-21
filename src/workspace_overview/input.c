@@ -6,10 +6,7 @@ static bool wsov_handle_key_impl(uint32_t sym) {
 		return false;
 
 	switch (sym) {
-	case XKB_KEY_Escape:
-		if (!wsov.closing)
-			wsov_close(wsov.target_tag, NULL);
-		return true;
+	/* Escape is the cancel key (canvas_cancel_key), which runs before this */
 	case XKB_KEY_Return:
 	case XKB_KEY_KP_Enter:
 		if (!wsov.closing)
@@ -186,6 +183,7 @@ static bool wsov_selectbox_start(uint32_t button) {
 		wsov_hit_cell_at(server.cursor->x, server.cursor->y);
 	if (!cell)
 		return false;
+	canvas_select_save();
 	wsov.selecting = true;
 	wsov.pressed = true;
 	wsov.moved = false;
@@ -492,4 +490,47 @@ int32_t workspace_overview_drag(const Arg *arg) {
 		wsov_begin_press(wsov.event_button, arg->i);
 	wsov_leave_state(previous);
 	return 0;
+}
+
+bool workspace_overview_press_selects(void) {
+	struct wsov_state *state = wsov_pressed_state();
+	return state && state->selecting;
+}
+
+/* A cancel during a press: a select box puts the selection back, a window
+ * drag drops nothing and the window stays on its tag. */
+uint32_t workspace_overview_cancel_press(void) {
+	struct wsov_state *state = wsov_pressed_state();
+	if (!state)
+		return 0;
+	struct wsov_state *previous = wsov_enter_state(state->mon);
+	uint32_t button = wsov.press_button;
+	if (wsov.selecting) {
+		canvas_drop_preview_hide();
+		wsov.selecting = false;
+		wsov.pressed = false;
+		wsov.moved = false;
+		canvas_select_restore();
+		for (int i = 0; i < wsov.cell_count; i++)
+			wsov_redraw_selection(&wsov.cells[i]);
+	} else {
+		wsov_cancel_drag();
+	}
+	server.cursor_mode = CurNormal;
+	wsov_leave_state(previous);
+	return button;
+}
+
+bool workspace_overview_cancel(Monitor *m) {
+	if (!workspace_overview_is_active_on(m))
+		return false;
+	struct wsov_state *previous = wsov_enter_state(m);
+	if (!wsov.closing) {
+		uint32_t tag = wsov.open_tag && wsov_cell_for_tag(wsov.open_tag)
+						   ? wsov.open_tag
+						   : wsov.target_tag;
+		wsov_close(tag, tag == wsov.open_tag ? wsov.open_focus : NULL);
+	}
+	wsov_leave_state(previous);
+	return true;
 }

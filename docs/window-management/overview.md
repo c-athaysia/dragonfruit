@@ -5,7 +5,9 @@ description: The canvas overview, the Mango overview names, hot area, and the wi
 
 Dragonfruit has one overview: the canvas overview. It shows the whole canvas,
 with distances compressed logarithmically, so every window is on the screen.
-See [Canvas](canvas.md) for how it looks and moves.
+See [Canvas](canvas.md) for how it looks and moves. The cancel key (`Escape`,
+see [Cancel](canvas.md#cancel)) closes it, the workspace overview, the
+switcher and jump hints, each with its own key if you set one.
 
 | Mode | Command |
 | :--- | :--- |
@@ -53,8 +55,8 @@ still accepted, but they have no effect.
 ### Jump hints
 
 `canvas_jump` puts a one-key hint on each visible window. Press a hint to focus
-that window and close the overview. Press `Escape` to close it without a
-change. The hint characters come from `Jump.labels`:
+that window and close the overview. Press `Escape`, the
+[cancel key](canvas.md#cancel), to close it without a change. The hint characters come from `Jump.labels`:
 
 ```wren
 import "dragonfruit" for Jump
@@ -166,7 +168,7 @@ Keyboard interaction:
 | :--- | :--- |
 | Arrow keys or `h`/`j`/`k`/`l` | Select the adjacent workspace preview. |
 | Enter | Switch to the selected workspace and leave the overview. |
-| Escape | Leave without changing the active workspace. |
+| Escape | Leave and go back to the workspace and window the overview opened from. This is the [cancel key](canvas.md#cancel). |
 
 While dragging, holding Shift adds the destination tag without removing the
 source tag. Holding Ctrl replaces all of the window's tags with the destination

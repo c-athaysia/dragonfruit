@@ -125,6 +125,13 @@ bool canvas_dragspawn_release(void);
 bool canvas_dragspawn_waits_for(uint32_t button);
 int32_t canvas_dragspawn_box(const Arg *arg);
 int32_t canvas_dragspawn_cancel(const Arg *arg);
+// cancel keys and canvas_cancel (the end of canvas.c)
+int32_t canvas_cancel(const Arg *arg);
+bool canvas_cancel_key(uint32_t mods, uint32_t sym, uint32_t keycode);
+bool canvas_cancel_take_release(uint32_t button);
+void canvas_select_save(void);
+void canvas_select_restore(void);
+void canvas_grab_save(Client *gc);
 double canvas_client_input_scale(Client *c);
 const char *canvas_dragspawn_cursor(void);
 const char *canvas_dragspawn_state(void);

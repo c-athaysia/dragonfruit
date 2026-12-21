@@ -244,6 +244,28 @@ enum {
 // word it does not know or a scope that can never be true
 bool canvas_scope_parse(const char *text, uint8_t *out);
 
+// what a cancel key or canvas_cancel ends. canvas_<name>_cancel_key sets the
+// key of each, canvas_cancel_key the key of all that set none
+enum {
+	CANVAS_CANCEL_DRAGSPAWN,
+	CANVAS_CANCEL_SELECT,
+	CANVAS_CANCEL_DRAG, // a canvas_drag pan
+	CANVAS_CANCEL_MOVE, // a window move, also a workspace overview drag
+	CANVAS_CANCEL_RESIZE,
+	CANVAS_CANCEL_SWITCHER,
+	CANVAS_CANCEL_JUMP,
+	CANVAS_CANCEL_OVERVIEW,
+	CANVAS_CANCEL_WORKSPACE_OVERVIEW,
+	CANVAS_CANCEL_COUNT,
+};
+extern const char *const canvas_cancel_names[CANVAS_CANCEL_COUNT];
+enum { CANCEL_KEY_UNSET, CANCEL_KEY_NONE, CANCEL_KEY_SET };
+typedef struct {
+	int32_t state; // CANCEL_KEY_*
+	uint32_t mod;
+	KeySymCode key;
+} CancelKey;
+
 typedef struct {
 	uint32_t mod;
 	KeySymCode keysymcode;
@@ -641,6 +663,8 @@ typedef struct {
 	uint32_t canvas_dragspawn_button;
 	// a box smaller than this in screen pixels cancels, 0 never
 	int32_t canvas_dragspawn_min_size;
+	CancelKey canvas_cancel_key; // Escape
+	CancelKey canvas_cancel_keys[CANVAS_CANCEL_COUNT]; // unset: the one above
 	int32_t canvas_chord_timeout;  // ms a chord's first button is held back
 	// camera physics: canvas_camera_*
 	double canvas_camera_friction;		// coast decay per second

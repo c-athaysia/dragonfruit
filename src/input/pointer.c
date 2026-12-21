@@ -1284,6 +1284,7 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 	server.grab_client = gc;
 	server.grab_button = 0;
 	server.grab_is_border_resize = edge != 0;
+	canvas_grab_save(gc); // a cancel puts it back
 
 	switch (server.cursor_mode = mode) {
 	case CurMove:
@@ -2196,6 +2197,9 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		}
 		break;
 	case WL_POINTER_BUTTON_STATE_RELEASED:
+		// the button of a grab that a cancel ended: its press went nowhere
+		if (canvas_cancel_take_release(event->button))
+			return true;
 		if ((server.cursor_mode == CurMove ||
 			 server.cursor_mode == CurResize) &&
 			server.grab_button && event->button != server.grab_button)

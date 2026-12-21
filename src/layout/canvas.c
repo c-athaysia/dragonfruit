@@ -8,6 +8,7 @@
 #include "mango/common/util.h"
 #include "mango/draw/borders.h"
 #include "mango/ext-protocol/xdg-activation.h"
+#include "mango/input/keyboard.h"
 #include "mango/input/pointer.h"
 #include "mango/input/seat.h"
 #include "mango/ipc/ipc.h"
@@ -17,9 +18,11 @@
 #include "mango/layout/canvas_precompute.h"
 #include "mango/layout/layout.h"
 #include "mango/manage/client.h"
+#include "mango/manage/drag_drop.h"
 #include "mango/manage/layer.h"
 #include "mango/manage/misc.h"
 #include "mango/manage/monitor.h"
+#include "mango/switcher/switcher.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <errno.h>
 #include <linux/input-event-codes.h>
@@ -1113,6 +1116,7 @@ bool canvas_select_begin(double x, double y) {
 	sel.m = m;
 	canvas_to_plane(m, x, y, &sel.x0, &sel.y0);
 	sel.x1 = sel.x0, sel.y1 = sel.y0;
+	canvas_select_save();
 	ipc_canvas_select("begin", m, (double[4]){sel.x0, sel.y0}, false);
 	server.cursor_mode = CurCanvasSelect;
 	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "crosshair");
@@ -2111,6 +2115,8 @@ bool canvas_camera_is_rigid(void) {
 // on its last velocity looked up in the list each time so an unplugged output
 // reads NULL
 static Monitor *pan_mon;
+// the view centre the drag began at, a cancel flies back to it
+static double pan_from_cx, pan_from_cy;
 
 static Monitor *pan_monitor(void) {
 	Monitor *m = NULL;
@@ -2131,6 +2137,7 @@ void canvas_pan_begin(double cx, double cy) {
 	// grabbing the plane kills any fling still going
 	Monitor *m = pan_mon = server.selected_monitor;
 	if (m) {
+		canvas_view_centre(m, &pan_from_cx, &pan_from_cy);
 		m->cam_vx = 0.0;
 		m->cam_vy = 0.0;
 	}
@@ -4470,5 +4477,267 @@ int32_t canvas_jump(const Arg *arg) {
 									 m->wlr_output->scale);
 		canvas_jump_label_place(c);
 	}
+	return 0;
+}
+
+// cancel: one key (canvas_cancel_key, Escape) or canvas_cancel ends what is
+// open or held, innermost first. Each kind can have its own key
+// (canvas_<kind>_cancel_key), none turns its key off
+
+// the held button of a cancelled grab: its release goes nowhere, as its
+// press did
+static uint32_t cancel_swallow;
+
+bool canvas_cancel_take_release(uint32_t button) {
+	if (!cancel_swallow || button != cancel_swallow)
+		return false;
+	cancel_swallow = 0;
+	return true;
+}
+
+void canvas_select_save(void) {
+	Client *c = NULL;
+	wl_list_for_each(c, &server.clients, link) c->canvas_sel_saved =
+		c->canvas_selected;
+}
+
+void canvas_select_restore(void) {
+	Client *c = NULL;
+	wl_list_for_each(c, &server.clients, link) {
+		if (c->canvas_selected == c->canvas_sel_saved)
+			continue;
+		c->canvas_selected = c->canvas_sel_saved;
+		client_update_border_color(c);
+	}
+}
+
+void canvas_grab_save(Client *gc) {
+	Client *c = NULL;
+	wl_list_for_each(c, &server.clients, link) {
+		c->canvas_cancel_saved =
+			c == gc || (gc->canvas_selected && c->canvas_selected &&
+						c->mon == gc->mon);
+		if (!c->canvas_cancel_saved)
+			continue;
+		c->canvas_cancel_from.x = c->canvas_geom.x;
+		c->canvas_cancel_from.y = c->canvas_geom.y;
+		c->canvas_cancel_from.width = c->canvas_geom.width;
+		c->canvas_cancel_from.height = c->canvas_geom.height;
+		c->canvas_cancel_box = c->geom;
+	}
+}
+
+static void select_cancel(void) {
+	server.cursor_mode = CurNormal;
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
+	canvas_box_hide(&selbox);
+	if (sel.m)
+		ipc_canvas_select("cancel", sel.m, NULL, false);
+	sel.m = NULL;
+	click.armed = false;
+	canvas_select_restore();
+	cancel_swallow = grab_button;
+}
+
+static void pan_cancel(void) {
+	Monitor *m = pan_monitor();
+	pan_mon = NULL;
+	server.cursor_mode = CurNormal;
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
+	if (m) {
+		m->cam_vx = 0.0;
+		m->cam_vy = 0.0;
+		canvas_fly_to(m, pan_from_cx, pan_from_cy, false);
+	}
+	cancel_swallow = grab_button;
+}
+
+// a window move or resize grab ends with every window it moved back where
+// the grab found it: no snap, no fling, no new tag or monitor
+static void grab_cancel(void) {
+	Client *gc = server.grab_client;
+	bool move = server.cursor_mode == CurMove;
+	uint32_t button = server.grab_button;
+	canvas_drop_preview_hide();
+	if (move)
+		client_drag_card_cancel(gc);
+	canvas_resize_end();
+	server.cursor_mode = CurNormal;
+	server.grab_client = NULL;
+	server.grab_button = 0;
+	server.grab_is_border_resize = false;
+	server.start_drag_window = false;
+	server.drop_to_group = false;
+	if (move)
+		client_drag_restore_state(gc);
+	gc->drag_to_tile = false;
+	if (server.drop_client) {
+		server.drop_client->enable_drop_area_draw = false;
+		client_set_drop_area(server.drop_client);
+		server.drop_client = NULL;
+	}
+	Client *c = NULL;
+	wl_list_for_each(c, &server.clients, link) {
+		if (!c->canvas_cancel_saved)
+			continue;
+		c->canvas_cancel_saved = false;
+		if (c->mon && canvas_active(c->mon) && !c->isfloating) {
+			c->canvas_geom.x = c->canvas_cancel_from.x;
+			c->canvas_geom.y = c->canvas_cancel_from.y;
+			c->canvas_geom.width = c->canvas_cancel_from.width;
+			c->canvas_geom.height = c->canvas_cancel_from.height;
+			c->float_geom =
+				canvas_rect_to_layout(c->mon, c->canvas_geom.x, c->canvas_geom.y,
+									  c->canvas_geom.width,
+									  c->canvas_geom.height);
+		} else {
+			c->float_geom = c->canvas_cancel_box;
+		}
+		// no grab client: resize glides it back
+		resize(c, c->float_geom, (ResizeOpts){.interact = 0});
+	}
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
+	mango_seat_pointer_clear_focus(server.seat);
+	pointer_process_motion(0, NULL, 0, 0, 0, 0);
+	cancel_swallow = button;
+}
+
+// what can be cancelled now, innermost first. what is the CANVAS_CANCEL_*
+// whose key it takes, act how it ends
+enum {
+	ACT_DRAGSPAWN,
+	ACT_SELECT,
+	ACT_PAN,
+	ACT_GRAB,
+	ACT_WSOV_PRESS,
+	ACT_SWITCHER,
+	ACT_JUMP,
+	ACT_OVERVIEW,
+	ACT_WSOV,
+};
+struct cancel_item {
+	int what, act;
+};
+
+static int cancel_items(struct cancel_item *out) {
+	int n = 0;
+	Monitor *m = server.selected_monitor;
+	bool drawing = server.cursor_mode == CurCanvasSpawn && dsp.m;
+	if (drawing)
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_DRAGSPAWN, ACT_DRAGSPAWN};
+	if (server.cursor_mode == CurCanvasSelect)
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_SELECT, ACT_SELECT};
+	if (server.cursor_mode == CurCanvasPan)
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_DRAG, ACT_PAN};
+	if (server.cursor_mode == CurMove && server.grab_client)
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_MOVE, ACT_GRAB};
+	if (server.cursor_mode == CurResize && server.grab_client)
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_RESIZE, ACT_GRAB};
+	if (workspace_overview_pointer_is_pressed())
+		out[n++] = (struct cancel_item){workspace_overview_press_selects()
+											? CANVAS_CANCEL_SELECT
+											: CANVAS_CANCEL_MOVE,
+										ACT_WSOV_PRESS};
+	if (!drawing && canvas_dragspawn_active())
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_DRAGSPAWN, ACT_DRAGSPAWN};
+	if (switcher_is_active())
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_SWITCHER, ACT_SWITCHER};
+	if (m && m->is_jump_mode)
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_JUMP, ACT_JUMP};
+	else if (m && m->canvas_overview)
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_OVERVIEW, ACT_OVERVIEW};
+	if (workspace_overview_is_active_on(m))
+		out[n++] = (struct cancel_item){CANVAS_CANCEL_WORKSPACE_OVERVIEW,
+										ACT_WSOV};
+	return n;
+}
+
+static void cancel_run(int act) {
+	switch (act) {
+	case ACT_DRAGSPAWN:
+		if (server.cursor_mode == CurCanvasSpawn && dsp.m)
+			cancel_swallow = grab_button;
+		dragspawn_cancel();
+		break;
+	case ACT_SELECT:
+		select_cancel();
+		break;
+	case ACT_PAN:
+		pan_cancel();
+		break;
+	case ACT_GRAB:
+		grab_cancel();
+		break;
+	case ACT_WSOV_PRESS:
+		cancel_swallow = workspace_overview_cancel_press();
+		break;
+	case ACT_SWITCHER:
+		switcher_close();
+		break;
+	case ACT_JUMP:
+		canvas_jump(&(Arg){0});
+		break;
+	case ACT_OVERVIEW:
+		canvas_overview(&(Arg){0});
+		break;
+	case ACT_WSOV:
+		workspace_overview_cancel(server.selected_monitor);
+		break;
+	}
+}
+
+static bool cancel_key_matches(int what, uint32_t mods, xkb_keysym_t sym,
+							   uint32_t keycode) {
+	const CancelKey *k = &config.canvas_cancel_keys[what];
+	if (k->state == CANCEL_KEY_UNSET)
+		k = &config.canvas_cancel_key;
+	if (k->state != CANCEL_KEY_SET)
+		return false;
+	// the switcher is open while its modifier is held, so a key without
+	// modifiers cancels it with that modifier down
+	bool any_mods = what == CANVAS_CANCEL_SWITCHER && !k->mod;
+	if (!any_mods && CLEANMASK(mods) != CLEANMASK(k->mod))
+		return false;
+	if (k->key.type == KEY_TYPE_CODE)
+		return keycode == k->key.keycode.keycode1;
+	return xkb_keysym_to_lower(sym) == xkb_keysym_to_lower(k->key.keysym);
+}
+
+// a key press: true when it was the cancel key of something open or held,
+// which it then ended. Runs after the binds of an open view's key_mode and
+// before all other binds, so other binds and the app get the key only while
+// nothing it cancels is going on
+bool canvas_cancel_key(uint32_t mods, xkb_keysym_t sym, uint32_t keycode) {
+	if (server.session_locked)
+		return false;
+	struct cancel_item items[16];
+	int n = cancel_items(items);
+	for (int i = 0; i < n; i++)
+		if (cancel_key_matches(items[i].what, mods, sym, keycode)) {
+			cancel_run(items[i].act);
+			return true;
+		}
+	return false;
+}
+
+// canvas_cancel[,kind]: from any bind, end the innermost thing that can be
+// cancelled, or only that kind
+int32_t canvas_cancel(const Arg *arg) {
+	const char *only = arg ? arg->v : NULL;
+	int what = -1;
+	if (only && *only) {
+		for (int i = 0; i < CANVAS_CANCEL_COUNT; i++)
+			if (!strcmp(only, canvas_cancel_names[i]))
+				what = i;
+		if (what < 0)
+			return 0;
+	}
+	struct cancel_item items[16];
+	int n = cancel_items(items);
+	for (int i = 0; i < n; i++)
+		if (what < 0 || items[i].what == what) {
+			cancel_run(items[i].act);
+			break;
+		}
 	return 0;
 }

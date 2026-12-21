@@ -205,6 +205,53 @@ static void set_bezier_curve(AnimationCurve *curve, double x1, double y1,
 	curve->bezier[3] = y2;
 }
 
+const char *const canvas_cancel_names[CANVAS_CANCEL_COUNT] = {
+	"dragspawn", "select",	 "drag",			  "move",
+	"resize",	 "switcher", "jump",			  "overview",
+	"workspace_overview",
+};
+
+// "Escape", "SUPER+Escape", "code:9" or "none". Names are keysyms and match
+// on any layout key that makes them, as binds do
+static bool cancel_key_parse(const char *value, CancelKey *out) {
+	char buf[128];
+	snprintf(buf, sizeof(buf), "%s", value);
+	trim_whitespace(buf);
+	if (!strcasecmp(buf, "none")) {
+		*out = (CancelKey){.state = CANCEL_KEY_NONE};
+		return true;
+	}
+	CancelKey k = {.state = CANCEL_KEY_SET};
+	char *key = strrchr(buf, '+');
+	if (key && key != buf) {
+		*key++ = '\0';
+		k.mod = parse_mod(buf);
+		if (k.mod == UINT32_MAX)
+			return false;
+	} else {
+		key = buf;
+	}
+	if (!strncmp(key, "code:", 5)) {
+		char *end;
+		long code = strtol(key + 5, &end, 10);
+		if (end == key + 5 || *end || code <= 0)
+			return false;
+		k.key.type = KEY_TYPE_CODE;
+		k.key.keycode.keycode1 = (uint32_t)code;
+	} else {
+		k.key.type = KEY_TYPE_SYM;
+		k.key.keysym =
+			xkb_keysym_from_name(key, XKB_KEYSYM_CASE_INSENSITIVE);
+		if (k.key.keysym == XKB_KEY_NoSymbol) {
+			mango_error(false, WLR_ERROR,
+						"Unknown key: \033[1m\033[31m%s\033[0m\n", key);
+			return false;
+		}
+	}
+	*out = k;
+	return true;
+}
+
 bool parse_option(Config *config, char *key, char *value, int line_number) {
 	// DRAGONFRUIT_TRACE_OPTIONS=1: every option as it arrives, with the bind
 	// scope and key mode, so two configs can be compared (the output of
@@ -1299,6 +1346,23 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 				return false;
 			config->canvas_dragspawn_button = b;
 		}
+	} else if (strcmp(key, "canvas_cancel_key") == 0) {
+		return cancel_key_parse(value, &config->canvas_cancel_key);
+	} else if (strcmp(key, "canvas_dragspawn_cancel_key") == 0 ||
+			   strcmp(key, "canvas_select_cancel_key") == 0 ||
+			   strcmp(key, "canvas_drag_cancel_key") == 0 ||
+			   strcmp(key, "canvas_move_cancel_key") == 0 ||
+			   strcmp(key, "canvas_resize_cancel_key") == 0 ||
+			   strcmp(key, "canvas_switcher_cancel_key") == 0 ||
+			   strcmp(key, "canvas_jump_cancel_key") == 0 ||
+			   strcmp(key, "canvas_overview_cancel_key") == 0 ||
+			   strcmp(key, "canvas_workspace_overview_cancel_key") == 0) {
+		size_t n = strlen(key) - strlen("canvas_") - strlen("_cancel_key");
+		for (int i = 0; i < CANVAS_CANCEL_COUNT; i++)
+			if (strlen(canvas_cancel_names[i]) == n &&
+				!strncmp(key + strlen("canvas_"), canvas_cancel_names[i], n))
+				return cancel_key_parse(value, &config->canvas_cancel_keys[i]);
+		return false;
 	} else if (strcmp(key, "canvas_dragspawn_min_size") == 0) {
 		config->canvas_dragspawn_min_size = CLAMP_INT(atoi(value), 0, 10000);
 	} else if (strcmp(key, "canvas_dragspawn_snap") == 0) {
@@ -2911,6 +2975,11 @@ void set_value_default() {
 	config.canvas_dragspawn_snap = 1;
 	config.canvas_dragspawn_button = BTN_LEFT;
 	config.canvas_dragspawn_min_size = 20;
+	config.canvas_cancel_key = (CancelKey){
+		.state = CANCEL_KEY_SET,
+		.key = {.type = KEY_TYPE_SYM, .keysym = XKB_KEY_Escape}};
+	for (int i = 0; i < CANVAS_CANCEL_COUNT; i++)
+		config.canvas_cancel_keys[i] = (CancelKey){.state = CANCEL_KEY_UNSET};
 	config.canvas_chord_timeout = 250;
 	config.canvas_camera_friction = 6.0;
 	config.canvas_camera_fling = 1.0;

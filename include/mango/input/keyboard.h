@@ -10,6 +10,8 @@
 #include <xkbcommon/xkbcommon.h>
 
 #define CLEANMASK(mask) (mask & ~WLR_MODIFIER_CAPS)
+// keyboard_check_keybinding: the key was a cancel key (canvas_cancel_key)
+#define KEYBOARD_CANCELLED 2
 
 #define ISMODEKEYCODE(KEY)                                                     \
 	((KEY) == 133 || (KEY) == 37 || (KEY) == 64 || (KEY) == 50 ||              \

@@ -505,6 +505,7 @@ class Settings {
   cameraFriction=(v) { set_("cameraFriction", "camera_friction", v, "Canvas") }
   cameraPanAccel=(v) { set_("cameraPanAccel", "camera_pan_accel", v, "Canvas") }
   cameraRestSpeed=(v) { set_("cameraRestSpeed", "camera_rest_speed", v, "Canvas") }
+  cancelKey=(v) { set_("cancelKey", "cancel_key", v, "Canvas") }
   carousel=(v) { set_("carousel", "carousel", v, "Tag") }
   cascadeAnchor=(v) { set_("cascadeAnchor", "cascade_anchor", v, "Canvas") }
   cascadeScope=(v) { set_("cascadeScope", "cascade_scope", v, "Canvas") }
@@ -555,10 +556,12 @@ class Settings {
   disableOnFullscreen=(v) { set_("disableOnFullscreen", "disable_on_fullscreen", v, "Hotarea") }
   disableWhileTyping=(v) { set_("disableWhileTyping", "disable_while_typing", v, "Trackpad") }
   disabled=(v) { set_("disabled", "disabled", v, "Trackpad") }
+  dragCancelKey=(v) { set_("dragCancelKey", "drag_cancel_key", v, "Canvas") }
   dragLock=(v) { set_("dragLock", "drag_lock", v, "Trackpad") }
   dragScrollSpeed=(v) { set_("dragScrollSpeed", "drag_scroll_speed", v, "WorkspaceOverview") }
   dragThreshold=(v) { set_("dragThreshold", "drag_threshold", v, "WorkspaceOverview") }
   dragspawnButton=(v) { set_("dragspawnButton", "dragspawn_button", v, "Canvas") }
+  dragspawnCancelKey=(v) { set_("dragspawnCancelKey", "dragspawn_cancel_key", v, "Canvas") }
   dragspawnCursor=(v) { set_("dragspawnCursor", "dragspawn_cursor", v, "Canvas") }
   dragspawnMinSize=(v) { set_("dragspawnMinSize", "dragspawn_min_size", v, "Canvas") }
   dragspawnSnap=(v) { set_("dragspawnSnap", "dragspawn_snap", v, "Canvas") }
@@ -625,6 +628,7 @@ class Settings {
   inhibitWhenFullscreen=(v) { set_("inhibitWhenFullscreen", "inhibit_when_fullscreen", v, "Idle") }
   innerHorizontal=(v) { set_("innerHorizontal", "inner_horizontal", v, "Gap") }
   innerVertical=(v) { set_("innerVertical", "inner_vertical", v, "Gap") }
+  jumpCancelKey=(v) { set_("jumpCancelKey", "jump_cancel_key", v, "Canvas") }
   labels=(v) { set_("labels", "labels", v, "Jump") }
   layer=(v) { set_("layer", "layer", v, "Blur") }
   layout=(v) { set_("layout", "layout", v, "Keyboard") }
@@ -634,6 +638,7 @@ class Settings {
   maximizedScreenColor=(v) { set_("maximizedScreenColor", "maximized_screen_color", v, "Dragonfruit") }
   middleButtonEmulation=(v) { set_("middleButtonEmulation", "middle_button_emulation", v, "Mouse Trackpad") }
   model=(v) { set_("model", "model", v, "Keyboard") }
+  moveCancelKey=(v) { set_("moveCancelKey", "move_cancel_key", v, "Canvas") }
   naturalScrolling=(v) { set_("naturalScrolling", "natural_scrolling", v, "Mouse Trackpad") }
   newIsMaster=(v) { set_("newIsMaster", "new_is_master", v, "Dragonfruit") }
   noBorder=(v) { set_("noBorder", "no_border", v, "Monocle") }
@@ -652,6 +657,7 @@ class Settings {
   outerVertical=(v) { set_("outerVertical", "outer_vertical", v, "Gap") }
   overcircleCenterRatio=(v) { set_("overcircleCenterRatio", "overcircle_center_ratio", v, "Dragonfruit") }
   overlayColor=(v) { set_("overlayColor", "overlay_color", v, "Dragonfruit") }
+  overviewCancelKey=(v) { set_("overviewCancelKey", "overview_cancel_key", v, "Canvas") }
   overviewCompression=(v) { set_("overviewCompression", "overview_compression", v, "Canvas") }
   overviewMargin=(v) { set_("overviewMargin", "overview_margin", v, "Canvas") }
   overviewMode=(v) { set_("overviewMode", "overview_mode", v, "Canvas") }
@@ -688,6 +694,7 @@ class Settings {
   radius=(v) { set_("radius", "radius", v, "Border") }
   repeatDelay=(v) { set_("repeatDelay", "repeat_delay", v, "Keyboard") }
   repeatRate=(v) { set_("repeatRate", "repeat_rate", v, "Keyboard") }
+  resizeCancelKey=(v) { set_("resizeCancelKey", "resize_cancel_key", v, "Canvas") }
   resizeSize=(v) { set_("resizeSize", "resize_size", v, "Border") }
   resizeSnap=(v) { set_("resizeSnap", "resize_snap", v, "Canvas") }
   rightButtonClose=(v) { set_("rightButtonClose", "right_button_close", v, "Monocle") }
@@ -700,6 +707,7 @@ class Settings {
   scrollFactor=(v) { set_("scrollFactor", "scroll_factor", v, "Axis Trackpad") }
   scrollMethod=(v) { set_("scrollMethod", "scroll_method", v, "Mouse Trackpad") }
   scrollRatio=(v) { set_("scrollRatio", "scroll_ratio", v, "WorkspaceOverview") }
+  selectCancelKey=(v) { set_("selectCancelKey", "select_cancel_key", v, "Canvas") }
   selectClearOnClick=(v) { set_("selectClearOnClick", "select_clear_on_click", v, "Canvas") }
   selectEnabled=(v) { set_("selectEnabled", "select_enabled", v, "Canvas") }
   selectMode=(v) { set_("selectMode", "select_mode", v, "Canvas") }
@@ -727,6 +735,7 @@ class Settings {
   swipeDistance=(v) { set_("swipeDistance", "swipe_distance", v, "Gesture") }
   swipeMinSpeedToForce=(v) { set_("swipeMinSpeedToForce", "swipe_min_speed_to_force", v, "Gesture") }
   swipeMinThreshold=(v) { set_("swipeMinThreshold", "swipe_min_threshold", v, "Dragonfruit") }
+  switcherCancelKey=(v) { set_("switcherCancelKey", "switcher_cancel_key", v, "Canvas") }
   syncObjEnable=(v) { set_("syncObjEnable", "sync_obj_enable", v, "Dragonfruit") }
   tabMode=(v) { set_("tabMode", "tab_mode", v, "Monocle") }
   tagCrossMonitor=(v) { set_("tagCrossMonitor", "tag_cross_monitor", v, "Special") }
@@ -749,6 +758,7 @@ class Settings {
   windowFlingWindow=(v) { set_("windowFlingWindow", "window_fling_window", v, "Canvas") }
   windowFriction=(v) { set_("windowFriction", "window_friction", v, "Canvas") }
   windowRestSpeed=(v) { set_("windowRestSpeed", "window_rest_speed", v, "Canvas") }
+  workspaceOverviewCancelKey=(v) { set_("workspaceOverviewCancelKey", "workspace_overview_cancel_key", v, "Canvas") }
   zoomEndRatio=(v) { set_("zoomEndRatio", "zoom_end_ratio", v, "Animation") }
   zoomInitialRatio=(v) { set_("zoomInitialRatio", "zoom_initial_ratio", v, "Animation") }
   zoomStep=(v) { set_("zoomStep", "zoom_step", v, "Canvas") }

@@ -720,17 +720,25 @@ int32_t keyboard_check_keybinding(uint32_t state, bool is_locked, uint32_t mods,
 	 */
 	bool matched = false;
 	int32_t handled;
-
-	if (is_keyboard_shortcut_inhibitor(
-			server.seat->keyboard_state.focused_surface)) {
-		return false;
-	}
+	bool inhibited = is_keyboard_shortcut_inhibitor(
+		server.seat->keyboard_state.focused_surface);
 
 	/* Binds in the key_mode of an open view run before all other binds. */
-	handled = keyboard_run_keybindings(state, is_locked, mods, sym, keycode,
-									   is_repeat, true, &matched);
-	if (matched)
-		return handled;
+	if (!inhibited) {
+		handled = keyboard_run_keybindings(state, is_locked, mods, sym, keycode,
+										   is_repeat, true, &matched);
+		if (matched)
+			return handled;
+	}
+	/* Then the cancel key of something open or held: it ends that, and no
+	 * other bind sees the key. It does not repeat. */
+	if (!is_repeat && !is_locked && state == WL_KEYBOARD_KEY_STATE_PRESSED &&
+		canvas_cancel_key(mods, sym, keycode)) {
+		keyboard_mark_bound_key(keycode);
+		return KEYBOARD_CANCELLED;
+	}
+	if (inhibited)
+		return false;
 	return keyboard_run_keybindings(state, is_locked, mods, sym, keycode,
 									is_repeat, false, &matched);
 }
@@ -833,10 +841,13 @@ void handle_keyboard_key(struct wl_listener *listener, void *data) {
 		server.last_hold_keycode = keycode;
 	}
 
-	for (i = 0; i < nsyms; i++)
-		handled = keyboard_check_keybinding(event->state, server.session_locked,
-											mods, syms[i], keycode, false) ||
-				  handled;
+	bool cancelled = false;
+	for (i = 0; i < nsyms && !cancelled; i++) {
+		int32_t r = keyboard_check_keybinding(
+			event->state, server.session_locked, mods, syms[i], keycode, false);
+		cancelled = r == KEYBOARD_CANCELLED;
+		handled = r || handled;
+	}
 
 	/* The press was swallowed, so swallow its release too. */
 	if (event->state == WL_KEYBOARD_KEY_STATE_RELEASED &&
@@ -873,7 +884,7 @@ void handle_keyboard_key(struct wl_listener *listener, void *data) {
 		return;
 	}
 
-	if (handled && group->keyboard->repeat_info.delay > 0 &&
+	if (handled && !cancelled && group->keyboard->repeat_info.delay > 0 &&
 		event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 		group->mods = mods;
 		group->keycode = keycode;
@@ -892,15 +903,7 @@ void handle_keyboard_key(struct wl_listener *listener, void *data) {
 		event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 		Monitor *m = server.selected_monitor;
 
-		for (i = 0; i < nsyms; i++)
-			if (syms[i] == XKB_KEY_Escape) {
-				if (m->canvas_overview)
-					canvas_jump(&(Arg){0});
-				else
-					toggle_jump(&(Arg){0});
-				return;
-			}
-
+		/* Escape is the cancel key (canvas_cancel_key), which ran above */
 		Client *target = keyboard_find_jump_client(m, keycode);
 		if (target != NULL) {
 			client_focus(target, 1);

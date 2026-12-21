@@ -421,6 +421,8 @@ bool wsov_open(Monitor *m, WorkspaceOverviewLayout layout) {
 	struct wsov_state *previous = wsov_enter_state(m);
 	wsov.mon = m;
 	wsov.layout = layout;
+	wsov.open_tag = get_mon_curtag(m);
+	wsov.open_focus = m->sel;
 	wsov_framing_reset();
 	if (m->workspace_overview_scope == OCCUPIED_WORKSPACE &&
 		config.workspace_overview_occupied_keep_seen_tags) {

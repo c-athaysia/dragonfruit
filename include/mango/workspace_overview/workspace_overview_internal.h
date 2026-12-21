@@ -271,6 +271,9 @@ struct wsov_state {
 	uint32_t target_tag;
 	uint32_t scroll_center_tag;
 	uint32_t drag_return_tag;
+	/* the tag and window that had focus at open, a cancel returns to them */
+	uint32_t open_tag;
+	Client *open_focus;
 	Client *drag_client;
 	/* drag_client and the rest of its canvas selection on the source tag,
 	 * lifted into drag_tree together when the drag starts */

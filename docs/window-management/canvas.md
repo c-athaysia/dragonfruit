@@ -84,6 +84,8 @@ reads it as `4`, the nearest corner.
 | `Canvas.dragspawnCursor` (`canvas_dragspawn_cursor`) | `crosshair` | The cursor while a dragspawn waits for its press and while it draws its box: an xcursor name from your cursor theme, such as `crosshair` or `cell`. It shows over windows too, for `canvas_dragspawn`, `canvas_dragspawn_on` and the [window rule](#dragspawn-by-window-rule). `none` leaves the cursor of the app or canvas under the pointer while a dragspawn waits. `dfmsg get cursorpos` reports the dragspawn as `waiting` or `drawing` |
 | `Canvas.dragspawnButton` (`canvas_dragspawn_button`) | `btn_left` | The button a waiting dragspawn (the `canvas_dragspawn` window rule, `canvas_dragspawn_on`) draws its box with by itself. `none` leaves it to a `canvas_dragspawn_box` bind with the `dragspawn` [scope](#where-a-bind-works) |
 | `Canvas.dragspawnMinSize` (`canvas_dragspawn_min_size`) | `20` | A drag smaller than this many screen pixels either way, a click too, cancels the dragspawn: nothing opens, and a window that waited is closed. `0` turns it off, and then a click opens a waiting window where placement puts it |
+| `Canvas.cancelKey` (`canvas_cancel_key`) | `Escape` | The key that [cancels](#cancel) what is open or held. A key with modifiers (`SUPER+Escape`), a keycode (`code:9`), or `none` |
+| `Canvas.<kind>CancelKey` (`canvas_<kind>_cancel_key`) | unset | The [cancel](#cancel) key of one kind only, in place of `Canvas.cancelKey`. `none` turns it off for that kind |
 
 ## Preview boxes
 
@@ -151,6 +153,7 @@ Bind these like any other dispatch.
 | `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `Mouse.bind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
 | `canvas_dragspawn_box` | — | From a mouse bind: draw the box of the dragspawn that waits, as its own button would. Give the bind the `dragspawn` scope |
 | `canvas_dragspawn_cancel` | — | Cancel the dragspawn that waits or draws: nothing opens, and a window that waited is closed |
+| `canvas_cancel` | `[<kind>]` | [Cancel](#cancel) the innermost thing that is open or held, or only one `<kind>` |
 | `canvas_pinch_zoom` | — | For a `Gesture.bind` on a pinch with direction `alldir`: zoom follows the fingers, and moving them while pinching pans |
 | `canvas_zoom` | `<relative>,<percent>` | `0,50` for an absolute 50%, `1,80` for 80% of current |
 | `canvas_zoom_in` / `canvas_zoom_out` | — | One notch, for an `Axis.bind` on the scroll wheel |
@@ -158,7 +161,7 @@ Bind these like any other dispatch.
 | `canvas_reset_camera` | — | Glide back to the canvas origin |
 | `canvas_focus_dir` | `<dx>,<dy>` | Focus the nearest window in that direction, flying to it if it's off-screen |
 | `canvas_overview` | — | Toggle the compressed overview, then click a window to go to it |
-| `canvas_jump` | — | The same overview with a letter on each window. Press a letter or click a window to go to it, `Escape` to leave. `togglejump` does the same on the canvas |
+| `canvas_jump` | — | The same overview with a letter on each window. Press a letter or click a window to go to it, the [cancel key](#cancel) (`Escape`) to leave. `togglejump` does the same on the canvas |
 | `canvas_cascade` | — | Tidy everything on the current tag into a grid. Windows of the same size trade places so that, together, they travel the shortest distance. The packed shape may also be mirrored, left to right or top to bottom, if that means less travel |
 
 ## Moving, resizing and selecting by bind
@@ -236,6 +239,45 @@ its tag go with it and keep their places relative to it. In the workspace
 overview they also lift and follow the pointer with the dragged window, and
 each one shows its snap preview, as on the canvas.
 
+## Cancel
+
+One key cancels what is open or held: `Escape` by default
+(`Canvas.cancelKey`). It ends the innermost of these, and puts back what that
+changed:
+
+| Kind | Key setting | A cancel |
+|---|---|---|
+| `dragspawn` | `Canvas.dragspawnCancelKey` | A box that you draw opens nothing. A window that waits for its box closes |
+| `select` | `Canvas.selectCancelKey` | The select box goes, and the selection is what it was before the box. Also in the workspace overview |
+| `drag` | `Canvas.dragCancelKey` | A `canvas_drag` pan: the camera flies back to where the drag began |
+| `move` | `Canvas.moveCancelKey` | A window drag: the window, and the selected windows that moved with it, go back. No snap, no fling. In the workspace overview the drag drops nothing |
+| `resize` | `Canvas.resizeCancelKey` | A resize drag: the size goes back, also on selected windows that resized with it |
+| `switcher` | `Canvas.switcherCancelKey` | The switcher closes and the focus stays, as `switcher_close` does. A key without modifiers works with the switcher's modifier down |
+| `jump` | `Canvas.jumpCancelKey` | `canvas_jump` closes and the focus stays |
+| `overview` | `Canvas.overviewCancelKey` | `canvas_overview` closes, back to the camera it opened from |
+| `workspace_overview` | `Canvas.workspaceOverviewCancelKey` | The workspace overview closes onto the workspace and window it opened from. Enter keeps the one you moved to |
+
+A kind's key setting replaces `Canvas.cancelKey` for that kind, and `none`
+turns the key off for it. The key of a grab works while its button is down,
+and the release of that button then does nothing.
+
+The cancel key runs after the binds of an open view's key mode, such as
+`Keys.mode("workspace_overview")`, and before all other binds. While nothing
+that it cancels is open or held, the key goes to binds and apps as usual. A
+held key cancels one thing: it does not repeat.
+
+`canvas_cancel` cancels from any bind, and `canvas_cancel,<kind>` only that
+kind. During a window drag no mouse bind runs, and a second button already
+ends a select box or a pan. Thus, give those a key.
+
+```wren
+import "dragonfruit" for Canvas, Keys
+Canvas.cancelKey = "Escape"
+Canvas.overviewCancelKey = "q"
+Canvas.switcherCancelKey = "none"
+Keys.bind("SUPER+BackSpace", ["canvas_cancel", "dragspawn"])
+```
+
 ## Where a bind works
 
 The `scope` option of a bind limits where it works. A mouse bind can also
@@ -270,15 +312,14 @@ Mouse.bind("SUPER+btn_left", Mouse.window, ["moveresize", "curmove"])
 ```
 
 The right button can draw the select box, and draw the box of a window that
-waits for its [dragspawn box](#dragspawn-by-window-rule), with Escape to cancel
-it:
+waits for its [dragspawn box](#dragspawn-by-window-rule). The
+[cancel key](#cancel) closes the waiting window:
 
 ```wren
-import "dragonfruit" for Canvas, Keys, Mouse
+import "dragonfruit" for Canvas, Mouse
 Canvas.dragspawnButton = "none"
 Mouse.bind("btn_right", {"scope": "canvas and not dragspawn"}, "canvas_select")
 Mouse.bind("btn_right", {"scope": "dragspawn and canvas"}, "canvas_dragspawn_box")
-Keys.bind("Escape", {"scope": "dragspawn"}, "canvas_dragspawn_cancel")
 ```
 
 `"canvas"` alone for the select box would conflict with the second bind: both
@@ -387,7 +428,8 @@ it. When you draw on another tag or monitor, the window
 goes there.
 
 - A box smaller than `Canvas.dragspawnMinSize` (a click too), a second
-  button during the drag, or `canvas_dragspawn_cancel` closes the window.
+  button during the drag, the [cancel key](#cancel) or `canvas_dragspawn_cancel`
+  closes the window.
   With `Canvas.dragspawnMinSize = 0`, a click shows the window where
   `Canvas.placement` puts it.
 - A `canvas_dragspawn` bind shows the window where `Canvas.placement` puts it.

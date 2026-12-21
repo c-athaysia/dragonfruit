@@ -11,6 +11,12 @@ double workspace_overview_progress_on(const Monitor *m);
 bool workspace_overview_is_closing_on(const Monitor *m);
 bool workspace_overview_is_capturing_layout_on(const Monitor *m);
 bool workspace_overview_pointer_is_pressed(void);
+// a cancel: the press draws a select box (else it drags a window)
+bool workspace_overview_press_selects(void);
+// a cancel ends the press, returns the button whose release goes nowhere
+uint32_t workspace_overview_cancel_press(void);
+// a cancel closes the overview onto the tag it opened from
+bool workspace_overview_cancel(Monitor *m);
 
 int32_t toggle_workspace_overview(const Arg *arg);
 int32_t enter_workspace_overview(const Arg *arg);
