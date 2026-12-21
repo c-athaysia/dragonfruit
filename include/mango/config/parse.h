@@ -225,13 +225,24 @@ typedef struct {
 	bool unresolved;
 } KeySymCode;
 
-// where the pointer has to be for a bind, canvas_bind_on
+// when a bind works, canvas_bind_on: a set of the 8 states that the pointer's
+// place (canvas, window, desktop icon, anything else such as a bar) and
+// whether a dragspawn waits or draws make. Bit place + 4 * dragspawn. A scope
+// expression (canvas_scope_parse) compiles to one of these
 enum {
-	CANVAS_BIND_EVERYWHERE,
-	CANVAS_BIND_CANVAS,
-	CANVAS_BIND_WINDOW,
-	CANVAS_BIND_DESKTOP, // over a dragonfruit-desktop icon
+	CANVAS_PLACE_ON_CANVAS,
+	CANVAS_PLACE_ON_WINDOW,
+	CANVAS_PLACE_ON_DESKTOP, // a dragonfruit-desktop icon
+	CANVAS_PLACE_ON_OTHER,
 };
+#define CANVAS_BIND_EVERYWHERE 0xffu
+#define CANVAS_BIND_CANVAS 0x11u
+#define CANVAS_BIND_WINDOW 0x22u
+#define CANVAS_BIND_DESKTOP 0x44u
+#define CANVAS_BIND_DRAGSPAWN 0xf0u
+// "dragspawn and canvas" and the like into a CANVAS_BIND_* set, false on a
+// word it does not know or a scope that can never be true
+bool canvas_scope_parse(const char *text, uint8_t *out);
 
 typedef struct {
 	uint32_t mod;
@@ -248,7 +259,7 @@ typedef struct {
 	bool isnorepeat;
 	int line_number;
 	int file_index;
-	uint8_t canvas_on; // CANVAS_BIND_*
+	uint8_t canvas_on; // CANVAS_BIND_* set, see canvas_scope_parse
 } KeyBinding;
 
 typedef struct {
@@ -418,7 +429,7 @@ typedef struct {
 	bool isdefaultmode;
 	int line_number;
 	int file_index;
-	uint8_t canvas_on; // CANVAS_BIND_*
+	uint8_t canvas_on; // CANVAS_BIND_* set, see canvas_scope_parse
 } AxisBinding;
 
 typedef struct {
@@ -432,7 +443,7 @@ typedef struct {
 	bool isdefaultmode;
 	int line_number;
 	int file_index;
-	uint8_t canvas_on; // CANVAS_BIND_*
+	uint8_t canvas_on; // CANVAS_BIND_* set, see canvas_scope_parse
 } GestureBinding;
 
 typedef struct {
@@ -461,7 +472,7 @@ typedef struct {
 	bool isdefaultmode;
 	int line_number;
 	int file_index;
-	uint8_t canvas_on; // CANVAS_BIND_*
+	uint8_t canvas_on; // CANVAS_BIND_* set, see canvas_scope_parse
 	// canvas_chord: the button held first, 0 for a plain mousebind
 	uint32_t chord;
 } MouseBinding;
@@ -626,6 +637,10 @@ typedef struct {
 	// every preview box (snap preview, select band, dragspawn box)
 	canvas_box_style canvas_preview;
 	int32_t canvas_dragspawn_snap; // dragspawn box edges snap to windows
+	// the button a waiting dragspawn takes by itself (window rule, _on), 0 none
+	uint32_t canvas_dragspawn_button;
+	// a box smaller than this in screen pixels cancels, 0 never
+	int32_t canvas_dragspawn_min_size;
 	int32_t canvas_chord_timeout;  // ms a chord's first button is held back
 	// camera physics: canvas_camera_*
 	double canvas_camera_friction;		// coast decay per second

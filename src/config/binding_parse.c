@@ -902,6 +902,10 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		(*arg).i2 = atoi(arg_value2); // percent
 	} else if (strcmp(func_name, "canvas_drag") == 0) {
 		func = canvas_drag;
+	} else if (strcmp(func_name, "canvas_dragspawn_box") == 0) {
+		func = canvas_dragspawn_box;
+	} else if (strcmp(func_name, "canvas_dragspawn_cancel") == 0) {
+		func = canvas_dragspawn_cancel;
 	} else if (strcmp(func_name, "canvas_move_window") == 0 ||
 			   strcmp(func_name, "canvas_pan_window") == 0 ||
 			   strcmp(func_name, "canvas_resize_window") == 0) {

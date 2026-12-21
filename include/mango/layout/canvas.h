@@ -87,6 +87,8 @@ int32_t canvas_select_window(const Arg *arg);
 int32_t canvas_select(const Arg *arg);
 // is the pointer where a canvas_bind_on restricted bind wants it
 bool canvas_bind_on_matches(uint8_t on);
+bool canvas_dragspawn_active(void);
+uint8_t canvas_bind_state_at(int place);
 void canvas_select_motion(double x, double y);
 void canvas_select_end(void);
 void canvas_select_clear(void);
@@ -121,6 +123,8 @@ bool canvas_dragspawn_press(uint32_t button);
 void canvas_dragspawn_motion(double x, double y);
 bool canvas_dragspawn_release(void);
 bool canvas_dragspawn_waits_for(uint32_t button);
+int32_t canvas_dragspawn_box(const Arg *arg);
+int32_t canvas_dragspawn_cancel(const Arg *arg);
 double canvas_client_input_scale(Client *c);
 const char *canvas_dragspawn_cursor(void);
 const char *canvas_dragspawn_state(void);

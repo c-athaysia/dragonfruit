@@ -82,6 +82,8 @@ reads it as `4`, the nearest corner.
 | `canvas_desktop_animation_duration_move` / `_curve_move` | `animation_*_move` | How an icon glides to a new spot: a grid snap at the end of a drag, a key move. During a drag it follows the pointer exactly. `Animation.enabled = 0` turns all three off |
 | `Canvas.dragspawnSnap` (`canvas_dragspawn_snap`) | `1` | Each edge of the `canvas_dragspawn` box snaps to a nearby window: a tiling gap outside it, or in line with its edge on the same side. The reach is `snap_distance` canvas units. This key alone turns it on or off; `enable_floating_snap` does not affect it |
 | `Canvas.dragspawnCursor` (`canvas_dragspawn_cursor`) | `crosshair` | The cursor while a dragspawn waits for its press and while it draws its box: an xcursor name from your cursor theme, such as `crosshair` or `cell`. It shows over windows too, for `canvas_dragspawn`, `canvas_dragspawn_on` and the [window rule](#dragspawn-by-window-rule). `none` leaves the cursor of the app or canvas under the pointer while a dragspawn waits. `dfmsg get cursorpos` reports the dragspawn as `waiting` or `drawing` |
+| `Canvas.dragspawnButton` (`canvas_dragspawn_button`) | `btn_left` | The button a waiting dragspawn (the `canvas_dragspawn` window rule, `canvas_dragspawn_on`) draws its box with by itself. `none` leaves it to a `canvas_dragspawn_box` bind with the `dragspawn` [scope](#where-a-bind-works) |
+| `Canvas.dragspawnMinSize` (`canvas_dragspawn_min_size`) | `20` | A drag smaller than this many screen pixels either way, a click too, cancels the dragspawn: nothing opens, and a window that waited is closed. `0` turns it off, and then a click opens a waiting window where placement puts it |
 
 ## Preview boxes
 
@@ -147,6 +149,8 @@ Bind these like any other dispatch.
 | `canvas_desktop_spawn` | `<command>` | Run a shell command on the [desktop icons](#desktop-icons)' files, which it gets as `"$@"`, in the desktop folder |
 | `canvas_drag` | — | Grab the plane with the pointer, release to fling |
 | `canvas_dragspawn` | `<command>` | Drag a box, and the command opens its window in that box. From a `Mouse.bind` the press starts the box. From a key bind the next left click starts it. A right click or the same bind again cancels, and a click with no drag opens nothing. The window is matched by process: the command, or a child of it, must open the window within 30 s. A command that hands the window to a running server (`footclient`, a second `firefox`) opens it where `canvas_placement` puts it |
+| `canvas_dragspawn_box` | — | From a mouse bind: draw the box of the dragspawn that waits, as its own button would. Give the bind the `dragspawn` scope |
+| `canvas_dragspawn_cancel` | — | Cancel the dragspawn that waits or draws: nothing opens, and a window that waited is closed |
 | `canvas_pinch_zoom` | — | For a `Gesture.bind` on a pinch with direction `alldir`: zoom follows the fingers, and moving them while pinching pans |
 | `canvas_zoom` | `<relative>,<percent>` | `0,50` for an absolute 50%, `1,80` for 80% of current |
 | `canvas_zoom_in` / `canvas_zoom_out` | — | One notch, for an `Axis.bind` on the scroll wheel |
@@ -242,18 +246,43 @@ take `Mouse.canvas`, `Mouse.window` or `Mouse.desktop` as its scope:
 | `everywhere` (default) | anything |
 | `canvas` | empty canvas (the wallpaper counts) |
 | `window` | a window |
-| `desktop` | a [desktop icon](#desktop-icons) (`-Dcanvas_desktop=true` builds) |
+| `desktop` | a [desktop icon](#desktop-icons) (`-Dcanvas_desktop=true` builds; on other builds it never matches) |
+| `dragspawn` | anything, while a dragspawn waits for its box or draws it |
+
+Join them with `and`, `or` and `not` (also `&&`, `||` and `!`) and
+parentheses: `"dragspawn and canvas"` works only on empty canvas while a
+dragspawn waits, `"canvas and not dragspawn"` only on empty canvas the rest of
+the time, `"(window or desktop) and not dragspawn"` works over a window or an
+icon. A scope that can never be true, such as `"canvas and window"`, is an
+error. With `canvas_bind_on` in a key mode file the same text goes after the
+`=`.
 
 It covers `Keys.bind`, `Mouse.bind`, `Mouse.chord`, `Axis.bind` and `Gesture.bind`. A bar or panel is
 neither canvas nor window, and a desktop icon is neither either. A bind that does not match is skipped, so the input
-goes on to the next bind or to the app. The same input can have one `canvas`
-bind and one `window` bind:
+goes on to the next bind or to the app. Two binds on the same input conflict
+only when there is a moment in which both scopes are true, so the same input
+can have one `canvas` bind and one `window` bind:
 
 ```wren
 import "dragonfruit" for Mouse
 Mouse.bind("SUPER+btn_left", Mouse.canvas, "canvas_select")
 Mouse.bind("SUPER+btn_left", Mouse.window, ["moveresize", "curmove"])
 ```
+
+The right button can draw the select box, and draw the box of a window that
+waits for its [dragspawn box](#dragspawn-by-window-rule), with Escape to cancel
+it:
+
+```wren
+import "dragonfruit" for Canvas, Keys, Mouse
+Canvas.dragspawnButton = "none"
+Mouse.bind("btn_right", {"scope": "canvas and not dragspawn"}, "canvas_select")
+Mouse.bind("btn_right", {"scope": "dragspawn and canvas"}, "canvas_dragspawn_box")
+Keys.bind("Escape", {"scope": "dragspawn"}, "canvas_dragspawn_cancel")
+```
+
+`"canvas"` alone for the select box would conflict with the second bind: both
+would be true on empty canvas while a window waits.
 
 ## Mouse chords
 
@@ -357,8 +386,11 @@ do not see the waiting window: new windows, snapping and the select box ignore
 it. When you draw on another tag or monitor, the window
 goes there.
 
-- A click that draws nothing, a second button during the drag, or a
-  `canvas_dragspawn` bind shows the window where `Canvas.placement` puts it.
+- A box smaller than `Canvas.dragspawnMinSize` (a click too), a second
+  button during the drag, or `canvas_dragspawn_cancel` closes the window.
+  With `Canvas.dragspawnMinSize = 0`, a click shows the window where
+  `Canvas.placement` puts it.
+- A `canvas_dragspawn` bind shows the window where `Canvas.placement` puts it.
 - A window that closes before you draw ends the wait.
 - While a dragspawn waits, a new window with the rule opens as usual.
 - A window that a `canvas_dragspawn` command opened keeps the box you drew

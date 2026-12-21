@@ -2004,8 +2004,9 @@ bool pointer_selectbox_bound(uint32_t button, bool on_window) {
 			!binding_mode_matches(m->mode, m->iscommonmode, m->isdefaultmode,
 								  false) ||
 			CLEANMASK(mods) != CLEANMASK(m->mod) || button != m->button ||
-			m->canvas_on ==
-				(on_window ? CANVAS_BIND_CANVAS : CANVAS_BIND_WINDOW))
+			!(m->canvas_on &
+			  canvas_bind_state_at(on_window ? CANVAS_PLACE_ON_WINDOW
+											 : CANVAS_PLACE_ON_CANVAS)))
 			continue;
 		return m->func == canvas_select;
 	}

@@ -1222,9 +1222,8 @@ int32_t canvas_select(const Arg *arg) {
 
 // empty canvas is nothing under the pointer or only the wallpaper, a bar or
 // panel is neither canvas nor window
-bool canvas_bind_on_matches(uint8_t on) {
-	if (on == CANVAS_BIND_EVERYWHERE)
-		return true;
+// what is under the pointer, as CANVAS_PLACE_ON_*
+static int canvas_pointer_place(void) {
 	struct wlr_surface *surface = NULL;
 	Client *c = NULL, *hc = NULL;
 	LayerSurface *hl = NULL;
@@ -1232,14 +1231,25 @@ bool canvas_bind_on_matches(uint8_t on) {
 	node_at_point(server.cursor->x, server.cursor->y, &surface, &c, NULL, &bar,
 				  NULL, NULL);
 	toplevel_from_wlr_surface(surface, &hc, &hl);
-	bool window = c || hc || (bar && bar->node_data);
-	if (on == CANVAS_BIND_DESKTOP)
-		return !window && hl && canvas_desktop_is_icon(hl);
-	if (on == CANVAS_BIND_WINDOW)
-		return window;
-	return !window && !bar &&
-		   (!hl || hl->layer_surface->current.layer ==
-					   ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND);
+	if (c || hc || (bar && bar->node_data))
+		return CANVAS_PLACE_ON_WINDOW;
+	if (hl && canvas_desktop_is_icon(hl))
+		return CANVAS_PLACE_ON_DESKTOP;
+	if (!bar && (!hl || hl->layer_surface->current.layer ==
+							ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND))
+		return CANVAS_PLACE_ON_CANVAS;
+	return CANVAS_PLACE_ON_OTHER;
+}
+
+// the state bit of the pointer over place, with the dragspawn as it is now
+uint8_t canvas_bind_state_at(int place) {
+	return (uint8_t)(1u << (place + (canvas_dragspawn_active() ? 4 : 0)));
+}
+
+bool canvas_bind_on_matches(uint8_t on) {
+	if (on == CANVAS_BIND_EVERYWHERE)
+		return true;
+	return on & canvas_bind_state_at(canvas_pointer_place());
 }
 
 // upstream's overview input barrier, its old overview module is gone here
@@ -1279,7 +1289,13 @@ static struct {
 	Monitor *m;		 // set while dragging
 	double ax, ay;	 // press point, canvas units so a pan keeps it in place
 	double x, y, w, h; // the box in canvas units, w 0 while it is only a click
+	double drawn_w, drawn_h; // what the pointer drew, screen pixels (the box
+							 // is grown to the smallest window)
 } dsp;
+
+// a dragspawn is armed, waits for its press, or draws its box: the
+// "dragspawn" of a bind scope
+bool canvas_dragspawn_active(void) { return dsp.cmd || dsp.client; }
 static canvas_box spawnbox;
 
 // boxes waiting for their window, canvas_seed_client takes them
@@ -1349,6 +1365,18 @@ static void dragspawn_stop(void) {
 	pointer_process_motion(0, NULL, 0, 0, 0, 0);
 }
 
+// a cancelled dragspawn opens nothing, and a window held by the window rule
+// is closed (user's call: cancel means the window was not wanted). It stays
+// hidden while it closes
+static void dragspawn_cancel(void) {
+	Client *c = dsp.client;
+	if (c) {
+		dsp.client = NULL; // dragspawn_stop would release it at its spot
+		pending_kill_client(c);
+	}
+	dragspawn_stop();
+}
+
 static bool dragspawn_begin(double x, double y) {
 	Monitor *m = monitor_at_point(x, y);
 	if (!m || !canvas_active(m) || m->canvas_overview ||
@@ -1359,6 +1387,7 @@ static bool dragspawn_begin(double x, double y) {
 	dsp.ax = (x - m->m.x) / z + m->cam_x;
 	dsp.ay = (y - m->m.y) / z + m->cam_y;
 	dsp.w = dsp.h = 0.0;
+	dsp.drawn_w = dsp.drawn_h = 0.0;
 	server.grab_client = NULL;
 	server.cursor_mode = CurCanvasSpawn;
 	wlr_cursor_set_xcursor(server.cursor, server.cursor_manager,
@@ -1411,6 +1440,8 @@ void canvas_dragspawn_motion(double x, double y) {
 		return; // armed, nothing to draw before the click
 	double z = m->zoom > 0.0 ? m->zoom : 1.0;
 	double px = (x - m->m.x) / z + m->cam_x, py = (y - m->m.y) / z + m->cam_y;
+	dsp.drawn_w = fabs(px - dsp.ax) * z;
+	dsp.drawn_h = fabs(py - dsp.ay) * z;
 	// under 8 pixels either way is a click and opens nothing
 	if (fabs(px - dsp.ax) * z < 8.0 || fabs(py - dsp.ay) * z < 8.0) {
 		dsp.w = dsp.h = 0.0;
@@ -1530,7 +1561,9 @@ static void dragspawn_hold(Client *c, Monitor *m) {
 		m->canvas_overview || workspace_overview_is_active())
 		return;
 	dsp.client = c;
-	dsp.button = BTN_LEFT;
+	// canvas_dragspawn_button, or none: then only a canvas_dragspawn_box bind
+	// (scope dragspawn) draws its box
+	dsp.button = config.canvas_dragspawn_button;
 	dsp.waits = true;
 	c->canvas_dragspawn_hold = true;
 	if (m->sel == c)
@@ -1629,6 +1662,24 @@ bool canvas_dragspawn_press(uint32_t button) {
 	return true;
 }
 
+// canvas_dragspawn_box: a bind (scope dragspawn) starts the box of the
+// dragspawn that waits, as its own button would
+int32_t canvas_dragspawn_box(const Arg *arg) {
+	(void)arg;
+	if ((!dsp.cmd && !dsp.client) || dsp.m)
+		return 0;
+	dragspawn_begin(server.cursor->x, server.cursor->y);
+	return 0;
+}
+
+// canvas_dragspawn_cancel: ends a waiting or drawing dragspawn as a cancel
+int32_t canvas_dragspawn_cancel(const Arg *arg) {
+	(void)arg;
+	if (dsp.cmd || dsp.client)
+		dragspawn_cancel();
+	return 0;
+}
+
 // a dragspawn waits for a press of [button] to start its box
 bool canvas_dragspawn_waits_for(uint32_t button) {
 	return (dsp.cmd || dsp.client) && !dsp.m && dsp.button == button;
@@ -1639,6 +1690,13 @@ bool canvas_dragspawn_release(void) {
 		return false;
 	if (!dsp.m)
 		return true; // armed and still waiting for the click
+	// a drag under canvas_dragspawn_min_size screen pixels, a click too,
+	// cancels. What the pointer drew counts, not the box grown to a window
+	int32_t min = config.canvas_dragspawn_min_size;
+	if (min > 0 && (dsp.drawn_w < min || dsp.drawn_h < min)) {
+		dragspawn_cancel();
+		return true;
+	}
 	if (dsp.w > 0.0 && dsp.h > 0.0) {
 		if (dsp.client)
 			dragspawn_release_client(true);
@@ -1673,7 +1731,7 @@ void canvas_grab_press(uint32_t button) {
 		server.cursor_mode = CurNormal;
 		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "default");
 	} else if (server.cursor_mode == CurCanvasSpawn && dsp.m) {
-		dragspawn_stop(); // a second button cancels the box
+		dragspawn_cancel(); // a second button cancels the box
 	} else if (server.cursor_mode == CurDesktopDrag) {
 		canvas_desktop_drag_release();
 	}

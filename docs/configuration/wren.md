@@ -134,7 +134,7 @@ Gesture.bind("left", {"fingers": 3}) { Dragonfruit.dispatch("viewtoleft") }
 
 A reload that a script asks for, with `reload_config` or `load_config_file`, runs when the bind or handler has returned. When one call asks for more than one reload, only one runs.
 
-Mouse binds, axis binds, and switch binds take the same forms. A mouse bind can also name a scope as its third argument: `Mouse.canvas`, `Mouse.window`, or `Mouse.desktop`. The scope says where the pointer must be for the bind to work.
+Mouse binds, axis binds, and switch binds take the same forms. A mouse bind can also name a scope as its third argument: `Mouse.canvas`, `Mouse.window`, or `Mouse.desktop`. The scope says where the pointer must be for the bind to work. In the options map, `{"scope": "dragspawn and canvas"}` takes a whole [scope expression](../window-management/canvas.md#where-a-bind-works), for any kind of bind.
 
 ```wren
 import "dragonfruit" for Mouse, Switch, Spawn

@@ -214,25 +214,33 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		const char *e = getenv("DRAGONFRUIT_TRACE_OPTIONS");
 		trace = e && *e == '1';
 	}
-	if (trace)
-		fprintf(stderr, "OPTION %s=%s scope=%d mode=%s\n", key, value,
-				config->canvas_bind_on, config->keymode);
+	if (trace) {
+		// the four old scopes print the numbers they always had (0 to 3)
+		uint8_t on = config->canvas_bind_on;
+		int old = on == CANVAS_BIND_EVERYWHERE ? 0
+				  : on == CANVAS_BIND_CANVAS	 ? 1
+				  : on == CANVAS_BIND_WINDOW	 ? 2
+				  : on == CANVAS_BIND_DESKTOP	 ? 3
+												 : -1;
+		if (old >= 0)
+			fprintf(stderr, "OPTION %s=%s scope=%d mode=%s\n", key, value, old,
+					config->keymode);
+		else
+			fprintf(stderr, "OPTION %s=%s scope=0x%02x mode=%s\n", key, value,
+					on, config->keymode);
+	}
 	if (strcmp(key, "canvas_bind_on") == 0) {
-		if (strcmp(value, "everywhere") == 0) {
-			config->canvas_bind_on = CANVAS_BIND_EVERYWHERE;
-		} else if (strcmp(value, "canvas") == 0) {
-			config->canvas_bind_on = CANVAS_BIND_CANVAS;
-		} else if (strcmp(value, "window") == 0) {
-			config->canvas_bind_on = CANVAS_BIND_WINDOW;
-		} else if (strcmp(value, "desktop") == 0) {
-			config->canvas_bind_on = CANVAS_BIND_DESKTOP;
-		} else {
+		uint8_t on;
+		if (!canvas_scope_parse(value, &on)) {
 			mango_error(false, WLR_ERROR,
-						"Invalid canvas_bind_on, want canvas, window, desktop "
-						"or everywhere: \033[1m\033[31m%s\033[0m\n",
+						"Invalid canvas_bind_on: \033[1m\033[31m%s\033[0m. "
+						"Use canvas, window, desktop, dragspawn or everywhere, "
+						"joined with and, or, not and parentheses, and a scope "
+						"that can be true\n",
 						value);
 			return false;
 		}
+		config->canvas_bind_on = on;
 	} else if (strcmp(key, "key_mode") == 0) {
 		snprintf(config->keymode, sizeof(config->keymode), "%.27s", value);
 	} else if (strcmp(key, "animations") == 0) {
@@ -1282,6 +1290,17 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 			b->chord = first_button;
 		}
 		return ok;
+	} else if (strcmp(key, "canvas_dragspawn_button") == 0) {
+		if (strcmp(value, "none") == 0) {
+			config->canvas_dragspawn_button = 0;
+		} else {
+			uint32_t b = parse_button(value);
+			if (b == UINT32_MAX)
+				return false;
+			config->canvas_dragspawn_button = b;
+		}
+	} else if (strcmp(key, "canvas_dragspawn_min_size") == 0) {
+		config->canvas_dragspawn_min_size = CLAMP_INT(atoi(value), 0, 10000);
 	} else if (strcmp(key, "canvas_dragspawn_snap") == 0) {
 		config->canvas_dragspawn_snap = CLAMP_INT(atoi(value), 0, 1);
 	} else if (strcmp(key, "canvas_resize_snap") == 0) {
@@ -2890,6 +2909,8 @@ void set_value_default() {
 	config.canvas_select_mode = CANVAS_SELECT_INTERSECT;
 	config.canvas_select_window_color_set = false;
 	config.canvas_dragspawn_snap = 1;
+	config.canvas_dragspawn_button = BTN_LEFT;
+	config.canvas_dragspawn_min_size = 20;
 	config.canvas_chord_timeout = 250;
 	config.canvas_camera_friction = 6.0;
 	config.canvas_camera_fling = 1.0;

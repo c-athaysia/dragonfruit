@@ -37,10 +37,10 @@ bool same_key(const KeyBinding *a, const KeyBinding *b) {
 	return compare_keybind_by_key_only(a, b) == 0;
 }
 
-// a canvas only and a window only bind can never both fire
-static bool canvas_on_overlap(uint8_t a, uint8_t b) {
-	return a == b || a == CANVAS_BIND_EVERYWHERE || b == CANVAS_BIND_EVERYWHERE;
-}
+// two scopes conflict when some state is in both: a canvas only and a window
+// only bind can never both fire, nor "canvas and not dragspawn" and
+// "canvas and dragspawn"
+static bool canvas_on_overlap(uint8_t a, uint8_t b) { return (a & b) != 0; }
 
 bool same_mousebind_key(const void *a, const void *b) {
 	const MouseBinding *ma = (const MouseBinding *)a;
