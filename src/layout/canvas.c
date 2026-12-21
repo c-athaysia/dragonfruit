@@ -1293,6 +1293,7 @@ static struct {
 } dsp_wait[DRAGSPAWN_SLOTS];
 
 static void dragspawn_release_client(bool place);
+static bool canvas_follow_fly(Client *c);
 
 // canvas_dragspawn_cursor, or NULL for none
 static const char *dragspawn_cursor_name(void) {
@@ -1511,6 +1512,11 @@ static void dragspawn_release_client(bool place) {
 	client_focus(c, 1);
 	if (c->mon)
 		arrange(c->mon, false, false);
+	// it opens now, so canvas_follow_new_windows follows it now (follow focus
+	// already flew there from the focus above)
+	if (c->mon && config.canvas_follow_new_windows &&
+		!config.canvas_follow_focus && !c->mon->canvas_overview)
+		canvas_follow_fly(c);
 }
 
 // window_rule canvas_dragspawn: however the window was started, it waits
@@ -1833,7 +1839,10 @@ void canvas(Monitor *m) {
 
 		if (!c->canvas_placed) {
 			canvas_seed_client(c, m);
-			seeded = c;
+			// a window waiting for its dragspawn box is not there yet: the
+			// camera follows it when it opens (dragspawn_release_client)
+			if (!c->canvas_dragspawn_hold)
+				seeded = c;
 		}
 
 		double z = m->zoom > 0.0 ? m->zoom : 1.0;
