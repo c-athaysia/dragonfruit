@@ -452,10 +452,10 @@ void wsov_apply_camera(double progress) {
 			MANGO_MAX(1, (int)lround(MANGO_MAX(1, cell_box.height -
 													  2 * wsov_border_width()) *
 									 view.scale_y));
-		wsov_place_buffer_clipped(cell->contents, NULL, content_x, content_y,
-								  content_w, content_h);
-		wsov_place_buffer_clipped(cell->foreground, NULL, content_x, content_y,
-								  content_w, content_h);
+		wsov_place_buffer_clipped(cell->contents, &cell->contents_src,
+								  content_x, content_y, content_w, content_h);
+		wsov_place_buffer_clipped(cell->foreground, &cell->foreground_src,
+								  content_x, content_y, content_w, content_h);
 		struct wlr_box dim_visible;
 		if (!cell->dim_enabled ||
 			!wsov_intersect_monitor(content_x, content_y, content_w, content_h,

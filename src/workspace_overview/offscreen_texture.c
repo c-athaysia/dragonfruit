@@ -1230,6 +1230,13 @@ static bool wsov_cell_on_screen(struct wsov_cell *cell,
 		MANGO_MAX(1, (int)lround(b.height * view->scale_y)), &visible);
 }
 
+// one side of the buffer for a stretched preview: the screen and up to 64
+// pixels more, an animation curve can overshoot it a little
+static int wsov_stretched_alloc(int size, int screen) {
+	int full = (int)ceil(screen * wsov_output_scale());
+	return (MANGO_MAX(size, full) / 64 + 1) * 64;
+}
+
 bool wsov_render_cell_part(struct wsov_cell *cell,
 						   struct wlr_scene_buffer *target,
 						   uint32_t first_layer, uint32_t end_layer,
@@ -1240,15 +1247,18 @@ bool wsov_render_cell_part(struct wsov_cell *cell,
 	// at the size it shows at: drawn at overview size, the shader's pixel-wide
 	// strokes and its zoom fade jumped the moment the overview opened and
 	// again when it closed (worse with more tags, smaller cells). only with a
-	// shader: the size changes every frame, so each frame makes new buffers
-	// and the driver keeps the freed ones (about 30 MiB after one open and
-	// close), and windows alone look the same at overview size. a preview off
-	// the screen stays at overview size, nobody sees it
+	// shader, windows alone look the same at overview size, and only the
+	// preview the camera zooms from or to: the others are off the screen at
+	// one end and at overview size at the other, so they have no jump to hide
 	struct wsov_camera_view view;
-	if (cell->canvas_zoom > 0.0 && shader_bg_active() && wsov.mon &&
+	bool stretched = false;
+	if (cell->canvas_zoom > 0.0 && cell->tag == wsov.camera_tag &&
+		shader_bg_active() && wsov.mon &&
 		wsov_get_camera_view(wsov.progress, &view) &&
-		wsov_cell_on_screen(cell, &view))
-		buffer_scale *= fmax(1.0, view.scale_x);
+		wsov_cell_on_screen(cell, &view) && view.scale_x > 1.0) {
+		stretched = true;
+		buffer_scale *= view.scale_x;
+	}
 	int buffer_w = MANGO_MAX(1, (int)lround(cell->buffer_w * buffer_scale));
 	int buffer_h = MANGO_MAX(1, (int)lround(cell->buffer_h * buffer_scale));
 	bool contents = target == cell->contents;
@@ -1287,8 +1297,16 @@ bool wsov_render_cell_part(struct wsov_cell *cell,
 		return true;
 	}
 
+	// the stretched size changes every frame. draw it in the corner of a screen
+	// sized buffer: a new buffer per frame costs more than the frame has on
+	// drivers that fetch and clear every page of it (msm: 20 MiB, about 8 ms)
+	int alloc_w = buffer_w, alloc_h = buffer_h;
+	if (stretched) {
+		alloc_w = wsov_stretched_alloc(buffer_w, wsov.mon->m.width);
+		alloc_h = wsov_stretched_alloc(buffer_h, wsov.mon->m.height);
+	}
 	struct wlr_buffer *buffer =
-		wsov_acquire_cell_buffer(cell, target, buffer_w, buffer_h);
+		wsov_acquire_cell_buffer(cell, target, alloc_w, alloc_h);
 	struct wlr_render_pass *pass =
 		buffer ? wlr_renderer_begin_buffer_pass(server.renderer, buffer, NULL)
 			   : NULL;
@@ -1327,14 +1345,17 @@ bool wsov_render_cell_part(struct wsov_cell *cell,
 	if (!ok)
 		return false;
 
-	bool had_buffer = target->buffer != NULL;
 	wlr_scene_buffer_set_buffer(target, buffer);
-	wlr_scene_buffer_set_source_box(target, NULL);
+	struct wlr_fbox *src =
+		contents ? &cell->contents_src : &cell->foreground_src;
+	*src = (struct wlr_fbox){0, 0, buffer_w, buffer_h};
+	wlr_scene_buffer_set_source_box(target, src);
 	wlr_scene_buffer_set_filter_mode(target, WLR_SCALE_FILTER_BILINEAR);
 	*render_frame = wsov.mon->frame_serial;
 	*render_revision = cell->content_revision;
 
-	if (!had_buffer && wsov.mon && wsov_get_camera_view(wsov.progress, &view)) {
+	// the source box above is the whole preview, clip it to the screen again
+	if (wsov.mon && wsov_get_camera_view(wsov.progress, &view)) {
 		struct wlr_box cell_box = wsov_cell_layout_box(cell);
 		int content_x = (int)lround(
 			(cell_box.x + wsov_border_width() - view.x) * view.scale_x);
@@ -1348,7 +1369,7 @@ bool wsov_render_cell_part(struct wsov_cell *cell,
 			MANGO_MAX(1, (int)lround(MANGO_MAX(1, cell_box.height -
 													  2 * wsov_border_width()) *
 									 view.scale_y));
-		wsov_place_buffer_clipped(target, NULL, content_x, content_y, content_w,
+		wsov_place_buffer_clipped(target, src, content_x, content_y, content_w,
 								  content_h);
 	}
 	return true;

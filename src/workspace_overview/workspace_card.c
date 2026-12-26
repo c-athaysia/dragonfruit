@@ -615,8 +615,7 @@ bool wsov_create_cells(void) {
 		wsov.cells[i].contents_dirty = true;
 		wsov.cells[i].foreground_dirty = true;
 	}
-	wsov_rebuild_live_projection();
-	wsov_render_all();
+	wsov_rebuild_live_projection(); // draws every cell, all are dirty
 	wsov_update_styles();
 	wsov_apply_camera(wsov.progress);
 	if (wsov_refresh_animated_cells()) {

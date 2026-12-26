@@ -839,6 +839,8 @@ bool shader_bg_draw_in_pass(Monitor *m, struct wlr_buffer *buffer, int32_t w,
 	m->cam_x = cam_x, m->cam_y = cam_y, m->zoom = zoom;
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 	draw(m, w, h);
+	// w x h can be a corner of the buffer, the rest of the pass needs all of it
+	glViewport(0, 0, buffer->width, buffer->height);
 	m->cam_x = sx, m->cam_y = sy, m->zoom = sz;
 	return true;
 }

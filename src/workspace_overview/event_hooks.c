@@ -99,7 +99,9 @@ void wsov_process_frame(void) {
 		}
 	}
 
-	wsov_render_dirty_cells(false);
+	// open, wsov_apply_camera() draws the dirty cells once their camera moved
+	if (wsov.closing)
+		wsov_render_dirty_cells(false);
 	wsov_apply_camera(wsov.progress);
 	if (!wsov.animating && wsov.closing) {
 		wsov_finalize_close(wsov.close_tag);
@@ -115,7 +117,10 @@ void wsov_handle_frame(struct wl_listener *listener, void *data) {
 	struct wsov_state *state = wl_container_of(listener, state, frame);
 	struct wsov_state *previous = wsov_current;
 	wsov_current = state;
-	if (wsov.closing)
+	// workspace_overview_prepare_output_frame() runs these right before the
+	// commit, running them here too drew every preview twice per frame
+	if (wsov.closing || wsov.animating || wsov.layout_animating ||
+		wsov.scroll_animating)
 		goto out;
 	wsov_process_frame();
 out:

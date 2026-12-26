@@ -175,6 +175,8 @@ struct wsov_cell {
 	uint64_t content_revision;
 	uint64_t contents_render_revision;
 	uint64_t foreground_render_revision;
+	// the part of the buffer the preview was drawn in, the rest is unused
+	struct wlr_fbox contents_src, foreground_src;
 	int pool_width;
 	int pool_height;
 	struct wlr_scene_tree *live_lower_tree;
