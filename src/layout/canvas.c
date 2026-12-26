@@ -631,8 +631,11 @@ static bool canvas_snap_point(Client *c, Monitor *m, double *nx, double *ny) {
 				if (gx < o->canvas_geom.x + o->canvas_geom.width &&
 					o->canvas_geom.x < gx + w &&
 					gy < o->canvas_geom.y + o->canvas_geom.height &&
-					o->canvas_geom.y < gy + h)
+					o->canvas_geom.y < gy + h) {
+					// the coasts take the point without the result
+					*nx = ox, *ny = oy;
 					return false;
+				}
 			}
 		}
 	}
