@@ -54,7 +54,7 @@ reads it as `4`, the nearest corner.
 | `Canvas.clusterMaxDistance` (`canvas_cluster_max_distance`) | `128` | Largest empty gap (canvas units) that still connects two windows into one cluster. `snap` means only windows resting at the tiling gap |
 | `Canvas.clusterMinSize` (`canvas_cluster_min_size`) | `3` | Fewest windows that make a cluster (minimum 1). Smaller groups are loose |
 | `Canvas.cascadeScope` (`canvas_cascade_scope`) | `cluster` | `canvas_cascade` packs the focused window's cluster (`cluster`) or everything (`all`). It packs everything anyway with one cluster or none, when every window is its own cluster, or when the focused window is loose. A repacked cluster is shifted just enough to stay clear of the others |
-| `Canvas.cascadeAnchor` (`canvas_cascade_anchor`) | `cluster` | Keep the packed cluster where it was (`cluster`) or centre it on screen (`viewport`) |
+| `Canvas.cascadeAnchor` (`canvas_cascade_anchor`) | `cluster` | Keep the packed cluster where it was (`cluster`) or centre it on screen (`viewport`). With `cluster` the camera goes with the focused window, so that window keeps its place on screen |
 | `Canvas.overviewMode` (`canvas_overview_mode`) | `clusters` | `clusters`: each cluster keeps its layout and the space between clusters is compressed. `windows`: every window is compressed on its own |
 | `Canvas.overviewCompression` (`canvas_overview_compression`) | `1200` | Canvas distance below which the overview's log compression is ~1:1 (bigger = gentler) |
 | `Canvas.overviewSpacing` (`canvas_overview_spacing`) | `24` | Minimum space between clusters (or windows) in the overview |

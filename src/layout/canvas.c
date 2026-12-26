@@ -378,9 +378,13 @@ int32_t canvas_cascade(const Arg *arg) {
 	}
 	bool everything = config.canvas_cascade_scope == CANVAS_SCOPE_ALL ||
 					  nc <= 1 || nc == na || lab[focus] < 0;
+	int lead = 0; // the focused window in list
 	for (int i = 0; i < na; i++)
-		if (everything || lab[i] == lab[focus])
+		if (everything || lab[i] == lab[focus]) {
+			if (i == focus)
+				lead = n;
 			list[n] = all[i], r[n++] = ra[i];
+		}
 
 	// travel is measured from where each window is drawn now
 	pack_rect from[64];
@@ -465,6 +469,15 @@ int32_t canvas_cascade(const Arg *arg) {
 		m->canvas_layout_start = get_now_in_ms();
 		m->canvas_layout_dur = dur;
 		m->canvas_layout_animating = true;
+		// the camera goes with the focused window, on the same clock and curve,
+		// so it keeps its place on screen. anchor=viewport already brings the
+		// cluster to the view
+		if (config.canvas_cascade_anchor != CANVAS_ANCHOR_VIEWPORT) {
+			canvas_fly_to(m, vcx + r[lead].x - from[lead].x,
+						  vcy + r[lead].y - from[lead].y, false);
+			m->zoom_anim_start = m->cam_last_tick_ms = m->canvas_layout_start;
+			m->zoom_anim_duration = dur;
+		}
 		bool was = camera_rigid;
 		camera_rigid = true;
 		arrange(m, false, false);
@@ -1848,7 +1861,9 @@ static void canvas_layout_pos(Monitor *m, Client *c, double *x, double *y) {
 	*x = c->canvas_geom.x, *y = c->canvas_geom.y;
 	if (!c->canvas_layout_moving || !m->canvas_layout_animating)
 		return;
-	double t = (double)(get_now_in_ms() - m->canvas_layout_start) /
+	// the clock of the camera, not the time now: a camera that follows a window
+	// through the glide has to be at the same point of the curve
+	double t = (double)(m->cam_last_tick_ms - m->canvas_layout_start) /
 			   (double)(m->canvas_layout_dur > 0 ? m->canvas_layout_dur : 1);
 	if (t >= 1.0)
 		return;
