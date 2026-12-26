@@ -151,6 +151,10 @@ void canvas_pan_motion(double cx, double cy);
 void canvas_pan_end(void);
 // true while a swipe holds the plane
 void canvas_gesture_pan(bool held);
+// canvas_pan_window,0,0 on a swipe: the window follows the fingers
+bool canvas_window_swipe_begin(const Arg *arg);
+void canvas_window_swipe_motion(double dx, double dy);
+void canvas_window_swipe_end(void);
 // one pinch step, zoom by factor and pan by dx dy screen pixels
 void canvas_pinch(Monitor *m, double factor, double dx, double dy);
 int32_t canvas_pinch_zoom(const Arg *arg);

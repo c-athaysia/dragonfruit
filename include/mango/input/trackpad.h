@@ -15,6 +15,11 @@ bool check_trackpad_disabled(struct wlr_pointer *pointer);
 bool trackpad_enabled(void);
 bool trackpad_gesture_drag_active(void);
 bool pointer_process_trackpad_axis(const struct wlr_pointer_axis_event *event);
+// a two-finger scroll that a canvas_drag bind took. The frame one runs after
+// each group of axis events, the end one drops a pan that is still held
+bool trackpad_scroll_pan_axis(const struct wlr_pointer_axis_event *event);
+void trackpad_scroll_pan_frame(void);
+void trackpad_scroll_pan_end(void);
 int32_t pointer_process_swipe_end(struct wlr_pointer_swipe_end_event *event);
 void handle_cursor_swipe_begin(struct wl_listener *listener, void *data);
 void handle_cursor_swipe_update(struct wl_listener *listener, void *data);

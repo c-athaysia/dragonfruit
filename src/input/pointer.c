@@ -529,10 +529,13 @@ handle_cursor_axis(struct wl_listener *listener, void *data) {
 	wlr_idle_notifier_v1_notify_activity(server.idle_notifier, server.seat);
 
 	if (check_trackpad_disabled(event->pointer)) {
+		trackpad_scroll_pan_end();
 		return;
 	}
 
 	is_trackpad = pointer_is_trackpad(event->pointer);
+	if (is_trackpad && trackpad_scroll_pan_axis(event))
+		return;
 	mods = keyboard_hard_modifiers();
 	if (event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL)
 		adir = event->delta > 0 ? AxisDown : AxisUp;
@@ -979,6 +982,7 @@ void handle_cursor_frame(struct wl_listener *listener, void *data) {
 	 * multiple events together. For instance, two axis events may happen at
 	 * the same time, in which case a frame event won't be sent in between.
 	 */
+	trackpad_scroll_pan_frame();
 	/* Notify the client with pointer focus of the frame event. */
 	mango_seat_pointer_notify_frame(server.seat);
 }

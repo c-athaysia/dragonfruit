@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mango/common/log.h"
+#include "mango/layout/canvas.h"
 #include "mango/manage/client.h"
 #include <wlr/types/wlr_keyboard.h>
 
@@ -68,6 +69,10 @@ bool same_switchbind_key(const void *a, const void *b) {
 bool same_gesturebind_key(const void *a, const void *b) {
 	const GestureBinding *ga = (const GestureBinding *)a;
 	const GestureBinding *gb = (const GestureBinding *)b;
+	// one runs only from a pinch, the other only from a swipe or a scroll
+	if ((ga->func == canvas_pinch_zoom && gb->func == canvas_drag) ||
+		(ga->func == canvas_drag && gb->func == canvas_pinch_zoom))
+		return false;
 	return ga->mod == gb->mod && ga->fingers_count == gb->fingers_count &&
 		   canvas_on_overlap(ga->canvas_on, gb->canvas_on) &&
 		   (ga->motion == ALLDIR || gb->motion == ALLDIR ||

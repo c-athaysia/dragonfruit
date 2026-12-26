@@ -68,6 +68,14 @@ static bool is_window_grab(FuncType f) {
 	return f == move_resize || f == canvas_resize_drag;
 }
 
+// a bind that only works while the fingers move: the grabs, canvas_drag, and
+// canvas_pan_window without a direction. A pinch or a scroll step never runs
+// one, so it must not take the event from the client either
+static bool is_finger_hold(const GestureBinding *g) {
+	return is_window_grab(g->func) || g->func == canvas_drag ||
+		   (g->func == canvas_pan_window && !g->arg.i && !g->arg.i2);
+}
+
 static bool gesture_binding_matches(const GestureBinding *g, uint32_t motion,
 									uint32_t fingers, bool modal) {
 	uint32_t mods = keyboard_hard_modifiers();
@@ -91,7 +99,7 @@ static bool fire_gesture_motion(uint32_t motion, uint32_t fingers) {
 			break;
 		const GestureBinding *g = &config.gesture_bindings[ji % n];
 		if (gesture_binding_matches(g, motion, fingers, ji < n)) {
-			if (is_window_grab(g->func) || g->func == canvas_drag)
+			if (is_finger_hold(g))
 				continue;
 			uint32_t generation = config_generation;
 			g->func(&g->arg);
@@ -112,8 +120,7 @@ static bool gesture_has_axis_binding(uint32_t motion) {
 		// that nothing would handle still reaches the client.
 		// canvas_pinch_zoom only works from a pinch, and an alldir,2 pinch
 		// bind would otherwise take every two-finger scroll
-		if (!is_window_grab(g->func) && g->func != canvas_drag &&
-			g->func != canvas_pinch_zoom &&
+		if (!is_finger_hold(g) && g->func != canvas_pinch_zoom &&
 			(gesture_binding_matches(g, motion, 2, true) ||
 			 gesture_binding_matches(g, motion, 2, false))) {
 			return true;
@@ -162,7 +169,7 @@ static bool pinch_find_binding(uint32_t motion, uint32_t fingers,
 	/* First pass: binds in the key_mode of an open view. */
 	for (int32_t i = 0; i < 2 * n; i++) {
 		const GestureBinding *g = &config.gesture_bindings[i % n];
-		if (is_window_grab(g->func) || g->func == canvas_drag)
+		if (is_finger_hold(g))
 			continue;
 		if (gesture_binding_matches(g, motion, fingers, i < n)) {
 			if (out)
@@ -200,6 +207,7 @@ struct SwipeDrive {
 	bool pan;
 	bool drag;
 	bool canvas_pan;
+	bool window_pan;
 	Monitor *mon;
 	uint32_t fingers;
 	Client *start_sel;
@@ -311,6 +319,11 @@ static bool swipe_func_drivable(FuncType func, const Arg *arg, uint32_t motion,
 	if (func == canvas_drag)
 		return canvas_active(m) && !gesture_workspace_overview_active(m);
 
+	// no direction: the window follows the fingers
+	if (func == canvas_pan_window)
+		return arg->i == 0 && arg->i2 == 0 && canvas_active(m) &&
+			   !m->canvas_overview && !gesture_workspace_overview_active(m);
+
 	if (swipe_func_is_view(func))
 		return true;
 
@@ -368,6 +381,8 @@ static bool swipe_find_binding(uint32_t motion, uint32_t fingers,
 								 ji < n) &&
 			CLEANMASK(mods) == CLEANMASK(g->mod) &&
 			fingers == g->fingers_count && g->func &&
+			// only a pinch runs it, so a swipe bind can share its fingers
+			g->func != canvas_pinch_zoom &&
 			(g->motion == ALLDIR || motion == g->motion) &&
 			canvas_bind_on_matches(g->canvas_on)) {
 			if (out)
@@ -703,6 +718,91 @@ static bool swipe_drive_pan_flick_target(Monitor *m, double dir,
 	return true;
 }
 
+// canvas_drag on two fingers. libinput reports two moving fingers as a scroll,
+// not as a swipe: one event per axis, a frame after them, and a frame of only
+// zeros when the fingers lift. What the scroll does is picked once, at its
+// first motion: the canvas moves under the pointer, and a pan must not turn
+// into a scroll when a window comes under it, nor the other way around
+static struct {
+	enum { SCROLL_NONE, SCROLL_PASS, SCROLL_PAN } state;
+	double x, y;	  // finger travel
+	bool seen, moved; // an axis event since the last frame, one not zero
+} scroll_pan;
+
+static bool scroll_pan_wanted(uint32_t motion) {
+	Monitor *m = server.selected_monitor;
+	const GestureBinding *g = NULL;
+	return m && !swipe_active &&
+		   (server.cursor_mode == CurNormal ||
+			server.cursor_mode == CurPressed) &&
+		   swipe_find_binding(motion, 2, &g) && g->func == canvas_drag &&
+		   swipe_func_drivable(g->func, &g->arg, motion, m);
+}
+
+// only for an event of a trackpad, see pointer_is_trackpad()
+bool trackpad_scroll_pan_axis(const struct wlr_pointer_axis_event *event) {
+	if (event->source != WL_POINTER_AXIS_SOURCE_FINGER)
+		return false;
+	bool vertical = event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL;
+	// the plane follows the fingers, and natural scrolling turns the scroll
+	// around. wlroots 0.20 leaves relative_direction unset for libinput
+	struct libinput_device *device =
+		wlr_libinput_get_device_handle(&event->pointer->base);
+	double travel =
+		libinput_device_config_scroll_get_natural_scroll_enabled(device)
+			? -event->delta
+			: event->delta;
+
+	scroll_pan.seen = true;
+	if (event->delta != 0.0) {
+		scroll_pan.moved = true;
+		if (scroll_pan.state == SCROLL_NONE) {
+			uint32_t motion = vertical
+								  ? (travel > 0 ? SWIPE_DOWN : SWIPE_UP)
+								  : (travel > 0 ? SWIPE_RIGHT : SWIPE_LEFT);
+			scroll_pan.state = SCROLL_PASS;
+			if (scroll_pan_wanted(motion)) {
+				keyboard_cancel_pending_release_bind();
+				scroll_pan.state = SCROLL_PAN;
+				scroll_pan.x = scroll_pan.y = 0.0;
+				canvas_pan_begin(0.0, 0.0);
+				canvas_gesture_pan(true);
+			}
+		}
+	}
+	if (scroll_pan.state != SCROLL_PAN)
+		return false;
+	*(vertical ? &scroll_pan.y : &scroll_pan.x) +=
+		travel * config.trackpad_scroll_factor;
+	return true;
+}
+
+void trackpad_scroll_pan_end(void) {
+	if (scroll_pan.state == SCROLL_PAN) {
+		canvas_gesture_pan(false);
+		// leave a mouse grab that started mid scroll its anchors
+		if (server.cursor_mode != CurCanvasPan)
+			canvas_pan_end();
+		request_fresh_all_monitors();
+	}
+	memset(&scroll_pan, 0, sizeof(scroll_pan));
+}
+
+// both axes of one step together: a pan step per axis would lose the speed of
+// the first one, and a single zero is only an axis that did not move
+void trackpad_scroll_pan_frame(void) {
+	if (!scroll_pan.seen)
+		return;
+	bool moved = scroll_pan.moved;
+	scroll_pan.seen = scroll_pan.moved = false;
+	if (!moved)
+		trackpad_scroll_pan_end();
+	else if (scroll_pan.state == SCROLL_PAN &&
+			 (server.cursor_mode == CurNormal ||
+			  server.cursor_mode == CurPressed))
+		canvas_pan_motion(scroll_pan.x, scroll_pan.y);
+}
+
 static bool swipe_drive_begin(uint32_t fingers) {
 	Monitor *m = server.selected_monitor;
 	if (!m)
@@ -722,7 +822,8 @@ static bool swipe_drive_begin(uint32_t fingers) {
 	Arg exec_arg = binding->arg;
 
 	bool drag = is_window_grab(exec_func);
-	if (!config.gesture_live && !drag && exec_func != canvas_drag)
+	if (!config.gesture_live && !drag && exec_func != canvas_drag &&
+		exec_func != canvas_pan_window)
 		return false;
 
 	swipe_drive.consumed = true;
@@ -751,6 +852,20 @@ static bool swipe_drive_begin(uint32_t fingers) {
 		swipe_drive.canvas_pan = true;
 		swipe_drive.active = true;
 		canvas_pan_motion(server.swipe_dx, server.swipe_dy);
+		return true;
+	}
+
+	if (exec_func == canvas_pan_window) {
+		if (!canvas_window_swipe_begin(&exec_arg)) {
+			swipe_drive.consumed = false;
+			return false;
+		}
+		swipe_drive.window_pan = true;
+		swipe_drive.active = true;
+		// the lock distance is not lost
+		canvas_window_swipe_motion(server.swipe_dx, server.swipe_dy);
+		swipe_drive.drag_prev_dx = server.swipe_dx;
+		swipe_drive.drag_prev_dy = server.swipe_dy;
 		return true;
 	}
 
@@ -958,6 +1073,14 @@ static bool swipe_drive_update(uint32_t fingers, uint32_t time) {
 		return true;
 	}
 
+	if (swipe_drive.window_pan) {
+		canvas_window_swipe_motion(server.swipe_dx - swipe_drive.drag_prev_dx,
+								   server.swipe_dy - swipe_drive.drag_prev_dy);
+		swipe_drive.drag_prev_dx = server.swipe_dx;
+		swipe_drive.drag_prev_dy = server.swipe_dy;
+		return true;
+	}
+
 	if (swipe_drive.drag) {
 		swipe_drive_apply_drag(m, time);
 		return true;
@@ -1012,6 +1135,16 @@ static void swipe_drive_end(void) {
 		if (m)
 			request_fresh_all_monitors();
 		swipe_drive.canvas_pan = false;
+		swipe_drive.active = false;
+		swipe_drive.consumed = false;
+		swipe_drive.speed_points = 0;
+		swipe_drive.avg_speed = 0;
+		return;
+	}
+
+	if (swipe_drive.window_pan) {
+		canvas_window_swipe_end();
+		swipe_drive.window_pan = false;
 		swipe_drive.active = false;
 		swipe_drive.consumed = false;
 		swipe_drive.speed_points = 0;
@@ -1162,6 +1295,7 @@ void handle_cursor_swipe_begin(struct wl_listener *listener, void *data) {
 	keyboard_cancel_pending_release_bind();
 
 	gesture_drive_unfreeze();
+	trackpad_scroll_pan_end();
 	swipe_active = true;
 	swipe_locked = false;
 	swipe_horizontal = false;

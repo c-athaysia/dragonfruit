@@ -137,7 +137,7 @@ Bind these like any other dispatch.
 | `canvas_pan` | `<dx>,<dy>` | Pan while held. **The magnitude is the speed**, so `-9,0` is faster than `-5,0`, and 5 is normal. Only the ratio sets the direction and it's normalised, so a diagonal never outruns an axis. From anything but a held key (`dfmsg`, a mouse, axis or gesture bind) it's one push that coasts to rest |
 | `canvas_dragspawn_on` | `<button>,<command>` | Like `canvas_dragspawn`, but it waits for a press of `<button>` (`btn_left`, `btn_right`, `btn_middle`, ...) and leaves all other input alone, so you can pan, zoom, switch tags and click first. A click with `<button>` that draws nothing cancels. A second call replaces the pending command. For launchers and `dfmsg`. To make an app always wait for a box without `dfmsg`, see [Dragspawn by window rule](#dragspawn-by-window-rule) |
 | `canvas_move_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Move by canvas units. With no target it moves the selected windows, or the focused one when none is selected. The window coasts there like a flung window, slowed by `canvas_window_friction`, and a second press while it moves adds to the distance. `follow` moves the camera with it, so the window keeps its place on screen. `client,<id>` over `dfmsg` names one window |
-| `canvas_pan_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Push the window like `canvas_pan` pushes the camera: while the key is held it speeds up (`canvas_camera_pan_accel`), after the release it coasts and slows down (`canvas_window_friction`). Two held keys add up to a diagonal. When you let go, the spot where the coast would stop is snapped as for a flung window, and the window heads straight there. `dx,dy` is the direction, its length the speed (5 is normal). The targets and `follow` work as for `canvas_move_window`. Without a held key (`dfmsg`, a mouse bind) it is one push |
+| `canvas_pan_window` | `<dx>,<dy>[,focused\|selected][,follow]` | Push the window like `canvas_pan` pushes the camera: while the key is held it speeds up (`canvas_camera_pan_accel`), after the release it coasts and slows down (`canvas_window_friction`). Two held keys add up to a diagonal. When you let go, the spot where the coast would stop is snapped as for a flung window, and the window heads straight there. `dx,dy` is the direction, its length the speed (5 is normal). The targets and `follow` work as for `canvas_move_window`. Without a held key (`dfmsg`, a mouse bind) it is one push. `0,0` on a swipe follows the fingers, see [Trackpad gestures](#trackpad-gestures) |
 | `canvas_resize_window` | `<dw>,<dh>[,focused\|selected]` | Grow or shrink the right and bottom edges, within the app's own size limits. Same targets |
 | `canvas_resize_edge` | `left\|right\|up\|down,<px>[,focused\|selected]` | Move one side out by `<px>` canvas units (in, for a negative number). The side across from it stays where it is, and the other direction does not change. Same targets |
 | `canvas_resize_aspect` | `<percent>[,focused\|selected]` | Scale by `<percent>` about the middle of the window, so its shape stays: `110` grows by a tenth, `90` shrinks. The app's size limits hold both sides to the same factor. Same targets |
@@ -470,6 +470,10 @@ Gesture.bind("alldir", {"fingers": 3}, "canvas_drag")
 Gesture.bind("SUPER+alldir", {"fingers": 3}, ["moveresize", "curmove"])
 Gesture.bind("SUPER+SHIFT+alldir", {"fingers": 3}, ["moveresize", "curresize"])
 Gesture.bind("SUPER+alldir", {"fingers": 2}, "canvas_pinch_zoom")
+Gesture.bind("alldir", {"fingers": 4}, ["canvas_pan_window", "0,0,focused,follow"])
+// two fingers: on empty canvas only, and anywhere with SUPER
+Gesture.bind("alldir", {"fingers": 2, "scope": "canvas or desktop"}, "canvas_drag")
+Gesture.bind("SUPER+alldir", {"fingers": 2}, "canvas_drag")
 ```
 
 `canvas_drag` on a swipe grabs the plane like the mouse bind, and lifting
@@ -477,6 +481,19 @@ mid-swipe flings it. `moveresize` on a swipe acts on the window under the
 pointer and follows the fingers 1:1, so `Gesture.swipeDistance` does not
 affect it on the canvas. A bound pinch is not passed to apps while its
 modifiers are held.
+
+`canvas_drag` with two fingers takes the trackpad's scroll and moves the plane
+with the fingers, whatever `Trackpad.naturalScrolling` is.
+`Trackpad.scrollFactor` scales it. The place where the scroll starts decides:
+a scroll that starts on a window goes to the app until the fingers lift, and a
+pan goes on when a window comes under the pointer. Give the plain bind a scope,
+or apps get no scroll at all. It can share its fingers and modifiers with
+`canvas_pinch_zoom`.
+
+`canvas_pan_window` with the direction `0,0`, on a swipe of three or more
+fingers, moves the window 1:1 with the fingers, wherever the pointer is. The
+targets and `follow` work as for a key. When the fingers lift, the window snaps
+like a dropped one, and with `Canvas.windowFling` it coasts first.
 
 Layout switching is disabled. The canvas is the only layout and every tag starts
 on it. `setlayout`, `switch_layout` and a `tag_rule`'s `layout_name` still parse so

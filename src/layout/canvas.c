@@ -2431,6 +2431,84 @@ static void canvas_window_glide(Client *c, double dx, double dy, bool alone,
 	wlr_output_schedule_frame(c->mon->wlr_output);
 }
 
+// canvas_pan_window,0,0 on a swipe: the window goes where the fingers go. The
+// travel adds up between frames and moves the window once per frame, and the
+// release coasts and snaps like a flung window
+static struct {
+	uint32_t id; // the window held, 0 for none
+	bool alone, follow;
+	double dx, dy; // travel not applied yet, screen pixels
+	double sx, sy; // travel since the last speed sample
+	double vx, vy; // screen pixels per second
+	int64_t ms;	   // time of the last speed sample
+} wswipe;
+
+static bool canvas_window_swipe_tick(Monitor *m) {
+	if (!wswipe.id)
+		return false;
+	Client *c = canvas_client_by_id(wswipe.id);
+	if (c && c->mon != m)
+		return false;
+	if (!c || server.grab_client == c || c->iskilling || !canvas_on_plane(c) ||
+		!VISIBLEON(c, m) || m->canvas_overview) {
+		wswipe.id = 0;
+		return false;
+	}
+	if (wswipe.dx == 0.0 && wswipe.dy == 0.0)
+		return false; // fingers at rest, the next motion asks for a frame
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	double dx = wswipe.dx / z, dy = wswipe.dy / z;
+	wswipe.dx = wswipe.dy = 0.0;
+	canvas_window_step(m, c, dx, dy, false, wswipe.alone, wswipe.follow);
+	return true;
+}
+
+void canvas_window_swipe_motion(double dx, double dy) {
+	Client *c = wswipe.id ? canvas_client_by_id(wswipe.id) : NULL;
+	if (!c || !c->mon)
+		return;
+	wswipe.dx += dx;
+	wswipe.dy += dy;
+	wswipe.sx += dx;
+	wswipe.sy += dy;
+	// events can arrive together, one alone then has no usable time step
+	int64_t now = get_now_in_ms();
+	double dt = (double)(now - wswipe.ms) / 1000.0;
+	if (dt >= 0.004) {
+		wswipe.vx = (wswipe.vx + wswipe.sx / dt) / 2.0;
+		wswipe.vy = (wswipe.vy + wswipe.sy / dt) / 2.0;
+		wswipe.sx = wswipe.sy = 0.0;
+		wswipe.ms = now;
+	}
+	wlr_output_schedule_frame(c->mon->wlr_output);
+}
+
+void canvas_window_swipe_end(void) {
+	Client *c = wswipe.id ? canvas_client_by_id(wswipe.id) : NULL;
+	wswipe.id = 0;
+	if (!c || !c->mon || server.grab_client == c || c->iskilling ||
+		!canvas_active(c->mon) || !canvas_on_plane(c))
+		return;
+	Monitor *m = c->mon;
+	int64_t now = get_now_in_ms();
+	double z = m->zoom > 0.0 ? m->zoom : 1.0;
+	double vx = wswipe.vx * config.canvas_window_fling;
+	double vy = wswipe.vy * config.canvas_window_fling;
+	// held still before the release, or slow: a drop, snapped where it is
+	if (now - wswipe.ms > config.canvas_window_fling_window ||
+		hypot(vx, vy) < config.canvas_window_rest_speed)
+		vx = vy = 0.0;
+	double f = config.canvas_window_friction;
+	wfling.tx = c->canvas_geom.x + (wswipe.dx + vx / f) / z;
+	wfling.ty = c->canvas_geom.y + (wswipe.dy + vy / f) / z;
+	canvas_snap_point(c, m, &wfling.tx, &wfling.ty);
+	wfling.id = c->id;
+	wfling.last_ms = now;
+	wfling.alone = wswipe.alone;
+	wfling.follow = wswipe.follow;
+	wlr_output_schedule_frame(m->wlr_output);
+}
+
 bool canvas_window_coasting(Client *c) {
 	return c && wfling.id && wfling.id == c->id;
 }
@@ -2494,6 +2572,8 @@ bool canvas_camera_tick(Monitor *m) {
 	if (canvas_window_fling_tick(m, now))
 		busy = true;
 	if (canvas_window_pan_tick(m, now))
+		busy = true;
+	if (canvas_window_swipe_tick(m))
 		busy = true;
 	// a cascade gliding in canvas space needs a rigid arrange every frame until
 	// it lands the last one puts every window on target
@@ -2851,6 +2931,32 @@ static Client *canvas_move_lead(const Arg *arg, Monitor *m, bool *alone) {
 			lead = c;
 	}
 	return lead;
+}
+
+bool canvas_window_swipe_begin(const Arg *arg) {
+	Monitor *m = server.selected_monitor;
+	if (!m || !canvas_active(m) || m->canvas_overview || server.grab_client ||
+		workspace_overview_is_active())
+		return false;
+	bool alone;
+	Client *lead = canvas_move_lead(arg, m, &alone);
+	if (!lead)
+		return false;
+	// the fingers take over from a coast or a held key
+	if (wfling.id && wfling.id != lead->id)
+		canvas_window_fling_settle();
+	wfling.id = 0;
+	wpan.id = 0;
+	memset(win_held, 0, sizeof(win_held));
+	if (arg->ui2)
+		m->cam_vx = m->cam_vy = 0.0;
+	lead->canvas_layout_moving = false;
+	memset(&wswipe, 0, sizeof(wswipe));
+	wswipe.id = lead->id;
+	wswipe.alone = alone;
+	wswipe.follow = arg->ui2;
+	wswipe.ms = get_now_in_ms();
+	return true;
 }
 
 // canvas_pan_window,dx,dy[,target][,follow]: pushes the window (and its

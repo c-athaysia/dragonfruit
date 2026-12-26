@@ -78,7 +78,9 @@ Gesture.bind("MODIFIERS+DIRECTION", {"fingers": 3}, ["dispatcher", "arguments"])
 - **Direction**: `up`, `down`, `left`, `right`, `inward`, `outward`, or `alldir` for any
 - **Fingers**: `2`, `3` or `4` for swipes, `2` or more for pinches. A
   two-finger swipe is the trackpad's scroll: it runs a `Gesture.bind` when one
-  matches and scrolls the client otherwise
+  matches and scrolls the client otherwise. `canvas_drag` follows it
+  continuously, see
+  [Trackpad gestures](../window-management/canvas.md#trackpad-gestures)
 
 > **Info:** Use `Gesture.bind` for all finger gestures. Do not use `Axis.bind`
 > for trackpad gestures.
